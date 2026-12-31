@@ -130,8 +130,8 @@ Supported `org_type` values: `clinic`, `hospital`, `research`, `telehealth`.
 | POST   | `/`            | `CreateTenantRequest` | Create a new tenant. Accepts name, URL slug, plan tier, and owner user ID. The slug must be unique across all tenants.                               |
 | GET    | `/`            | ---                   | List all tenants.                                                                                                                                    |
 | GET    | `/{tenant_id}` | ---                   | Retrieve a tenant by ID. Returns 404 if not found.                                                                                                   |
-| PATCH  | `/{tenant_id}` | `UpdateTenantRequest` | Update tenant properties. Accepts partial updates for name, plan, branding configuration, and custom domain. Returns 404 if the tenant is not found. |
-| DELETE | `/{tenant_id}` | ---                   | Delete a tenant and all associated data. Returns 404 if not found.                                                                                   |
+| PATCH  | `/{tenant_id}` | `UpdateTenantRequest` | Update tenant properties. Accepts partial updates for name, branding configuration, and custom domain. A `plan` is refused with 403. Returns 404 if the tenant is not found. |
+| DELETE | `/{tenant_id}` | ---                   | Delete a tenant and all associated data; only an owner may (403 for an admin). Returns 404 if not found. |
 
 ### Members
 
@@ -141,6 +141,9 @@ Supported `org_type` values: `clinic`, `hospital`, `research`, `telehealth`.
 | GET    | `/{tenant_id}/members`                | ---                | List all members of a tenant.                                                                     |
 | DELETE | `/{tenant_id}/members/{user_id}`      | ---                | Remove a member from a tenant.                                                                    |
 | PATCH  | `/{tenant_id}/members/{user_id}/role` | ---                | Update a member's role within a tenant. Accepts `role` as a query parameter.                      |
+
+The roles are `owner`, `admin` and `member`; another one is refused with 422. Owners and admins
+manage the members, but only an owner gives, changes or removes the role `owner` (403 for an admin).
 
 ### Usage & Audit
 

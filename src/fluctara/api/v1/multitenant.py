@@ -10,14 +10,15 @@
 Every route is scoped to the authenticated caller's relationship with the
 tenant: read routes require the caller to own or belong to the tenant, and
 mutating routes (tenant settings, membership, usage) require an owner/admin
-role. A caller with no relationship to a tenant cannot tell whether it exists
-(such requests return 404, never 403), so the tenant table is not enumerable by
-any authenticated user.
+role. Only an owner deletes the tenant and gives, changes or removes the role of an
+owner, and nobody sets the plan here. A caller with no relationship to a tenant
+cannot tell whether it exists (such requests return 404, never 403), so the tenant
+table is not enumerable by any authenticated user.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -34,6 +35,9 @@ router = APIRouter(
 
 # Roles that may change tenant settings, membership, or metered usage.
 _ADMIN_ROLES = frozenset({"owner", "admin"})
+
+TenantRole = Literal["owner", "admin", "member"]
+"""The roles that a member can be given."""
 
 
 def _require_tenant(result: dict[str, Any] | None) -> dict[str, Any]:
@@ -67,11 +71,13 @@ def _authorize_tenant(
     user_id: str,
     *,
     require_admin: bool = False,
+    require_owner: bool = False,
 ) -> dict[str, Any]:
     """Load a tenant the caller is entitled to act on, or raise.
 
     A caller with no relationship to the tenant gets 404 (existence is not
-    leaked); a member lacking an admin role gets 403 on admin-only actions.
+    leaked); a member lacking an admin role gets 403 on admin-only actions, and an
+    admin on those of an owner.
     """
     tenant = _require_tenant(eng.get_tenant(tenant_id))
     role = _effective_role(eng, tenant, user_id)
@@ -79,7 +85,20 @@ def _authorize_tenant(
         raise HTTPException(404, "Tenant not found")
     if require_admin and role not in _ADMIN_ROLES:
         raise HTTPException(403, "Requires tenant owner or admin")
+    if require_owner and role != "owner":
+        raise HTTPException(403, "Requires tenant owner")
     return tenant
+
+
+def _authorize_member_change(
+    eng: ORMTenantStore, tenant_id: str, user_id: str, member_id: str, new_role: str | None = None
+) -> None:
+    """Let an admin change members; a member who is or becomes an owner needs an owner."""
+    _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
+    member = eng.get_member(member_id) or {}
+    is_owner = (member.get("tenant_id"), member.get("role")) == (tenant_id, "owner")
+    if is_owner or new_role == "owner":
+        _authorize_tenant(eng, tenant_id, user_id, require_owner=True)
 
 
 class CreateTenantRequest(BaseModel):
@@ -96,7 +115,7 @@ class CreateTenantRequest(BaseModel):
 
 
 class UpdateTenantRequest(BaseModel):
-    """Payload for patching mutable tenant metadata."""
+    """Payload for patching mutable tenant metadata; a ``plan`` is refused."""
 
     name: str | None = None
     plan: str | None = None
@@ -108,7 +127,7 @@ class AddMemberRequest(BaseModel):
     """Payload for adding a member with an assigned role to a tenant."""
 
     user_id: str
-    role: str = "member"
+    role: TenantRole = "member"
 
 
 @router.post("/")
@@ -151,6 +170,8 @@ def update_tenant(
 ) -> Any:
     """Update mutable settings on a tenant where the caller is an owner or admin."""
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
+    if req.plan is not None:
+        raise HTTPException(403, "The plan of a tenant cannot be changed here")
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
     tenant = eng.update_tenant(tenant_id, updates)
     if tenant is None:
@@ -164,8 +185,8 @@ def delete_tenant(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
-    """Delete a tenant (and its member/config rows) where the caller is an owner or admin."""
-    _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
+    """Delete a tenant (and its member/config rows) where the caller is an owner."""
+    _authorize_tenant(eng, tenant_id, user_id, require_owner=True)
     if not eng.delete_tenant(tenant_id):
         raise HTTPException(404, "Tenant not found")
     return {"deleted": True}
@@ -178,8 +199,10 @@ def add_member(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
-    """Add a member to a tenant where the caller is an owner or admin."""
-    _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
+    """Add a member where the caller is an owner or admin; only an owner adds an owner."""
+    _authorize_tenant(
+        eng, tenant_id, user_id, require_admin=True, require_owner=req.role == "owner"
+    )
     return eng.add_member(tenant_id, req.user_id, req.role)
 
 
@@ -201,8 +224,8 @@ def remove_member(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
-    """Remove a member from a tenant where the caller is an owner or admin."""
-    _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
+    """Remove a member where the caller is an owner or admin; only an owner removes an owner."""
+    _authorize_member_change(eng, tenant_id, user_id, member_id)
     if not eng.remove_member(tenant_id, member_id):
         raise HTTPException(404, "Member not found")
     return {"removed": True}
@@ -212,12 +235,12 @@ def remove_member(
 def update_role(
     tenant_id: str,
     member_id: str,
-    role: str,
+    role: TenantRole,
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
-    """Update a tenant member's role where the caller is an owner or admin."""
-    _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
+    """Update a member's role as an owner or admin; only an owner gives or takes ``owner``."""
+    _authorize_member_change(eng, tenant_id, user_id, member_id, role)
     member = eng.update_member_role(tenant_id, member_id, role)
     if member is None:
         raise HTTPException(404, "Member not found")

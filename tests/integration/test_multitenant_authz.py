@@ -143,6 +143,69 @@ class TestMemberRoleBoundary:
         assert member.patch(f"/api/v1/tenants/{tid}", json={"name": "Renamed"}).status_code == 200
 
 
+class TestOwnerBoundary:
+    """What an admin may not do, and what the owner still may."""
+
+    @staticmethod
+    def _with_admin(app_clients: dict[str, TestClient]) -> str:
+        """Make a tenant whose admin is the ``member`` client."""
+        tid = _make_tenant(app_clients["owner"])
+        added = app_clients["owner"].post(
+            f"/api/v1/tenants/{tid}/members", json={"user_id": "member-user", "role": "admin"}
+        )
+        assert added.status_code == 200
+        return tid
+
+    def test_only_an_owner_deletes_the_tenant(self, app_clients: dict[str, TestClient]) -> None:
+        tid = self._with_admin(app_clients)
+        refused = app_clients["member"].delete(f"/api/v1/tenants/{tid}")
+        assert (refused.status_code, refused.json()["detail"]) == (403, "Requires tenant owner")
+        assert app_clients["owner"].delete(f"/api/v1/tenants/{tid}").json() == {"deleted": True}
+
+    def test_only_an_owner_gives_changes_and_removes_an_owner(
+        self, app_clients: dict[str, TestClient]
+    ) -> None:
+        owner, admin = app_clients["owner"], app_clients["member"]
+        members = f"/api/v1/tenants/{self._with_admin(app_clients)}/members"
+        second = {"user_id": "second-owner", "role": "owner"}
+        assert admin.post(members, json=second).status_code == 403
+        assert owner.post(members, json=second).status_code == 200
+        ids = {m["user_id"]: m["member_id"] for m in owner.get(members).json()["members"]}
+        assert set(ids) == {"member-user", "second-owner"}
+        own, other = f"{members}/{ids['member-user']}", f"{members}/{ids['second-owner']}"
+        assert admin.patch(f"{own}/role?role=owner").status_code == 403
+        assert admin.patch(f"{other}/role?role=member").status_code == 403
+        assert admin.delete(other).status_code == 403
+        roles = {m["user_id"]: m["role"] for m in owner.get(members).json()["members"]}
+        assert roles == {"member-user": "admin", "second-owner": "owner"}
+        assert owner.patch(f"{other}/role?role=member").json()["role"] == "member"
+        # A member who is no owner any more is a member like the others.
+        assert admin.delete(other).json() == {"removed": True}
+
+    @pytest.mark.parametrize("client", ["owner", "member"])
+    def test_nobody_sets_the_plan(self, app_clients: dict[str, TestClient], client: str) -> None:
+        tid = self._with_admin(app_clients)
+        before = app_clients["owner"].get(f"/api/v1/tenants/{tid}").json()
+        refused = app_clients[client].patch(
+            f"/api/v1/tenants/{tid}", json={"name": "Renamed", "plan": "enterprise"}
+        )
+        assert (refused.status_code, refused.json()["detail"]) == (
+            403,
+            "The plan of a tenant cannot be changed here",
+        )
+        assert app_clients["owner"].get(f"/api/v1/tenants/{tid}").json() == before
+
+    def test_a_role_that_does_not_exist_is_refused(
+        self, app_clients: dict[str, TestClient]
+    ) -> None:
+        owner = app_clients["owner"]
+        members = f"/api/v1/tenants/{self._with_admin(app_clients)}/members"
+        assert owner.post(members, json={"user_id": "x", "role": "root"}).status_code == 422
+        (admin,) = owner.get(members).json()["members"]
+        changed = owner.patch(f"{members}/{admin['member_id']}/role?role=root")
+        assert changed.status_code == 422
+
+
 class TestMemberLifecycleSucceeds:
     def test_owner_updates_role_and_removes_a_real_member(
         self, app_clients: dict[str, TestClient]
