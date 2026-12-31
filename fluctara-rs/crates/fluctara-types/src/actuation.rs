@@ -8,9 +8,9 @@
 
 //! Versioned, bounded contracts for requested actuation and deterministic IR.
 //!
-//! [`ActuationIntent`](crate::actuation::ActuationIntent) describes requested
+//! [`ActuationIntent`] describes requested
 //! modalities without claiming that a device can deliver them.
-//! [`InterventionIr`](crate::actuation::InterventionIr) is the deterministic compiler
+//! [`InterventionIr`] is the deterministic compiler
 //! output consumed by later capability, qualification, receipt, and runtime
 //! gates. A parsed schema is not hardware support, successful delivery, human
 //! safety, clinical evidence, regulatory clearance, or release authority.

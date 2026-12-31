@@ -7,7 +7,7 @@
 // Fluctara — WebAssembly AudioWorklet Closed-Loop Engine Bindings
 
 //! Dual-surface WebAssembly bindings for
-//! [`ClosedLoopAudioEngine`](fluctara_closedloop::ClosedLoopAudioEngine):
+//! [`ClosedLoopAudioEngine`]:
 //!
 //! 1. **Zero-allocation numeric handle exports (`closedloop_worklet_*`)** designed for direct
 //!    `WebAssembly.Instance` execution inside `AudioWorkletGlobalScope`, where `TextDecoder`,

@@ -13,7 +13,7 @@
 //! 1. [`SensorProjector`](fluctara_signal::SensorProjector) zero-allocation real-time slots
 //!    (`0..8`) for causal Costas PLL and inter-beat-interval (`IBI`/`RR`) phase, amplitude,
 //!    quality, and $\Delta\phi_k$ extraction,
-//! 2. [`CompiledKuramotoV1`](fluctara_physics::CompiledKuramotoV1) conduction-delayed
+//! 2. [`CompiledKuramotoV1`] conduction-delayed
 //!    Kuramoto-Sakaguchi-PRC co-evolution with forward-latency sensor observations ($H_{ik}$),
 //! 3. [`StudioTonalCore`](fluctara_dsp_core::StudioTonalCore) and
 //!    [`StudioNoiseCore`](fluctara_dsp_core::StudioNoiseCore) zero-allocation `#![no_std]` stereo PCM

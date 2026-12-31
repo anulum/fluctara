@@ -8,7 +8,7 @@
 
 //! Causal phase, amplitude, quality, and timing-uncertainty projector over `fluctara.frame.v1`.
 //!
-//! [`SensorProjector`] accepts canonical [`SignalFrame`](fluctara_types::frame::SignalFrame)
+//! [`SensorProjector`] accepts canonical [`SignalFrame`]
 //! streams across `1.0..=4000.0` Hz for
 //! open-string modalities (`EEG`, `ECG`, `PPG`, `IBI`/`RR`, `respiration`, `fNIRS`, `EDA`/`GSR`,
 //! `EMG`, `pupillometry`, `IMU`, `temperature`, or custom hardware). Each channel is projected
