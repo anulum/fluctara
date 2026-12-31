@@ -1,0 +1,122 @@
+{
+  "$id": "urn:fluctara:fluctara:repository-domain:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Closed boundary descriptor for the Fluctara backend service and Rust DSP workspace, naming its group, remote, owned wire schemas, language floors and biometric sharing boundary.",
+  "properties": {
+    "$schema": {
+      "const": "./repository-domain.schema.json"
+    },
+    "biometric_data_third_party_outbound": {
+      "const": "none"
+    },
+    "boundary": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "category": {
+      "const": "service_and_engine"
+    },
+    "lifecycle": {
+      "const": "release_or_deployment"
+    },
+    "owned_schema_files": {
+      "items": {
+        "minLength": 1,
+        "pattern": "^schemas/.+\\.schema\\.json$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "owner_group": {
+      "const": "Fluctara"
+    },
+    "public_remote": {
+      "const": "https://github.com/anulum/fluctara"
+    },
+    "repository_name": {
+      "const": "FLUCTARA"
+    },
+    "schema": {
+      "const": "fluctara.repository-domain.v1"
+    },
+    "sources": {
+      "additionalProperties": false,
+      "properties": {
+        "architecture": {
+          "const": "ARCHITECTURE.md"
+        },
+        "boundary": {
+          "const": "README.md"
+        },
+        "metadata": {
+          "const": "codemeta.json"
+        },
+        "privacy": {
+          "const": "PRIVACY.md"
+        },
+        "python_package": {
+          "const": "pyproject.toml"
+        },
+        "rust_workspace": {
+          "const": "fluctara-rs/Cargo.toml"
+        }
+      },
+      "required": [
+        "architecture",
+        "boundary",
+        "metadata",
+        "privacy",
+        "python_package",
+        "rust_workspace"
+      ],
+      "type": "object"
+    },
+    "tooling_python": {
+      "additionalProperties": false,
+      "properties": {
+        "requires_python": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "requires_python"
+      ],
+      "type": "object"
+    },
+    "tooling_rust": {
+      "additionalProperties": false,
+      "properties": {
+        "rust_version": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "rust_version"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "$schema",
+    "biometric_data_third_party_outbound",
+    "boundary",
+    "category",
+    "lifecycle",
+    "owned_schema_files",
+    "owner_group",
+    "public_remote",
+    "repository_name",
+    "schema",
+    "sources",
+    "tooling_python",
+    "tooling_rust"
+  ],
+  "title": "FLUCTARA repository boundary",
+  "type": "object"
+}

@@ -146,3 +146,40 @@ def test_codemeta_requirements_are_the_declared_language_floors() -> None:
     meta = _json("codemeta.json")
     assert meta["softwareRequirements"] == [f"Python >={python_floor}", f"Rust >={rust_floor}"]
     assert meta["programmingLanguage"] == ["Python", "Rust"]
+
+
+def test_repository_domain_matches_schemas_and_build_floors() -> None:
+    """repository-domain.json and its schema bind every wire schema and build floor."""
+    domain = _json("repository-domain.json")
+    schema = _json("repository-domain.schema.json")
+    meta = _json("codemeta.json")
+    python_floor = _pyproject()["requires-python"]
+    workspace = tomllib.loads((ROOT / "fluctara-rs/Cargo.toml").read_text(encoding="utf-8"))
+    rust_floor = workspace["workspace"]["package"]["rust-version"]
+
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    assert schema["$id"] == "urn:fluctara:fluctara:repository-domain:v1"
+    assert schema["additionalProperties"] is False
+    assert schema["required"] == sorted(domain)
+    assert set(schema["properties"]) == set(domain)
+
+    assert domain["$schema"] == "./repository-domain.schema.json"
+    assert domain["schema"] == "fluctara.repository-domain.v1"
+    assert domain["owner_group"] == "Fluctara"
+    assert domain["repository_name"] == "FLUCTARA"
+    assert domain["public_remote"] == meta["codeRepository"]
+    assert domain["boundary"] == meta["description"]
+    assert domain["biometric_data_third_party_outbound"] == "none"
+    privacy_prose = " ".join(
+        (ROOT / domain["sources"]["privacy"]).read_text(encoding="utf-8").split()
+    )
+    assert "Fluctara does **not** share biometric data with third parties." in privacy_prose
+    assert domain["tooling_python"] == {"requires_python": python_floor}
+    assert domain["tooling_rust"] == {"rust_version": rust_floor}
+
+    live_schemas = sorted(
+        f"schemas/{path.name}" for path in (ROOT / "schemas").glob("*.schema.json")
+    )
+    assert domain["owned_schema_files"] == live_schemas
+    for relative in domain["sources"].values():
+        assert (ROOT / relative).is_file(), f"missing cited source {relative}"
