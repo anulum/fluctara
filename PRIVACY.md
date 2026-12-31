@@ -83,11 +83,13 @@ Requests are processed within 30 days.
 
 Fluctara does **not** share biometric data with third parties. Linked
 providers receive requests for the readings you choose. These services
-support hosting and development.
+support hosting, email, sales and development.
 
 | Service | Data | Purpose |
 |---------|------|---------|
 | netcup GmbH (Germany) | All server-side data | Infrastructure hosting |
+| WebHouse, s.r.o. (Slovakia) | Address and content of the email that we send and receive | Email delivery and mailboxes, under an Art. 28 GDPR data processing agreement |
+| Polar Software, Inc. (USA) | What you enter at its checkout; from us the order and the identifier of your account or, for a purchase without an account, the email address that you gave us | Seller of programmes and memberships, under its own privacy policy |
 | Let's Encrypt | Domain name | TLS certificates |
 | GitHub | Source code, CI logs | Development, deployment |
 

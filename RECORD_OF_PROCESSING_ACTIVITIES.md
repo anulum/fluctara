@@ -14,7 +14,7 @@ Fluctara — Record of processing activities
 **Contact:** protoscience@anulum.li
 **Platform:** Fluctara (app.fluctara.com / api.fluctara.com)
 **Created:** 2026-04-04
-**Last Updated:** 2026-12-30
+**Last Updated:** 2026-12-31
 
 Required under Art. 12 nDSG (Swiss Federal Act on Data Protection).
 
@@ -126,14 +126,14 @@ See the [data flow](docs/trust/data-flow.md) for notices and deletion.
 
 | Field | Value |
 |-------|-------|
-| **Purpose** | Subscription billing, invoicing |
-| **Data categories** | Subscription status, plan, billing dates. Payment card details handled entirely by Stripe — we do not store card numbers. |
-| **Data subjects** | Paid subscribers |
+| **Purpose** | Sale of memberships and programmes, access to what was bought |
+| **Data categories** | Order, payment and refund state, plan and billing dates, email address of a buyer without an account (encrypted). The buyer enters payment details at Polar; we store no card or bank data. |
+| **Data subjects** | Members and buyers |
 | **Legal basis** | Contract performance |
 | **Retention** | 10 years (Art. 958f OR — Swiss commercial law) |
-| **Recipients** | Stripe, Inc. (payment processor) |
-| **Transfer abroad** | USA (Stripe) — Swiss-US Data Privacy Framework |
-| **Technical measures** | Stripe PCI-DSS Level 1 certified |
+| **Recipients** | Polar Software, Inc., the seller. It receives from us the order and the identifier of the account or, for a purchase without an account, the email address of the buyer. The buyer enters the other contact and payment details there. |
+| **Transfer abroad** | USA (Polar) — EU standard contractual clauses, module 2, in its data processing addendum of 9 June 2026 |
+| **Technical measures** | Signed provider notices, sealed email addresses, no payment details on our server |
 
 ## 9. Email Communications
 
@@ -144,8 +144,8 @@ See the [data flow](docs/trust/data-flow.md) for notices and deletion.
 | **Data subjects** | All registered users |
 | **Legal basis** | Contract performance (transactional) / Consent (marketing) |
 | **Retention** | Duration of account |
-| **Recipients** | Email delivery via server-side (no third-party email service currently) |
-| **Transfer abroad** | None |
+| **Recipients** | WebHouse, s.r.o. (mail server and mailboxes) |
+| **Transfer abroad** | Slovakia (EU) |
 
 ---
 
@@ -154,8 +154,8 @@ See the [data flow](docs/trust/data-flow.md) for notices and deletion.
 | Processor | Purpose | Location | DPA Status |
 |-----------|---------|----------|------------|
 | netcup GmbH | Server hosting | Germany (EU) | Concluded 2026-11-16 (Art. 28 GDPR agreement) |
-| Stripe, Inc. | Payment processing | USA | REQUIRED — obtain |
-| Google LLC | Font delivery (CSS) | USA | N/A (no PII transferred — CSS only) |
+| WebHouse, s.r.o. | Email delivery and mailboxes | Slovakia (EU) | In force as part of the hosting contract (Art. 28 GDPR terms, version of 8 August 2026) |
+| Polar Software, Inc. | Order data that it handles for us; it is an independent seller for the payment | USA | In force as part of its service terms (addendum of 9 June 2026) |
 | GitHub, Inc. | Landing page hosting | USA | N/A (static site, no user data) |
 
 ---

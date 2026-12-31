@@ -37,7 +37,7 @@ graph LR
 
     subgraph "External services"
         SMTP[WebHouse SMTP<br/>gated, evidence-required]
-        STR[Stripe<br/>billing]
+        POL[Polar Software<br/>seller, checkout and payment]
         DEV[Device clouds<br/>Google Health · Oura · WHOOP · Withings · Polar<br/>off until the operator configures one]
         SW[NOAA SWPC · USGS<br/>space-weather collectors]
     end
@@ -49,7 +49,7 @@ graph LR
     E --> R
     DB --> BK
     E -->|outbox drain, systemd timer| SMTP
-    E --> STR
+    E --> POL
     E -->|Reading request| DEV
     DEV -->|Saved readings| E
     DEV -->|Tracker notices| N
@@ -85,7 +85,8 @@ graph LR
 | Destination | Payload | Gate |
 | --- | --- | --- |
 | WebHouse SMTP | transactional mail from role mailboxes | durable outbox → oneshot drain; REAL send requires seed-send evidence + role-mailbox inventory + legal review in a passing `fluctara ops mail-readiness` report; until then deterministic `sink:` records, zero network |
-| Stripe | checkout/webhook billing events | live mode only with SDK + keys present; demo fallback otherwise |
+| Polar Software (seller) | product, order reference and return address when a checkout starts, with the account identifier or, for a purchase without an account, the buyer's email address; the buyer enters the payment details there | configured provider and product; signed notices come back about the order, the payment and the refund |
+| Stripe | none | adapter in the code, switched off |
 | Google Health, Oura, WHOOP, Withings, Polar | The selected provider receives its credentials, the requested data types and any supported time range. Withings receives a callback address. Polar receives a random member identifier. | A reading request needs a configured provider, a linked account and its current import permission. The server sends no readings back. |
 | Other device clouds (including Terra, Dexcom, Garmin and Huawei) | The tracker has no outbound import for these providers. | The separate Terra webhook accepts incoming notices. |
 | NOAA SWPC / USGS | none (read-only collectors IN) | public data sources |
