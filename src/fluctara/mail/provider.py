@@ -71,12 +71,13 @@ def get_inbound_mail_service() -> InboundMailIntakeService:
 def get_mail_transport() -> MailTransport:
     """Return the configured mail transport with real-send gate enforcement."""
     global _transport
-    if _transport is None:
-        _transport = build_mail_transport(
-            os.environ.get("FLUCTARA_MAIL_TRANSPORT", "sink"),
-            allow_real_send=_real_send_allowed(),
-        )
-    return _transport
+    with _provider_lock:
+        if _transport is None:
+            _transport = build_mail_transport(
+                os.environ.get("FLUCTARA_MAIL_TRANSPORT", "sink"),
+                allow_real_send=_real_send_allowed(),
+            )
+        return _transport
 
 
 def reset_mail_provider(*, close_store: bool = False) -> None:
@@ -88,15 +89,17 @@ def reset_mail_provider(*, close_store: bool = False) -> None:
         Whether to close the existing SQLite connection before dropping it.
     """
     global _store, _inbound_store, _service, _inbound_service, _transport
-    if close_store and _store is not None:
-        _store.close()
-    if close_store and _inbound_store is not None:
-        _inbound_store.close()
-    _store = None
-    _inbound_store = None
-    _service = None
-    _inbound_service = None
-    _transport = None
+    with _provider_lock:
+        old_store, old_inbound = _store, _inbound_store
+        _store = None
+        _inbound_store = None
+        _service = None
+        _inbound_service = None
+        _transport = None
+        if close_store and old_store is not None:
+            old_store.close()
+        if close_store and old_inbound is not None:
+            old_inbound.close()
 
 
 def _real_send_allowed() -> bool:
@@ -105,21 +108,25 @@ def _real_send_allowed() -> bool:
 
 def service_mail_cleanup() -> Callable[[], None]:
     """Remember which mail providers the embedding process already owns."""
-    outbox, inbound = _store, _inbound_store
-    service, intake = _service, _inbound_service
+    with _provider_lock:
+        outbox, inbound = _store, _inbound_store
+        service, intake = _service, _inbound_service
 
     def release() -> None:
         """Unbind services before retiring their queues on the final shutdown."""
         global _store, _service, _inbound_service, _inbound_store
-        if intake is None:
-            _inbound_service = None
-        if service is None:
-            _service = None
-        if inbound is None and _inbound_store is not None:
-            _inbound_store.close()
-            _inbound_store = None
-        if outbox is None and _store is not None:
-            _store.close()
-            _store = None
+        with _provider_lock:
+            if intake is None:
+                _inbound_service = None
+            if service is None:
+                _service = None
+            if inbound is None:
+                old_inbound, _inbound_store = _inbound_store, None
+                if old_inbound is not None:
+                    old_inbound.close()
+            if outbox is None:
+                old_outbox, _store = _store, None
+                if old_outbox is not None:
+                    old_outbox.close()
 
     return release

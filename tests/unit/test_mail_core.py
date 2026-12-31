@@ -9,9 +9,15 @@
 
 from __future__ import annotations
 
+import os
 import smtplib
+import sqlite3
 import ssl
-from collections.abc import Mapping
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
@@ -22,10 +28,13 @@ import pytest
 from fluctara.mail.delivery import MailDeliveryWorker
 from fluctara.mail.policy import MailPolicy, MailPolicyViolation
 from fluctara.mail.provider import (
+    get_inbound_mail_service,
+    get_inbound_mail_store,
     get_mail_service,
     get_mail_store,
     get_mail_transport,
     reset_mail_provider,
+    service_mail_cleanup,
 )
 from fluctara.mail.retry import MailRetryPolicy
 from fluctara.mail.service import MailQueueRequest, MailService
@@ -1309,3 +1318,195 @@ def test_memory_store_keeps_busy_timeout_without_wal() -> None:
     assert str(journal_mode).lower() == "memory"
     assert int(busy_timeout) == 5000
     store.close()
+
+
+_WAIT_TIMEOUT_S = 120.0
+
+
+@contextmanager
+def _mail_provider_env(mail_db: Path) -> Iterator[None]:
+    """Configure a real temporary SQLite mail database and restore the environment."""
+    keys = (
+        "FLUCTARA_MAIL_DB_PATH",
+        "FLUCTARA_MAIL_TRANSPORT",
+        "FLUCTARA_MAIL_ALLOW_REAL_SEND",
+    )
+    previous = {key: os.environ.get(key) for key in keys}
+    reset_mail_provider(close_store=True)
+    os.environ["FLUCTARA_MAIL_DB_PATH"] = str(mail_db)
+    os.environ["FLUCTARA_MAIL_TRANSPORT"] = "sink"
+    os.environ.pop("FLUCTARA_MAIL_ALLOW_REAL_SEND", None)
+    try:
+        yield
+    finally:
+        reset_mail_provider(close_store=True)
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def _wait_until_frame_active(thread: threading.Thread, qualname: str) -> None:
+    """Wait until ``thread`` is executing inside ``qualname``."""
+    deadline = time.monotonic() + _WAIT_TIMEOUT_S
+    waiter = threading.Event()
+    while time.monotonic() < deadline:
+        ident = thread.ident
+        if ident is not None:
+            frame = sys._current_frames().get(ident)
+            while frame is not None:
+                if frame.f_code.co_qualname == qualname:
+                    return
+                frame = frame.f_back
+        assert thread.is_alive(), f"thread exited before entering {qualname}"
+        waiter.wait(0.002)
+    raise AssertionError(f"thread did not enter {qualname} within {_WAIT_TIMEOUT_S}s")
+
+
+def _assert_waits_behind_locked_store_open[T](mail_db: Path, action: Callable[[], T]) -> T:
+    """Hold the provider lock via a real ``get_mail_store()`` waiting on SQLite."""
+    opener_started = threading.Event()
+    action_started = threading.Event()
+    action_finished = threading.Event()
+    result: list[T] = []
+    errors: list[BaseException] = []
+
+    def open_store() -> None:
+        opener_started.set()
+        try:
+            get_mail_store()
+        except BaseException as exc:
+            errors.append(exc)
+
+    def run_action() -> None:
+        action_started.set()
+        try:
+            result.append(action())
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            action_finished.set()
+
+    writer = sqlite3.connect(str(mail_db), isolation_level=None)
+    opener_thread = threading.Thread(target=open_store)
+    action_thread = threading.Thread(target=run_action)
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        opener_thread.start()
+        assert opener_started.wait(timeout=_WAIT_TIMEOUT_S)
+        # Wait until get_mail_store() holds the provider lock inside SQLiteMailStore.__init__.
+        _wait_until_frame_active(opener_thread, "SQLiteMailStore.__init__")
+
+        action_thread.start()
+        assert action_started.wait(timeout=_WAIT_TIMEOUT_S)
+        assert not action_finished.wait(timeout=0.05)
+    finally:
+        writer.execute("ROLLBACK")
+        writer.close()
+
+    opener_thread.join(timeout=_WAIT_TIMEOUT_S)
+    action_thread.join(timeout=_WAIT_TIMEOUT_S)
+    assert not opener_thread.is_alive()
+    assert not action_thread.is_alive()
+    assert errors == []
+    assert action_finished.is_set()
+    return result[0]
+
+
+def test_mail_provider_teardown_and_transport_wait_for_store_open(tmp_path: Path) -> None:
+    """Teardown, cleanup capture, and transport creation wait for an in-flight store open."""
+    mail_db = tmp_path / "provider-lock.db"
+    with _mail_provider_env(mail_db):
+        # Prime the SQLite file in WAL mode, then clear cached providers.
+        get_mail_store()
+        reset_mail_provider(close_store=True)
+
+        # Capture cleanup while get_mail_store() is blocked on a SQLite write lock.
+        release_opened = _assert_waits_behind_locked_store_open(mail_db, service_mail_cleanup)
+        # release_opened captured after get_mail_store() finished, so clear and verify empty span.
+        release_opened()
+        reset_mail_provider(close_store=True)
+
+        release_unopened = service_mail_cleanup()
+        release_unopened()
+
+        # Open inbound store and capture an outer cleanup span while outbox is still unopened.
+        release_outer = service_mail_cleanup()
+        inbound = get_inbound_mail_store()
+        _assert_waits_behind_locked_store_open(mail_db, release_outer)
+        rebuilt = get_mail_store()
+        assert get_inbound_mail_store() is not inbound
+        assert rebuilt.list_outbox() == []
+
+        # Owned providers stay intact across an inner cleanup span.
+        get_mail_service()
+        get_inbound_mail_service()
+        keep_owned = service_mail_cleanup()
+        keep_owned()
+        assert get_mail_store() is rebuilt
+
+        # Transport creation and reset also wait behind an in-flight get_mail_store().
+        reset_mail_provider(close_store=True)
+        transport = _assert_waits_behind_locked_store_open(mail_db, get_mail_transport)
+        assert isinstance(transport, SinkMailTransport)
+
+        reset_mail_provider(close_store=True)
+        get_inbound_mail_store()
+        _assert_waits_behind_locked_store_open(
+            mail_db,
+            lambda: reset_mail_provider(close_store=True),
+        )
+        assert get_mail_store().list_outbox() == []
+
+
+def test_mail_provider_concurrent_access_and_resets_stay_consistent(tmp_path: Path) -> None:
+    """Concurrent readers, cleanup releases, and resets leave a working provider."""
+    with _mail_provider_env(tmp_path / "provider-concurrent.db"):
+        barrier = threading.Barrier(6)
+        errors: list[BaseException] = []
+
+        def reader() -> None:
+            try:
+                barrier.wait(timeout=_WAIT_TIMEOUT_S)
+                for _ in range(10):
+                    get_mail_service()
+                    get_inbound_mail_service()
+                    assert isinstance(get_mail_transport(), SinkMailTransport)
+            except BaseException as exc:
+                errors.append(exc)
+
+        def cleaner() -> None:
+            try:
+                barrier.wait(timeout=_WAIT_TIMEOUT_S)
+                for _ in range(10):
+                    release = service_mail_cleanup()
+                    get_mail_store()
+                    release()
+            except BaseException as exc:
+                errors.append(exc)
+
+        def resetter() -> None:
+            try:
+                barrier.wait(timeout=_WAIT_TIMEOUT_S)
+                for _ in range(10):
+                    reset_mail_provider(close_store=True)
+            except BaseException as exc:
+                errors.append(exc)
+
+        threads = [
+            threading.Thread(target=reader),
+            threading.Thread(target=reader),
+            threading.Thread(target=reader),
+            threading.Thread(target=cleaner),
+            threading.Thread(target=cleaner),
+            threading.Thread(target=resetter),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=_WAIT_TIMEOUT_S)
+            assert not thread.is_alive()
+
+        assert errors == []
+        assert get_mail_store().list_outbox() == []
