@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2026-12-30. Milestones list what each release delivered; current codebase counts are in
+> Last updated: 2026-12-31. Milestones list what each release delivered; current codebase counts are in
 > the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -145,7 +145,10 @@ A sensory atlas, privacy and verification release:
 
 ## Next
 
-- v0.7.0: TimescaleDB support for biometric time-series; native iOS/Android SDK and client
+- v0.6.0: a personal portal with a page for today, a journal, courses, a practice plan and the
+  Cosmos view; rooms for two people; a first session within a minute, without an account
+- v0.7.0: TimescaleDB support for biometric time-series; native iOS/Android SDK and client; lights
+  and home automation, spatial sound and a plugin for audio workstations
 - v0.8.0: FHIR R4 interoperability testing
 
 ---
