@@ -55,7 +55,9 @@ def _lazy_manager() -> DeviceOrchestrator:
         return _manager
 
 
-_SyntheticRate = Annotated[StrictFloat, Field(gt=0)]
+# The simulated EEG has 256 samples a second, so 128 Hz is the fastest rhythm it can carry.
+_SyntheticEegHz = Annotated[StrictFloat, Field(gt=0, le=128)]
+_SyntheticBpm = Annotated[StrictFloat, Field(gt=0, le=300)]
 
 
 class ConnectRequest(BaseModel):
@@ -65,8 +67,8 @@ class ConnectRequest(BaseModel):
     device_type: str
     serial_port: str | None = None
     mac_address: str | None = None
-    eeg_frequency_hz: _SyntheticRate | None = None
-    hr_bpm: _SyntheticRate | None = None
+    eeg_frequency_hz: _SyntheticEegHz | None = None
+    hr_bpm: _SyntheticBpm | None = None
     discovery_device_id: str | None = None
     allow_unqualified_device: StrictBool = False
     lsl_stream_type: str | None = None

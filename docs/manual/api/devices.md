@@ -142,9 +142,11 @@ These profiles make calibrated browser execution possible; they do not qualify a
 
 REST and WebSocket clients must send `allow_unqualified_device` as a JSON boolean
 when supplied. Both transports reject strings and numeric substitutes. Synthetic
-`hr_bpm` and `eeg_frequency_hz` accept positive finite JSON numbers. Omit them or
-send `null` to use the defaults. Invalid fields return HTTP 422 or a socket error
-before a driver starts.
+`hr_bpm` accepts a JSON number above 0 and at most 300, and `eeg_frequency_hz` one
+above 0 and at most 128. Omit them or send `null` to use the defaults. Invalid
+fields return HTTP 422 or a socket error before a driver starts. An account runs at
+most 8 synthetic devices over REST and 8 over its sockets; one more is refused
+with HTTP 400 or a socket error until another one is disconnected.
 
 **ConnectRequest:**
 

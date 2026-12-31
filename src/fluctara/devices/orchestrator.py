@@ -71,6 +71,9 @@ from fluctara.refusals import RequestRefusal
 #: How many stream losses the orchestrator keeps for owners to read back.
 MAX_RECORDED_LOSSES = 64
 
+#: Simulated devices one account runs at a time; each keeps a thread and sends ten batches a second.
+MAX_SIMULATED_PER_ACCOUNT = 8
+
 
 #: Three 1.5 s display polls. This window describes receipt, not physiological validity.
 SIGNAL_WINDOW_MS = 4500
@@ -354,10 +357,18 @@ class DeviceOrchestrator:
                 hr_config = hr_config or SyntheticHRConfig()
                 eeg_config = None
             conn.synthetic = SyntheticDevice(eeg_config=eeg_config, hr_config=hr_config)
-            cb_did: str = conn.device_id
-            conn.synthetic.start(partial(self._on_device_data, cb_did))
             with self._lock:
+                running = sum(
+                    other.synthetic is not None and other.owner == owner
+                    for other in self._connections.values()
+                )
+                if owner is not None and running >= MAX_SIMULATED_PER_ACCOUNT:
+                    raise RequestRefusal(
+                        f"Your account runs {MAX_SIMULATED_PER_ACCOUNT} simulated devices already. "
+                        "Disconnect one, then connect again."
+                    )
                 self._connections[conn.device_id] = conn
+            conn.synthetic.start(partial(self._on_device_data, conn.device_id))
         else:
             # Only an implemented local BrainFlow or LSL path may open a transport; a
             # physical type never falls back to BrainFlow's synthetic board (board id -1),
