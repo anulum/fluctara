@@ -3779,6 +3779,78 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#how-long-compatibility-records-last" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How long compatibility records last
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How long compatibility records last">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sessions-and-personal-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sessions and personal settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#measurements-and-histories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measurements and histories
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#studies-and-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Studies and reports
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#organisations-and-catalogues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Organisations and catalogues
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#groups-and-collaboration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Groups and collaboration
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#body-atlas-catalogue" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5520,6 +5592,78 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#how-long-compatibility-records-last" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How long compatibility records last
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How long compatibility records last">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sessions-and-personal-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sessions and personal settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#measurements-and-histories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measurements and histories
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#studies-and-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Studies and reports
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#organisations-and-catalogues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Organisations and catalogues
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#groups-and-collaboration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Groups and collaboration
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#body-atlas-catalogue" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5796,8 +5940,121 @@
 
 
 <h1 id="additional-api-domains">Additional API Domains<a class="headerlink" href="#additional-api-domains" title="Permanent link">&para;</a></h1>
-<p>This page covers API endpoints for domains not detailed in their own reference pages. All follow the same REST conventions: JSON request/response, Pydantic validation, <code>/api/v1/</code> prefix.</p>
+<p>This page covers API endpoints for domains not detailed in their own
+reference pages. The routes exchange JSON. Each section gives its API
+prefix and the validation rules for its requests.</p>
 <p>The list routes of <code>/api/v1/expansion/sessions</code>, <code>/api/v1/immersive/sessions</code>, <code>/api/v1/knowledge/search</code> (query and body; in the body a JSON boolean is refused), <code>/api/v1/protocolgen/blueprints</code> and <code>/outcomes</code>, <code>/api/v1/voiceai/voice/history</code> and <code>/api/v2/closedloop/history/adaptations</code> and <code>/signatures</code> take <code>limit</code> 1–200 (their defaults are unchanged) and answer 422 outside it. Since 2026-11-24; a bare integer used to return every item for <code>0</code> or drop items for a negative value, and on a database-backed store <code>-1</code> read every row.</p>
+<h2 id="how-long-compatibility-records-last">How long compatibility records last<a class="headerlink" href="#how-long-compatibility-records-last" title="Permanent link">&para;</a></h2>
+<p>The routes below keep records in the server process that handles the
+request. A restart clears them. A different worker can have a different
+history. Save any result you need to keep before starting more sessions.
+These limits apply to the listed compatibility routes only. The persistent
+APIs have their own storage policies.</p>
+<p>Unless a different limit is listed, each signed-in account can keep
+<strong>16 records of each kind</strong>. Adding a seventeenth record removes the
+oldest record in that set. Reading a record leaves its place unchanged.
+Replacing a record makes it the newest. When a parent expires, its
+dependent records can also expire, including contributions from other
+accounts. An expired ID behaves like an unknown ID on the same route.</p>
+<p>Variable records have a <strong>64 KiB</strong> limit (65,536 bytes). The server measures
+the proposed JSON in UTF-8, including retained fields on a partial
+update. A batch can contain several such items. A size refusal returns
+HTTP 422 and leaves the previous record and its place intact. Existing
+validation, access, consent and capacity checks still apply.</p>
+<h3 id="sessions-and-personal-settings">Sessions and personal settings<a class="headerlink" href="#sessions-and-personal-settings" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>/api/v2/protocols</code> keeps 16 session IDs. Under <code>/api/v2/phase14</code>, the
+  current session holds up to 16 named biofeedback sources. A new source
+  beyond that limit returns 422. Updating a known source remains possible.</li>
+<li><code>/api/v3/mobile</code> keeps push tokens for 16 devices, <code>/api/v3/spatial</code> keeps
+  16 scenes and <code>/api/v3/content</code> keeps 16 playlists. The content play
+  history still holds 200 entries. The native mobile registry is separate.</li>
+<li><code>/api/v3/localization</code> keeps one merged profile. Under <code>/api/v3/i18n</code>,
+  an account has one preferences record and up to 16 accessibility profiles.
+  A preference pointing to a retired profile loses that reference. The
+  shared catalogue keeps 16 translations across languages and 16 ARIA
+  configurations per writer. A replacement counts against the latest
+  writer. Shortcut IDs come from the built-in list. Erasing an account
+  restores the defaults for shortcut fields it last changed.</li>
+<li><code>/api/v3/notifications</code> keeps one set of preferences and 16 alert rules.
+  Operator templates and escalation policies keep their separate limits.</li>
+</ul>
+<h3 id="measurements-and-histories">Measurements and histories<a class="headerlink" href="#measurements-and-histories" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>/api/v2/eeg</code> keeps the latest simulated reading and running totals during
+  recording, then the latest summary. <code>/api/v2/effectiveness</code> keeps one
+  baseline and 16 session scores. Recalculating a score replaces that ID.
+  <code>/api/v2/gamma</code> keeps one current session and 50 completed summaries.</li>
+<li><code>/api/v5/genus</code> keeps 16 recent session records. Completing a retained
+  session refreshes its place. The counts of starts and completions since
+  enrolment survive the loss of older details. An expired completion link
+  returns 404.</li>
+<li><code>/api/v3/xr</code> and <code>/api/v3/webxr</code> each keep 16 sessions, 16 hosted rooms
+  and 16 guest memberships per account. A seventeenth guest membership frees
+  the guest’s place in the oldest room. Room expiry ends all visits. XR
+  keeps the latest 16 spatial audio sources per session. The fixation
+  count and total duration remain until withdrawal, erasure or session expiry.</li>
+<li><code>/api/v3/advanced-ai</code> learns goal averages from the last 16 session
+  outcomes. Its chat history keeps 200 messages. <code>/api/v3/analytics</code>
+  keeps up to 10,000 entries in each session, goal and insight history.
+  <code>/api/v3/wellness-ai</code> keeps 10,000 points. A batch with an oversized
+  stored point fails before the first point is added.</li>
+<li><code>/api/v3/ai-gen</code> retains the existing ceilings of 500 blueprints, 100
+  templates and 2,000 outcomes. <code>/api/v3/data</code> accepts up to 10,000
+  outcomes. These routes return 409 at capacity and preserve earlier items.</li>
+</ul>
+<h3 id="studies-and-reports">Studies and reports<a class="headerlink" href="#studies-and-reports" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>/api/v3/clinical-cert</code> keeps separate windows for trials and submissions.
+  <code>/api/v3/clinical</code> keeps 16 each of studies, participants, adverse events,
+  compliance records and audit entries. Each compliance record keeps 16
+  requirements. A study's enrolment count reflects retained participants.</li>
+<li><code>/api/v3/research</code> keeps 16 each of studies, researchers, institutions,
+  participants, review board submissions and publications per account.
+  A study keeps 16 collaborators. Each participant keeps 16 adverse events
+  and 16 data points. Expiring a participant removes their points.
+  <code>/api/v3/research-core</code> keeps 16 studies with up to 16 participants
+  per study. Study expiry removes its enrolments.</li>
+<li><code>/api/v3/reporting</code> keeps 16 each of reports, schedules and submissions.
+  When a report expires, submissions that depend on it go with it.</li>
+</ul>
+<h3 id="organisations-and-catalogues">Organisations and catalogues<a class="headerlink" href="#organisations-and-catalogues" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The simulated <code>/api/v3/tenant</code> and <code>/api/v3/sdk</code> services check the
+  plan's member, clinician or patient limit first. A higher plan still
+  shares the process limit of 16 per account for each kind. This covers
+  tenants, members, tenant audit entries, organisations, licences,
+  clinicians and patients. A tenant keeps 16 domains and a patient keeps
+  16 recent outcomes alongside the total number of completed sessions.
+  Removing a tenant or organisation releases its dependent records.
+  A clinician's patients expire with the clinician.</li>
+<li><code>/api/v3/marketplace</code> keeps 16 each of developer profiles, plugins,
+  installations, reviews, collections and later additions to collections.
+  Each plugin keeps 16 versions. A retired plugin releases its slug and
+  leaves collections, install lists and reviews. Counts and average ratings
+  reflect retained records. The creator owns a shared collection for
+  retention purposes, even when another account adds a plugin.</li>
+</ul>
+<h3 id="groups-and-collaboration">Groups and collaboration<a class="headerlink" href="#groups-and-collaboration" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>/api/v3/cloud</code> keeps 16 backups, 16 shared protocols and 16 ratings
+  per account. A new rating for the same protocol replaces the earlier one.</li>
+<li><code>/api/v3/community</code> keeps 16 each of outgoing follows, protocols,
+  downloads, likes, ratings, hosted sessions, guest memberships, challenges
+  and challenge enrolments. Repeating a like or download keeps its original
+  place. Totals count the retained votes and downloads. A new member must
+  fit within the 64 KiB limit of the updated group session or challenge.
+  Group chat keeps 1,000 messages per room and 1,000 per sender across
+  rooms. Either limit can remove an older message.</li>
+<li><code>/api/v3/collab-msg</code> keeps 16 each of created channels, explicit joins,
+  invitations sent after creation, pins, reactions, typing markers and
+  notification preferences. The latest presence replaces the previous one.
+  Each sender can retain 50 messages across channels, enough for a full
+  search page. Editing a message refreshes its place. Expiry removes its
+  pins and reactions. Channel expiry also removes the channel's messages.</li>
+<li><code>/api/v3/gamification</code> keeps 16 outgoing friend requests and 16 challenge
+  enrolments per participant. Friendship requires two retained requests.</li>
+</ul>
 <h2 id="body-atlas-catalogue">Body atlas catalogue<a class="headerlink" href="#body-atlas-catalogue" title="Permanent link">&para;</a></h2>
 <p>The symbolic reference at <code>/body-atlas</code> uses <code>evidence_class</code> on each
 chakra (<code>esoteric_tradition</code>) and meridian (<code>cultural_tradition</code>).
@@ -7301,9 +7558,9 @@ first end time and duration on retries. The operator's active session count
 excludes ended sessions. After the session ends, changing spatial audio,
 adding a source or recording gaze returns HTTP 409 for an authorised caller.
 Start a new session to continue. Consent and ownership checks still apply.</p>
-<p>The owner can still read the gaze analysis. Withdrawing biometric consent
-removes the fixations even after the session ends. Account erasure removes
-the session itself.</p>
+<p>The owner can read gaze analysis while the session remains in memory.
+Withdrawing biometric consent clears its fixation totals even after
+the session ends. Account erasure removes the session itself.</p>
 <p><strong>WebXR session lifetime.</strong> Under <code>/api/v3/webxr/session/{id}</code>, a repeated
 <code>POST /start</code> before stopping preserves the first start time. Samples can
 arrive before start. <code>POST /stop</code> freezes the sample counts and records
@@ -7311,20 +7568,24 @@ the stop time once. A session stopped before start has no duration.
 Repeating stop returns the same result.</p>
 <p>After stop, a new start or a sample sent to <code>/pose</code>, <code>/hand</code>, <code>/eye</code> or
 <code>/biometrics</code> returns HTTP 409 for an authorised caller. Create a new
-session to resume recording. The owner can still read or delete the
-stopped session. Consent and ownership checks still apply.</p>
+session to resume recording. The owner can read or delete a stopped
+session while it remains in memory. Consent and ownership checks still apply.</p>
 <p><strong>XR fixation duration.</strong> Each fixation sent to <code>POST /api/v3/xr/eye-tracking/record</code>
 may include <code>duration_ms</code> as a number or numeric string. Omit it for 200 ms.
 Zero is valid. The server rejects the entire batch with HTTP 400 if a duration
 is negative, nonnumeric, boolean, null or nonfinite, or if the session total
-would overflow. Earlier measurements remain available through
+would overflow. Earlier totals remain available through
 <code>GET /api/v3/xr/eye-tracking/{session_id}/analysis</code>.</p>
-<p><strong>XR gaze and heart readings.</strong> <code>POST /api/v3/xr/eye-tracking/record</code> keeps gaze fixations per session, and
-<code>POST /api/v3/webxr/session/{id}/eye</code> and <code>/biometrics</code> take gaze and heart samples (they count each sample and keep
-no value). All three need the explicit <code>PUR-BIOMETRIC</code> choice and otherwise answer 403 <code>privacy_choice_required</code>
-(reason <code>missing_grant</code>); pose and hand samples are motion and stay open. Withdrawing <code>PUR-BIOMETRIC</code> drops the
-fixations kept for the caller's XR sessions; the sessions stay. Until 2026-11-19 these routes took the readings
-without checking the choice.</p>
+<p><strong>XR gaze and heart readings.</strong> <code>POST /api/v3/xr/eye-tracking/record</code>
+adds to the session's fixation count and total duration. The process
+discards individual fixations after updating the totals. WebXR counts
+samples at <code>POST /api/v3/webxr/session/{id}/eye</code> and <code>/biometrics</code>
+without keeping their values. All three require the explicit
+<code>PUR-BIOMETRIC</code> choice. Without it they return 403
+<code>privacy_choice_required</code> (reason <code>missing_grant</code>). Pose and hand
+samples remain available as motion data. Withdrawing <code>PUR-BIOMETRIC</code>
+clears XR fixation totals while retaining the sessions. Before
+2026-11-19 these routes accepted readings without checking the choice.</p>
 
 
 

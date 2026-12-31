@@ -6172,7 +6172,11 @@ a deployment with several processes allows 20 in each.</p>
 <h2 id="compatibility-sockets">Compatibility sockets<a class="headerlink" href="#compatibility-sockets" title="Permanent link">&para;</a></h2>
 <p>The compatibility sockets retain settings by signed-in account and
 optional client ID in the server process. Reconnecting with the same
-account and ID reuses the state. Disconnecting does not delete it.</p>
+account and ID reuses the state. Disconnecting does not delete it.
+An account keeps 16 sessions of each kind. A further ID takes the place of
+the session used longest ago, which starts anew when it is used again. A
+message and a session may each hold at most 65536 bytes as JSON. A change
+beyond that is refused, and the session stays as it was.</p>
 <ul>
 <li><code>/ws/biometrics</code> and <code>/ws/simulate-biometrics</code> accept <code>update</code> or
   <code>biometric_update</code>. Simulation uses the ID <code>simulate</code> by default.</li>

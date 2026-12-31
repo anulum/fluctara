@@ -5541,6 +5541,13 @@ from the publisher's request.</p>
 <li>The compat surface has no grant route. Its route contract is locked, and it is set to converge onto this
     marketplace.</li>
 </ul>
+<p>In <code>/api/v3/marketplace</code> each account retains 16 developer profiles
+and 16 plugins across its profiles. A plugin keeps its latest 16
+versions. Installs, reviews, collections and later additions each have
+a separate limit of 16 per writer. The oldest item leaves first. When
+a plugin expires, its slug becomes available again and the process
+removes it from collections, install lists and reviews. A stored record
+over 64 KiB of UTF-8 JSON returns 422, including after a partial edit.</p>
 <h2 id="plugins">Plugins<a class="headerlink" href="#plugins" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

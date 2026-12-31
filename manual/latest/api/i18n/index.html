@@ -3789,6 +3789,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#compatibility-records-in-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compatibility records in memory
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#localisation-compatibility-api" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5544,6 +5555,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#compatibility-records-in-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compatibility records in memory
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#localisation-compatibility-api" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5863,6 +5885,18 @@ Fluctara — i18n documentation
 <p>The engine supports audit targets at WCAG A, AA, and AAA levels. The accessibility profile system tracks per-user preferences for colour blind mode, contrast mode, font scaling, and screen reader optimisation.</p>
 <h3 id="presentation-lens">Presentation Lens<a class="headerlink" href="#presentation-lens" title="Permanent link">&para;</a></h3>
 <p>Accessibility profiles persist a per-account <code>presentation_lens</code> preference (<code>contemplative</code> or <code>instrumentation</code>, defaulting to <code>contemplative</code> for unset or legacy rows) via <code>POST /api/v1/i18n/profiles</code> and <code>GET /api/v1/i18n/profiles</code>. Both lenses execute identical DSP, safety governors, and privacy gates; invalid values fail closed with HTTP <code>400</code>.</p>
+<h2 id="compatibility-records-in-memory">Compatibility records in memory<a class="headerlink" href="#compatibility-records-in-memory" title="Permanent link">&para;</a></h2>
+<p><code>/api/v3/localization</code> keeps one profile per account.
+<code>/api/v3/i18n</code> keeps 16 accessibility profiles and one preferences
+record. The oldest profile leaves first. If it was selected in the
+account's preferences, the selection returns to <code>null</code>. A profile
+or preference update over 64 KiB of UTF-8 JSON after merging returns
+422 without changing the previous settings.</p>
+<p>A signed-in writer can keep 16 translations across languages and 16
+ARIA configurations. Replacing a shared key transfers that entry to
+the latest writer's limit. Account erasure removes that writer's
+remaining entries. For a built-in shortcut, erasure resets only the
+fields that account last changed.</p>
 <h2 id="localisation-compatibility-api">Localisation compatibility API<a class="headerlink" href="#localisation-compatibility-api" title="Permanent link">&para;</a></h2>
 <p>Use the prefix <code>/api/v3/localization</code>. Accessibility profiles in this API
 live in the current server process. A restart clears them and separate

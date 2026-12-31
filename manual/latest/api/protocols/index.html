@@ -5946,6 +5946,9 @@ Use <code>GET /popular?limit=10</code> for descending popularity (1 to 50 result
 <code>GET /category/{category}</code> for a case-insensitive category, and
 <code>GET /search?q=alpha</code> to match names, descriptions and tags with at
 least two characters.</p>
+<p>The process retains the last 16 sessions started by each account. A
+seventeenth start retires the oldest one even if it is still active.
+Reading, advancing or stopping a session leaves its place unchanged.</p>
 <p><code>POST /session/start/{protocol_id}</code> starts at phase zero. Use the returned
 identifier with <code>GET /session/{session_id}</code>. Only the account that started
 the session can read or change it. Missing and foreign sessions return 404.

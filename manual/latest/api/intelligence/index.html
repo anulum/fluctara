@@ -2766,6 +2766,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#optional-session-score-estimate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional session score estimate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#request-models" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5578,6 +5589,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#optional-session-score-estimate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional session score estimate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#request-models" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5894,8 +5916,8 @@ Fluctara — Intelligence API
 <tr>
 <td>GET</td>
 <td><code>/recommend</code></td>
-<td>Query params</td>
-<td>Get protocol recommendations based on recent session outcomes. <code>limit</code> controls how many past outcomes to consider (1–200, default 5). Returns a ranked list of recommended protocols with confidence scores.</td>
+<td><code>limit</code>, <code>projection_minutes</code></td>
+<td>Rank protocols by recent outcomes. <code>limit</code> accepts 1–200 and defaults to 5. Set <code>projection_minutes</code> to request an EVS estimate alongside each result.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -5961,6 +5983,31 @@ Fluctara — Intelligence API
 </table>
 <p><strong>Biometric choice.</strong> <code>/optimize/adapt</code>, <code>/optimize/outcome</code> with a <code>biometric_state</code> or <code>next_biometric_state</code>, <code>/monitor/start</code>, <code>/monitor/sample</code> and <code>/effectiveness</code> process reported biometric states (heart rate, heart-rate variability, stress, coherence), so they need the explicit <code>PUR-BIOMETRIC</code> choice and otherwise answer 403 <code>privacy_choice_required</code> (reason <code>missing_grant</code>); an outcome with only a reward needs no choice. Withdrawing <code>PUR-BIOMETRIC</code> drops the Q-table learned from the caller's states and the caller's monitoring sessions with their samples; bandits learned from rewards stay. Until 2026-11-19 these routes processed the states without checking the choice.</p>
 <p><strong>Request validation.</strong> <code>OptimizeRequest.goal</code> and <code>OutcomeRequest.goal</code> accept the five <code>OptimizationGoal</code> literals (<code>maximize_entrainment</code>, <code>maximize_coherence</code>, <code>minimize_time</code>, <code>deep_state</code>, <code>quick_recovery</code>); <code>OptimizeRequest</code> ignores legacy extra keys such as <code>user_id</code> in favour of the authenticated bearer token. <code>OutcomeRequest</code>, <code>AdaptRequest</code>, and <code>MonitorSampleRequest</code> enforce strict finite JSON numbers (<code>int</code> or <code>float</code>, rejecting booleans, strings, <code>NaN</code>, and <code>Infinity</code>) with HTTP 422. <code>OutcomeRequest.params</code> requires non-blank parameter names with finite numeric values (<code>{}</code> is allowed); <code>biometric_state</code> and <code>next_biometric_state</code> must be non-empty vectors supplied together or omitted together. <code>MonitorSampleRequest</code> requires non-blank <code>session_id</code> and <code>source</code> strings and non-negative finite metric readings.</p>
+<h3 id="optional-session-score-estimate">Optional session score estimate<a class="headerlink" href="#optional-session-score-estimate" title="Permanent link">&para;</a></h3>
+<p>To estimate the Entrainment Verification Score (EVS) for a planned 20-minute
+session, request <code>GET /api/v1/intelligence/recommend?projection_minutes=20</code>.
+The duration can range from 5 to 60 minutes. The caller needs both
+<code>PUR-BIOMETRIC</code> and <code>PUR-PERSONALISE</code>. A missing choice returns HTTP 403
+with <code>privacy_choice_required</code>. Omit the duration to keep the original
+response without requesting an estimate.</p>
+<p>Each ranked protocol gains an <code>evs_projection</code> field. Its <code>kind</code> is
+<code>uncalibrated_session_evs</code>, <code>duration_min</code> is the requested duration,
+<code>history_count</code> counts the scores used and <code>predicted_evs</code> estimates a
+supplied score on the 0–100 scale. With no eligible scores the field is
+<code>null</code>. The estimate leaves the ranking and its existing <code>confidence</code>
+unchanged. It gives no probability of success or evidence of a health effect.</p>
+<p>The rank uses recent outcomes. The estimate uses a separate window of up to
+<code>limit</code> recent scored sessions under the same account. Each needs a protocol,
+a duration from 5 to 60 minutes and an average EVS supplied through
+<code>PATCH /api/v1/sessions/{session_id}</code>. Zero counts. Missing or cleared scores
+and clinical outcome defaults do not. The server compares session starts in UTC
+before selecting the latest scores. It treats dates without an offset as UTC
+and ignores unreadable dates and future sessions. The model learns in start
+order, uses the account's current time zone and assumes no device bonus. It
+keeps no weights between requests. Deleting a session removes it from the
+next estimate.
+Withdrawing either choice stops estimates. Withdrawing the biometric choice
+also clears the stored session scores.</p>
 <h3 id="request-models">Request Models<a class="headerlink" href="#request-models" title="Permanent link">&para;</a></h3>
 <p><strong>OptimizeRequest:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
@@ -6033,6 +6080,11 @@ and goal ratings, so they remain available during biometric erasure.
 While erasure is pending, <code>GET /api/v3/advanced-ai/learn/patterns/{user_id}</code>
 returns HTTP 503 with <code>consent_cleanup_pending</code>. Once erasure finishes,
 ratings remain available. Renewing consent does not restore old readings.</p>
+<p>Under <code>/api/v3/advanced-ai</code>, the mean and the list of ratings for each
+goal use the account's last 16 recorded outcomes across all goals. A
+goal disappears from learned patterns when its last outcome expires.
+An outcome over 64 KiB of UTF-8 JSON returns 422 and leaves the earlier
+ratings intact.</p>
 <p><strong>Coach status.</strong> <code>GET /api/v2/coach/status</code> reports service capabilities
 and two counts for the signed-in account. <code>user_count</code> is 1 if the account
 has a coach profile and 0 otherwise. <code>session_count</code> includes the account's
@@ -6568,6 +6620,11 @@ HRV, stress, coherence and EEG band values; <code>GET /baseline/{id}</code> and 
 (the path user is ignored). <code>POST /calculate</code> scores a session from its measurements against that baseline and
 <code>GET /session/{id}</code> reads a score; a score is kept under the caller and the session id, so another account's
 session id answers 404 like a missing one. Baselines and scores live in the serving process.</p>
+<p>Each account retains one baseline and up to 16 session scores.
+Calculating a score again replaces it and moves that ID to the newest
+place. A seventeenth distinct session retires the oldest score.
+Statistics use the retained scores. A baseline or score over 64 KiB
+of UTF-8 JSON returns 422 before replacement.</p>
 <p><strong>Biometric choice.</strong> <code>POST /baseline</code> and <code>POST /calculate</code> need the explicit <code>PUR-BIOMETRIC</code> choice and otherwise
 answer 403 <code>privacy_choice_required</code> (reason <code>missing_grant</code>). Withdrawing <code>PUR-BIOMETRIC</code> drops the caller's
 baseline and scores. Until 2026-11-19 both routes took the readings without checking the choice.</p>
@@ -6645,6 +6702,10 @@ device prior.</p>
 <tr>
 <td>Protocol recommender</td>
 <td><code>src/fluctara/intelligence/recommender.py</code></td>
+</tr>
+<tr>
+<td>Session score projection</td>
+<td><code>src/fluctara/intelligence/session_projection.py</code></td>
 </tr>
 <tr>
 <td>Protocol optimiser</td>
