@@ -17,6 +17,7 @@ import pytest
 
 import fluctara.scpn.bridge as bridge_module
 from fluctara.scpn.bridge import (
+    MAX_STEPS,
     CompiledKuramotoBridge,
     SCPNBridge,
     StochasticSCPNBridge,
@@ -184,6 +185,15 @@ def test_compiled_bridge_rejects_a_non_integer_step_count() -> None:
     bridge = SCPNBridge(initial_theta=[0.0] * 16)
     with pytest.raises(ValueError, match="n_steps must be a positive integer"):
         bridge.step(cast(int, 1.5))
+
+
+def test_compiled_bridge_takes_at_most_a_hundred_thousand_steps_in_a_call() -> None:
+    """One step more is refused before the solver starts, and the state stays as it is."""
+    bridge = SCPNBridge(initial_theta=[0.0] * 16)
+    assert bridge.step(MAX_STEPS).step_count == MAX_STEPS
+    with pytest.raises(ValueError, match="n_steps must be between 1 and 100000"):
+        bridge.step(MAX_STEPS + 1)
+    assert bridge.step_count == MAX_STEPS
 
 
 def test_compiled_bridge_rejects_a_non_positive_sec_interval() -> None:

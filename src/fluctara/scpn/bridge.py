@@ -313,6 +313,16 @@ def _require_positive_integer(value: int, name: str) -> None:
         raise SCPNParameterRefusal(f"{name} must be a positive integer")
 
 
+MAX_STEPS = 100_000
+"""Most steps of one call: a call holds a thread of the server until it returns."""
+
+
+def _require_steps(n_steps: int) -> None:
+    _require_positive_integer(n_steps, "n_steps")
+    if n_steps > MAX_STEPS:
+        raise SCPNParameterRefusal(f"n_steps must be between 1 and {MAX_STEPS}")
+
+
 class SCPNBridge:
     """Stateful bridge for compiled UPDE evolution and SEC evaluation."""
 
@@ -393,7 +403,7 @@ class SCPNBridge:
         Parameters
         ----------
         n_steps : int
-            Positive number of integration steps.
+            Number of integration steps, at most :data:`MAX_STEPS`.
 
         Returns
         -------
@@ -402,9 +412,9 @@ class SCPNBridge:
 
         Notes
         -----
-        ``ValueError`` — If ``n_steps`` is not a positive integer.
+        ``ValueError`` — If ``n_steps`` is no whole number from 1 to :data:`MAX_STEPS`.
         """
-        _require_positive_integer(n_steps, "n_steps")
+        _require_steps(n_steps)
         self._prev_theta = list(self._theta)
         result = self._stepper.run(self._theta, n_steps)
         self._theta = result["theta"]
@@ -749,9 +759,7 @@ class CompiledKuramotoBridge:
 
     def step(self, n_steps: int = 1) -> dict[str, Any]:
         """Advance the compiled Kuramoto-Sakaguchi-PRC solver by ``n_steps``."""
-        _require_positive_integer(n_steps, "n_steps")
-        if n_steps > 100_000:
-            raise SCPNParameterRefusal("n_steps must be between 1 and 100000")
+        _require_steps(n_steps)
         self._prev_theta = self.theta
         if self._rust_solver is not None:
             raw: dict[str, Any] = self._rust_solver.step(n_steps)

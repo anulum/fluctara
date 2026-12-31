@@ -80,7 +80,8 @@ REST Endpoints
    * - POST
      - ``/step``
      - Query params
-     - Advance the UPDE integrator by ``n_steps`` (default 1). Returns the
+     - Advance the UPDE integrator by ``n_steps`` (1..100000, default 1;
+       at most 10000 without the compiled engine). Returns the
        current ``snapshot`` (phases, order parameter, step count) and the
        derived ``audio_mapping`` (beat frequency, brainwave band, spatial
        angle, theurgic flag).
@@ -172,7 +173,7 @@ Actions
      - ``observations``: list of ``{obs_idx, phase_rad, omega_rad_s, quality, latency_s}``
      - ``{"type": "observations_updated", "active_observations": K}``
    * - ``step``
-     - ``n_steps`` (default 1), optional ``include_topology`` (bool, default false)
+     - ``n_steps`` (1..100000, default 1), optional ``include_topology`` (bool, default false)
      - Two frames: ``{"type": "upde_snapshot", "data": {...}}`` followed by
        ``{"type": "audio_mapping", "data": {...}}`` (plus a
        ``{"type": "topology_snapshot", "data": {...}}`` frame when

@@ -22,6 +22,8 @@ from fluctara.first_use import made_once
 from fluctara.scpn.refusals import SCPNParameterRefusal
 
 N_LAYERS = 16
+MAX_STEPS = 10_000
+"""Most steps of one call; the solver is Python, and a call holds a thread of the server."""
 
 
 @dataclass
@@ -87,6 +89,8 @@ class SCPNSolverAdapter:
         """Run the requested integration method and return updated state."""
         if n_steps < 1:
             raise SCPNParameterRefusal("n_steps must be >= 1")
+        if n_steps > MAX_STEPS:
+            raise SCPNParameterRefusal(f"n_steps must be at most {MAX_STEPS}")
         if method not in {"euler", "rk4"}:
             raise SCPNParameterRefusal("method must be 'euler' or 'rk4'")
 

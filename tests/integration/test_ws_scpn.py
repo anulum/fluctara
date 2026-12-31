@@ -163,6 +163,18 @@ def test_scpn_websocket_rejects_a_non_positive_step_count(client: TestClient) ->
     assert response == {"type": "error", "msg": "n_steps must be a positive integer"}
 
 
+def test_scpn_websocket_limits_the_steps_of_one_frame(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "step", "n_steps": 100_001})
+        refusal = ws.receive_json()
+        ws.send_json({"action": "step", "n_steps": 1})
+        after = ws.receive_json()
+
+    assert refusal == {"type": "error", "msg": "n_steps must be between 1 and 100000"}
+    assert after["data"]["step_count"] == 1
+
+
 def test_scpn_websocket_rejects_run_before_initialisation(client: TestClient) -> None:
     with client.websocket_connect(_url()) as ws:
         ws.send_json({"action": "run"})

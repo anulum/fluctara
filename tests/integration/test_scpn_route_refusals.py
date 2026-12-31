@@ -98,6 +98,8 @@ def test_the_python_engine_refuses_its_own_out_of_range_parameters(
     assert python_engine.post("/api/v1/scpn/init", params={"dt": 0.02}).status_code == 200
     stepped = python_engine.post("/api/v1/scpn/step", params={"n_steps": 0})
     assert (stepped.status_code, stepped.json()["detail"]) == (422, "n_steps must be >= 1")
+    many = python_engine.post("/api/v1/scpn/step", params={"n_steps": 10_001})
+    assert (many.status_code, many.json()["detail"]) == (422, "n_steps must be at most 10000")
 
 
 if scpn_bridge._HAS_RUST:
@@ -113,6 +115,11 @@ if scpn_bridge._HAS_RUST:
         stepped = client.post("/api/v1/scpn/step", params={"n_steps": 0})
         assert stepped.status_code == 422
         assert "n_steps must be a positive integer" in stepped.json()["detail"]
+        many = client.post("/api/v1/scpn/step", params={"n_steps": 100_001})
+        assert (many.status_code, many.json()["detail"]) == (
+            422,
+            "n_steps must be between 1 and 100000",
+        )
         sec = client.get("/api/v1/scpn/sec", params={"dt": 0.0})
         assert sec.status_code == 422
         scpn_module.clear_scpn_bridges()
