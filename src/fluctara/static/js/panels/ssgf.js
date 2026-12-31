@@ -15,17 +15,9 @@ window.ssgfPanel = {
     _initialized: false,
     _busy: false,
     _steps: 0,
-    _bound: false,
 
-    /** Bind controls once and open a fresh connection-owned geometry session. */
+    /** Open a fresh connection-owned geometry session. */
     activate() {
-        if (!this._bound) {
-            for (const action of ['init', 'step', 'audio', 'reset']) {
-                document.getElementById(`ssgf-${action}-button`)
-                    .addEventListener('click', () => this[action]());
-            }
-            this._bound = true;
-        }
         if (!this._rGauge) this._rGauge = createGauge(document.getElementById('ssgf-r-gauge'), { label: 'R Global', size: 120 });
         if (!this._fiedlerGauge) this._fiedlerGauge = createGauge(document.getElementById('ssgf-fiedler-gauge'), { label: 'Fiedler', size: 120 });
         if (!this._costTimeline) {
@@ -198,3 +190,8 @@ window.ssgfPanel = {
         document.getElementById('ssgf-audio-map').textContent = JSON.stringify(data, null, 2);
     }
 };
+
+for (const action of ['init', 'step', 'audio', 'reset']) {
+    document.getElementById(`ssgf-${action}-button`)
+        .addEventListener('click', () => window.ssgfPanel[action]());
+}

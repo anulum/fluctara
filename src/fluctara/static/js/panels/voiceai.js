@@ -1,22 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Voice demo, soundscapes and digital twin
+
 window.voiceaiPanel = {
     async activate() { await this.loadSoundscapeTypes(); },
     deactivate() { this.clearTwin(); },
     twinRequest: 0,
 
-    async analyzeVoice() {
-        const uid = document.getElementById('vai-user-id').value || 'default';
+    /** An empty demonstration still writes to the signed-in account’s history. */
+    async analyseVoice() {
+        const el = document.getElementById('vai-biomarkers');
+        const message = 'Save an empty demo entry to your voice history? No audio will be recorded or sent.';
+        if (!window.confirm(message)) return;
+        const uid = document.getElementById('vai-user-id').value;
         try {
             const d = await api.post('/api/v1/voiceai/voice/analyze', { user_id: uid });
-            const el = document.getElementById('vai-biomarkers');
-            el.innerHTML = `<div class="grid-3">
-                <div class="metric-card"><div class="stat-value">${d.pitch_mean_hz.toFixed(0)}</div><div class="stat-label">Pitch Hz</div></div>
-                <div class="metric-card"><div class="stat-value">${d.hnr_db.toFixed(1)}</div><div class="stat-label">HNR dB</div></div>
-                <div class="metric-card"><div class="stat-value">${d.speaking_rate_sps.toFixed(1)}</div><div class="stat-label">Speech Rate</div></div>
-                <div class="metric-card"><div class="stat-value">${(d.stress_indicator * 100).toFixed(0)}%</div><div class="stat-label">Stress</div></div>
-                <div class="metric-card"><div class="stat-value">${(d.fatigue_indicator * 100).toFixed(0)}%</div><div class="stat-label">Fatigue</div></div>
-                <div class="metric-card"><div class="stat-value">${d.mood_estimate}</div><div class="stat-label">Mood</div></div>
-            </div>`;
-        } catch (e) { toast(e.message, 'error'); }
+            const labels = {
+                pitch_mean_hz: 'Pitch Hz', hnr_db: 'HNR dB', speaking_rate_sps: 'Speech Rate',
+                stress_indicator: 'Stress', fatigue_indicator: 'Fatigue', mood_estimate: 'Mood'
+            };
+            const cards = Object.keys(labels).filter(key => Object.hasOwn(d, key)).map(key =>
+                panelNode('div', 'metric-card',
+                    panelNode('div', 'text-muted', 'No data'),
+                    panelNode('div', 'stat-label', labels[key])));
+            el.replaceChildren(
+                panelNode('p', 'text-sm', 'Demo entry saved. No audio was supplied or measured.'),
+                panelNode('div', 'grid-3', ...cards)
+            );
+        } catch (error) {
+            el.textContent = error.status === 403
+                ? 'Biometric consent is required to save a voice demo.'
+                : 'Could not confirm the demo entry. Check your voice history before retrying.';
+        }
     },
 
     async loadSoundscapeTypes() {

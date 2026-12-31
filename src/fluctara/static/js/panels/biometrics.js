@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Heart rate intervals and simulated EEG controls
+
 window.biometricsPanel = {
     activate() { this.refresh(); },
     deactivate() {},
@@ -11,7 +19,8 @@ window.biometricsPanel = {
         } catch (e) { toast(e.message, 'error'); }
     },
 
-    async analyzeHRV() {
+    /** Request variability for the account’s existing interval buffer. */
+    async analyseHRV() {
         try {
             const d = await api.get('/api/v1/biometrics/hrv/analyze');
             const el = document.getElementById('bio-hrv-results');
@@ -29,7 +38,8 @@ window.biometricsPanel = {
         } catch (e) { toast(e.message, 'error'); }
     },
 
-    async analyzeBands() {
+    /** Show the band powers for a short synthetic sample. */
+    async analyseBands() {
         const n = 256;
         const signal = Array.from({ length: n }, () => (Math.random() - 0.5) * 100);
         try {

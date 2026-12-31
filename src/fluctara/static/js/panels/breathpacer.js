@@ -8,102 +8,145 @@
 window.breathpacerPanel = {
     _ws: null,
     _sessionId: null,
-    _animFrame: null,
+    _visible: false,
+    _busy: false,
 
+    /** Reconnect only to the compatibility session created from this panel. */
     async activate() {
-        await this._loadStatus();
-        await this._loadPatterns();
+        this._visible = true;
+        if (this._sessionId) this._connectWs(this._sessionId);
+        await Promise.all([this._loadStatus(), this._loadPatterns()]);
     },
 
+    /** Leaving the panel closes observation. Stop remains an explicit action. */
     deactivate() {
-        if (this._ws) this._ws.close();
-        if (this._animFrame) cancelAnimationFrame(this._animFrame);
+        this._visible = false;
+        this._ws?.close();
+        this._ws = null;
     },
 
     async _loadStatus() {
-        try {
-            const d = await api.get('/api/v2/breath-pacer/status');
-            document.getElementById('bp-status').textContent = d.available ? 'Available' : 'Unavailable';
-        } catch { document.getElementById('bp-status').textContent = '--'; }
+        const el = document.getElementById('bp-status');
+        const service = await api.get('/api/v2/breath-pacer/status').catch(() => null);
+        el.textContent = service?.status === 'operational' ? 'Available' : 'Unavailable';
     },
 
+    /** Preserve all phases in their supplied order, including any second inhale. */
     async _loadPatterns() {
+        const el = document.getElementById('bp-patterns');
         try {
-            const d = await api.get('/api/v2/breath-pacer/patterns');
-            const el = document.getElementById('bp-patterns');
-            const patterns = d.patterns || d;
-            el.innerHTML = patterns.map(p => `
-                <div class="card" style="cursor:pointer" onclick="breathpacerPanel.selectPattern('${p.pattern_id || p.id}')">
-                    <h4>${p.name || p.pattern_id}</h4>
-                    <div class="text-sm text-muted">${p.description || ''}</div>
-                    <div class="grid-3 text-sm mono" style="margin-top:4px">
-                        <div>In: ${p.inhale_s || p.inhale || '--'}s</div>
-                        <div>Hold: ${p.hold_s || p.hold || '--'}s</div>
-                        <div>Out: ${p.exhale_s || p.exhale || '--'}s</div>
-                    </div>
-                </div>
-            `).join('');
-        } catch (e) { toast('Failed to load patterns', 'error'); }
+            const { patterns } = await api.get('/api/v2/breath-pacer/patterns');
+            el.replaceChildren(...Object.entries(patterns).map(([id, pattern]) => {
+                const phases = pattern.phases.map(([phase, seconds]) =>
+                    `${phase.replaceAll('_', ' ')} ${seconds}s`);
+                const button = panelButton('card panel-choice', () => this.selectPattern(id),
+                    panelNode('span', 'choice-title', pattern.name),
+                    panelNode('span', 'text-sm text-muted', pattern.description),
+                    panelNode('span', 'text-sm mono', phases.join(' · ')));
+                button.value = id;
+                return button;
+            }));
+        } catch {
+            el.replaceChildren(panelNode('p', 'text-muted', 'Could not load patterns.'));
+        }
+        this._updateControls();
     },
 
+    /** A choice changes the selection only. The start button creates the session. */
     selectPattern(id) {
         document.getElementById('bp-selected').textContent = id;
-        document.getElementById('bp-start-btn').disabled = false;
+        this._updateControls();
     },
 
+    /** Prevent duplicate starts or a pattern change in a running session. */
+    _updateControls() {
+        const selected = document.getElementById('bp-selected').textContent;
+        const choices = [...document.querySelectorAll('#bp-patterns button')];
+        const running = this._sessionId !== null;
+        for (const button of choices) {
+            button.setAttribute('aria-pressed', String(button.value === selected));
+            button.disabled = this._busy || running;
+        }
+        const start = document.getElementById('bp-start-btn');
+        const stop = document.getElementById('bp-stop-btn');
+        start.disabled = this._busy || running || !choices.some(button => button.value === selected);
+        stop.disabled = this._busy || !running;
+        start.classList.toggle('hidden', running);
+        stop.classList.toggle('hidden', !running);
+    },
+
+    /** The compatibility REST endpoint accepts minutes and returns a session ID. */
     async startSession() {
         const pattern = document.getElementById('bp-selected').textContent;
-        if (!pattern || pattern === '--') { toast('Select a pattern first', 'warn'); return; }
+        this._busy = true;
+        this._updateControls();
         try {
-            const d = await api.post('/api/v2/breath-pacer/session/start', { pattern_id: pattern, duration_seconds: 300 });
-            this._sessionId = d.session_id;
-            document.getElementById('bp-session-id').textContent = d.session_id;
-            document.getElementById('bp-start-btn').classList.add('hidden');
-            document.getElementById('bp-stop-btn').classList.remove('hidden');
-            this._connectWs(d.session_id);
+            const data = await api.post('/api/v2/breath-pacer/session/start', {
+                pattern_id: pattern, duration_minutes: 5,
+            });
+            this._sessionId = data.session_id;
+            document.getElementById('bp-session-id').textContent = data.session_id;
+            if (this._visible) this._connectWs(data.session_id);
             toast('Session started', 'success');
         } catch (e) { toast(e.message, 'error'); }
+        finally {
+            this._busy = false;
+            this._updateControls();
+        }
     },
 
+    /** Retain the stop action for a retry if the server fails to confirm it. */
     async stopSession() {
-        if (!this._sessionId) return;
+        this._busy = true;
+        this._updateControls();
         try {
             await api.post(`/api/v2/breath-pacer/session/${this._sessionId}/stop`);
+            this._cleanup();
             toast('Session stopped', 'info');
-        } catch {}
-        this._cleanup();
+        } catch (e) { toast(e.message, 'error'); }
+        finally {
+            this._busy = false;
+            this._updateControls();
+        }
     },
 
+    /** Ignore events from an earlier visit, including completion after a new start. */
     _connectWs(sessionId) {
-        this._ws = new FluctaraWS(`/ws/breath-pacer/${sessionId}`).connect();
-        this._ws.on('phase', (d) => this._renderPhase(d));
-        this._ws.on('complete', () => { toast('Session complete', 'success'); this._cleanup(); });
+        const socket = new FluctaraWS(`/api/v2/breath-pacer/ws/${sessionId}`);
+        this._ws = socket;
+        const current = callback => data => {
+            if (socket === this._ws) callback(data);
+        };
+        socket.on('phase_update', current(data => {
+            document.getElementById('bp-phase').textContent = data.phase;
+            document.getElementById('bp-progress').style.width = `${data.progress * 100}%`;
+        }));
+        socket.on('session_complete', current(() => this._cleanup()));
+        socket.on('disconnected', current(() => {
+            document.getElementById('bp-phase').textContent = 'Reconnecting…';
+        }));
+        socket.connect();
     },
 
-    _renderPhase(d) {
-        const el = document.getElementById('bp-phase');
-        if (!el) return;
-        el.textContent = d.phase || '--';
-        const progress = document.getElementById('bp-progress');
-        if (progress) progress.style.width = `${(d.progress || 0) * 100}%`;
-    },
-
+    /** Reset the observed session without discarding the chosen pattern. */
     _cleanup() {
-        if (this._ws) { this._ws.close(); this._ws = null; }
+        this._ws?.close();
+        this._ws = null;
         this._sessionId = null;
-        document.getElementById('bp-start-btn').classList.remove('hidden');
-        document.getElementById('bp-stop-btn').classList.add('hidden');
+        document.getElementById('bp-session-id').textContent = '--';
         document.getElementById('bp-phase').textContent = 'idle';
+        document.getElementById('bp-progress').style.width = '0%';
+        this._updateControls();
     },
 
+    /** Show the catalogue response for the chosen goal without starting a session. */
     async loadRecommendation() {
+        const goal = document.getElementById('bp-goal').value;
         try {
-            const d = await api.get('/api/v2/breath-pacer/recommend');
-            const el = document.getElementById('bp-recommend');
-            el.innerHTML = `<div class="card">
-                <h4>Recommended: ${d.pattern_id || d.recommended || '--'}</h4>
-                <div class="text-sm text-muted">${d.reason || d.rationale || ''}</div>
-            </div>`;
+            const data = await api.get(`/api/v2/breath-pacer/recommend?goal=${encodeURIComponent(goal)}`);
+            document.getElementById('bp-recommend').replaceChildren(panelNode('div', 'card',
+                panelNode('h4', '', data.recommended_pattern.name),
+                panelNode('div', 'text-sm text-muted', data.reason)));
         } catch (e) { toast(e.message, 'error'); }
     }
 };

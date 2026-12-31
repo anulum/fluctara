@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Wearable provider record management
+
 /**
  * Wearables v2 panel: lists the hardware v2 providers with the integration status and
  * requirement the server reports, and lets the signed-in account mark a connection stored
@@ -11,32 +19,23 @@ window.hardwarev2Panel = {
     /** Nothing to release when the panel closes. */
     deactivate() {},
 
-    /** Escape a value for interpolation into HTML. */
-    _escape(value) {
-        const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-        return String(value ?? '').replace(/[&<>"']/g, ch => entities[ch]);
-    },
-
-    /** Render one provider card with its integration and any stored connection. */
+    /** Return a card that only offers disconnection for a stored, active record. */
     _providerCard(provider, status) {
-        const esc = value => this._escape(value);
-        const stored = status && status.status !== 'not_connected' ? status.status : null;
-        const storedLine = stored
-            ? `<div class="text-sm" style="margin-top:2px">Stored connection: <span class="mono">${esc(stored)}</span></div>`
-            : '';
-        const disconnect = stored && stored !== 'disconnected'
-            ? `<div style="margin-top:8px"><button class="btn btn-sm btn-danger" onclick="hardwarev2Panel.disconnectDevice('${esc(provider.provider_id)}')">Disconnect</button></div>`
-            : '';
-        return `<div class="card">
-                <div class="flex-between">
-                    <h4>${esc(provider.name || provider.provider_id)}</h4>
-                    <span class="badge">${esc(provider.integration)}</span>
-                </div>
-                <div class="text-sm" style="margin-top:4px">${(provider.features || []).map(esc).join(' &middot; ')}</div>
-                <div class="text-sm text-muted" style="margin-top:2px">${esc(provider.requirement)}</div>
-                ${storedLine}
-                ${disconnect}
-            </div>`;
+        const card = panelNode('div', 'card',
+            panelNode('div', 'flex-between',
+                panelNode('h4', '', provider.name),
+                panelNode('span', 'badge', provider.integration)),
+            panelNode('div', 'mono text-sm', provider.provider_id),
+            panelNode('div', 'text-sm', provider.features.join(' · ')),
+            panelNode('div', 'text-sm text-muted', provider.requirement));
+        if (status && status.status !== 'not_connected') {
+            card.append(panelNode('div', 'text-sm', 'Stored connection: ', panelNode('span', 'mono', status.status)));
+            if (status.status !== 'disconnected') {
+                card.append(panelButton('btn btn-sm btn-danger action-row',
+                    () => this.disconnectDevice(provider.provider_id), 'Disconnect'));
+            }
+        }
+        return card;
     },
 
     /** Load providers and the caller's stored connection for each. */
@@ -47,9 +46,9 @@ window.hardwarev2Panel = {
             const statuses = await Promise.all(providers.map(p =>
                 api.get(`/api/v1/hardwarev2/status/${encodeURIComponent(p.provider_id)}`).catch(() => null)
             ));
-            document.getElementById('hw-providers').innerHTML =
-                providers.map((p, i) => this._providerCard(p, statuses[i])).join('')
-                || '<p class="text-muted">No providers listed</p>';
+            const list = document.getElementById('hw-providers');
+            const cards = providers.map((p, i) => this._providerCard(p, statuses[i]));
+            replacePanelList(list, cards, 'No providers listed');
         } catch (e) { toast(e.message, 'error'); }
     },
 

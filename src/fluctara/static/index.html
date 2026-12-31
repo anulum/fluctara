@@ -21,6 +21,7 @@ Fluctara — Geometry dashboard
     <link rel="stylesheet" href="css/gauges.css">
 </head>
 <body>
+<div id="panel-notices" aria-live="polite" aria-relevant="additions"></div>
 
 <!-- ── Header ── -->
 <header class="app-header">
@@ -184,25 +185,25 @@ Fluctara — Geometry dashboard
 
 <!-- ═══════════ Session Orchestrator ═══════════ -->
 <section id="panel-orchestrator" class="panel">
-    <div class="panel-header"><h2>Autonomous Session</h2><p>End-to-end entrainment: baseline, adapt, entrain, verify</p></div>
+    <div class="panel-header"><h2>Autonomous Session</h2><p>Simulation with synthetic EEG. Follow the baseline, adaptation, entrainment and verification stages.</p></div>
 
     <div class="card">
         <div class="flex-between" style="margin-bottom:var(--space-md)">
             <div class="flex-row">
-                <span>State:</span> <span id="orch-state" class="badge badge-blue">IDLE</span>
+                <span>State:</span> <span id="orch-state" class="badge badge-blue" role="status">CONNECTING</span>
                 <span class="text-sm text-muted">Protocol: <span class="mono" id="orch-protocol">--</span></span>
                 <span class="text-sm text-muted">Elapsed: <span class="mono" id="orch-elapsed">0s</span></span>
             </div>
             <div class="flex-row">
-                <button id="orch-start-btn" class="btn btn-success" onclick="orchestratorPanel.startSession()">Start Session</button>
-                <button id="orch-abort-btn" class="btn btn-danger hidden" onclick="orchestratorPanel.abortSession()">Abort</button>
+                <button id="orch-start-btn" disabled class="btn btn-success" type="button" data-action="startSession">Start Session</button>
+                <button id="orch-abort-btn" disabled class="btn btn-danger hidden" type="button" data-action="abortSession">Abort</button>
             </div>
         </div>
 
         <div id="orch-config">
             <div class="grid-4" style="margin-bottom:var(--space-md)">
                 <div>
-                    <label class="text-sm text-muted">Goal</label>
+                    <label for="orch-goal" class="text-sm text-muted">Goal</label>
                     <select id="orch-goal" class="input" style="width:100%">
                         <option value="relax">Relax</option>
                         <option value="focus">Focus</option>
@@ -211,20 +212,20 @@ Fluctara — Geometry dashboard
                     </select>
                 </div>
                 <div>
-                    <label class="text-sm text-muted">Duration (s)</label>
+                    <label for="orch-duration" class="text-sm text-muted">Duration (s)</label>
                     <input id="orch-duration" class="input" type="number" value="600" min="60" max="7200" style="width:100%">
                 </div>
                 <div>
-                    <label class="text-sm text-muted">Baseline (s)</label>
+                    <label for="orch-baseline" class="text-sm text-muted">Baseline (s)</label>
                     <input id="orch-baseline" class="input" type="number" value="30" min="10" max="120" style="width:100%">
                 </div>
                 <div>
-                    <label class="text-sm text-muted">Cooldown (s)</label>
+                    <label for="orch-cooldown" class="text-sm text-muted">Cooldown (s)</label>
                     <input id="orch-cooldown" class="input" type="number" value="30" min="5" max="120" style="width:100%">
                 </div>
             </div>
             <div>
-                <label class="text-sm text-muted">Simulated target Hz</label>
+                <label for="orch-target-hz" class="text-sm text-muted">Simulated target Hz</label>
                 <input id="orch-target-hz" class="input" type="number" value="10" min="1" max="40" step="0.5" style="width:120px">
             </div>
         </div>
@@ -262,46 +263,65 @@ Fluctara — Geometry dashboard
     <!-- Binaural -->
     <div id="audio-binaural" class="sub-panel">
         <div class="param-grid">
-            <div class="param-group"><label>Carrier Hz</label><input type="number" data-param="carrier_hz" value="400" min="20" max="20000"></div>
-            <div class="param-group"><label>Beat Hz</label><input type="number" data-param="beat_hz" value="10" min="0.1" max="100" step="0.1"></div>
-            <div class="param-group"><label>Amplitude</label><input type="range" data-param="amplitude" value="0.8" min="0" max="1" step="0.01"><span class="text-sm mono">0.8</span></div>
-            <div class="param-group"><label>Duration (s)</label><input type="number" data-param="duration_s" value="5" min="0.1" max="60"></div>
+            <div class="param-group"><label for="aud-binaural-carrier-hz">Carrier Hz</label><input id="aud-binaural-carrier-hz" type="number" data-param="carrier_hz" value="400" min="20" max="20000" required></div>
+            <div class="param-group"><label for="aud-binaural-beat-hz">Beat Hz</label><input id="aud-binaural-beat-hz" type="number" data-param="beat_hz" value="10" min="0.1" max="100" step="0.1" required></div>
+            <div class="param-group"><label for="aud-binaural-amplitude">Amplitude</label><input id="aud-binaural-amplitude" type="range" data-param="amplitude" value="0.8" min="0" max="1" step="0.01"><output id="aud-binaural-amplitude-value" for="aud-binaural-amplitude" class="text-sm mono">0.8</output></div>
+            <div class="param-group"><label for="aud-binaural-duration-s">Duration (s)</label><input id="aud-binaural-duration-s" type="number" data-param="duration_s" value="5" min="0.1" max="60" required step="0.1"></div>
         </div>
-        <div style="margin-top:var(--space-md)"><button class="btn btn-primary" onclick="audioPanel.generate('binaural')">Generate</button></div>
+        <div style="margin-top:var(--space-md)"><button class="btn btn-primary" type="button" data-action="generate">Generate</button></div>
     </div>
     <!-- Isochronic -->
     <div id="audio-isochronic" class="sub-panel hidden">
         <div class="param-grid">
-            <div class="param-group"><label>Carrier Hz</label><input type="number" data-param="carrier_hz" value="340" min="20" max="20000"></div>
-            <div class="param-group"><label>Pulse Hz</label><input type="number" data-param="pulse_hz" value="40" min="0.1" max="100" step="0.1"></div>
-            <div class="param-group"><label>Amplitude</label><input type="range" data-param="amplitude" value="0.6" min="0" max="1" step="0.01"></div>
-            <div class="param-group"><label>Duration (s)</label><input type="number" data-param="duration_s" value="5" min="0.1" max="60"></div>
+            <div class="param-group"><label for="aud-isochronic-carrier-hz">Carrier Hz</label><input id="aud-isochronic-carrier-hz" type="number" data-param="carrier_hz" value="340" min="20" max="20000" required></div>
+            <div class="param-group"><label for="aud-isochronic-pulse-hz">Pulse Hz</label><input id="aud-isochronic-pulse-hz" type="number" data-param="pulse_hz" value="40" min="0.1" max="100" step="0.1" required></div>
+            <div class="param-group"><label for="aud-isochronic-amplitude">Amplitude</label><input id="aud-isochronic-amplitude" type="range" data-param="amplitude" value="0.6" min="0" max="1" step="0.01"><output id="aud-isochronic-amplitude-value" for="aud-isochronic-amplitude" class="text-sm mono">0.6</output></div>
+            <div class="param-group"><label for="aud-isochronic-duration-s">Duration (s)</label><input id="aud-isochronic-duration-s" type="number" data-param="duration_s" value="5" min="0.1" max="60" required step="0.1"></div>
         </div>
-        <div style="margin-top:var(--space-md)"><button class="btn btn-primary" onclick="audioPanel.generate('isochronic')">Generate</button></div>
+        <div style="margin-top:var(--space-md)"><button class="btn btn-primary" type="button" data-action="generate">Generate</button></div>
     </div>
     <!-- Noise -->
     <div id="audio-noise" class="sub-panel hidden">
         <div class="param-grid">
-            <div class="param-group"><label>Color</label>
-                <select data-param="color"><option>pink</option><option>white</option><option>brown</option><option>blue</option><option>violet</option></select>
+            <div class="param-group"><label for="aud-noise-color">Colour</label>
+                <select id="aud-noise-color" data-param="color"><option>pink</option><option>white</option><option>brown</option><option>blue</option><option>violet</option></select>
             </div>
-            <div class="param-group"><label>Amplitude</label><input type="range" data-param="amplitude" value="0.3" min="0" max="1" step="0.01"></div>
-            <div class="param-group"><label>Duration (s)</label><input type="number" data-param="duration_s" value="5" min="0.1" max="60"></div>
+            <div class="param-group"><label for="aud-noise-amplitude">Amplitude</label><input id="aud-noise-amplitude" type="range" data-param="amplitude" value="0.3" min="0" max="1" step="0.01"><output id="aud-noise-amplitude-value" for="aud-noise-amplitude" class="text-sm mono">0.3</output></div>
+            <div class="param-group"><label for="aud-noise-duration-s">Duration (s)</label><input id="aud-noise-duration-s" type="number" data-param="duration_s" value="5" min="0.1" max="60" required step="0.1"></div>
         </div>
-        <div style="margin-top:var(--space-md)"><button class="btn btn-primary" onclick="audioPanel.generate('noise')">Generate</button></div>
+        <div style="margin-top:var(--space-md)"><button class="btn btn-primary" type="button" data-action="generate">Generate</button></div>
     </div>
     <!-- Mix -->
     <div id="audio-mix" class="sub-panel hidden">
         <p class="text-muted text-sm" style="margin-bottom:var(--space-md)">Multi-carrier mixing. Configure via API directly for now.</p>
         <div class="param-grid">
-            <div class="param-group"><label>Master Amplitude</label><input type="range" data-param="master_amplitude" value="0.85" min="0" max="1" step="0.01"></div>
-            <div class="param-group"><label>Duration (s)</label><input type="number" data-param="duration_s" value="5" min="0.1" max="60"></div>
+            <div class="param-group"><label for="aud-mix-master-amplitude">Master Amplitude</label><input id="aud-mix-master-amplitude" type="range" data-param="master_amplitude" value="0.85" min="0" max="1" step="0.01"><output id="aud-mix-master-amplitude-value" for="aud-mix-master-amplitude" class="text-sm mono">0.85</output></div>
+            <div class="param-group"><label for="aud-mix-duration-s">Duration (s)</label><input id="aud-mix-duration-s" type="number" data-param="duration_s" value="5" min="0.1" max="60" required step="0.1"></div>
         </div>
     </div>
     <!-- Player -->
     <div class="card" style="margin-top:var(--space-lg)">
         <h4>Playback</h4>
-        <audio id="audio-player" controls style="width:100%;display:none;margin-top:8px"></audio>
+        <p class="text-sm text-muted">Generate a WAV to play or download. Playback starts only when you choose Play.</p>
+        <div id="audio-player" role="group" aria-label="Generated audio" class="hidden">
+            <div class="flex-row action-row">
+                <button type="button" class="btn btn-primary" id="audio-play">Play</button>
+                <button type="button" class="btn btn-secondary" id="audio-stop" disabled>Stop</button>
+                <span id="audio-status" role="status"></span>
+            </div>
+            <div class="param-grid action-row">
+                <div class="param-group">
+                    <label for="audio-position">Position (s)</label>
+                    <input id="audio-position" type="range" min="0" value="0" step="0.01">
+                    <span id="audio-time" class="mono text-sm"></span>
+                </div>
+                <div class="param-group">
+                    <label for="audio-volume">Playback volume (%)</label>
+                    <input id="audio-volume" type="range" min="0" max="100" value="15">
+                    <output id="audio-volume-value" for="audio-volume" class="mono text-sm">15</output>
+                </div>
+            </div>
+        </div>
         <a id="audio-download" class="btn btn-sm btn-secondary hidden" style="margin-top:8px">Download WAV</a>
     </div>
 </section>
@@ -316,10 +336,10 @@ Fluctara — Geometry dashboard
                 <span class="text-sm" id="ent-name">--</span>
             </div>
             <div class="flex-row">
-                <button id="ent-start-btn" class="btn btn-success" onclick="entrainmentPanel.start()" disabled>Start</button>
-                <button id="ent-pause-btn" class="btn btn-secondary hidden" onclick="entrainmentPanel.pause()">Pause</button>
-                <button id="ent-resume-btn" class="btn btn-primary hidden" onclick="entrainmentPanel.resume()">Resume</button>
-                <button id="ent-stop-btn" class="btn btn-danger hidden" onclick="entrainmentPanel.stop()">Stop</button>
+                <button id="ent-start-btn" class="btn btn-success" type="button" data-action="start" disabled>Start</button>
+                <button id="ent-pause-btn" class="btn btn-secondary hidden" type="button" data-action="pause">Pause</button>
+                <button id="ent-resume-btn" class="btn btn-primary hidden" type="button" data-action="resume">Resume</button>
+                <button id="ent-stop-btn" class="btn btn-danger hidden" type="button" data-action="stop">Stop</button>
             </div>
         </div>
         <div style="margin-top:var(--space-md)">
@@ -362,17 +382,17 @@ Fluctara — Geometry dashboard
     <div class="card">
         <h4>Controls</h4>
         <div class="param-grid" style="margin-bottom:var(--space-md)">
-            <div class="param-group"><label>Target Hz</label><input type="number" id="evs-target-hz" value="10" min="0.5" max="100" step="0.5"></div>
+            <div class="param-group"><label for="evs-target-hz">Target Hz</label><input type="number" id="evs-target-hz" value="10" min="0.5" max="100" step="0.5"></div>
         </div>
         <div class="flex-row flex-wrap">
-            <button class="btn btn-sm btn-secondary" onclick="evsPanel.configure()">Configure</button>
-            <button class="btn btn-sm btn-secondary" onclick="evsPanel.startBaseline()">Start Baseline</button>
-            <button class="btn btn-sm btn-secondary" onclick="evsPanel.feedBaseline()">Feed Baseline</button>
-            <button class="btn btn-sm btn-secondary" onclick="evsPanel.finalizeBaseline()">Finalize Baseline</button>
-            <button class="btn btn-sm btn-success" onclick="evsPanel.startSession()">Start Session</button>
-            <button class="btn btn-sm btn-primary" onclick="evsPanel.feedSamples()">Feed Samples</button>
-            <button class="btn btn-sm btn-danger" onclick="evsPanel.stopSession()">Stop Session</button>
-            <button class="btn btn-sm btn-secondary" onclick="evsPanel.resetEngine()">Reset</button>
+            <button class="btn btn-sm btn-secondary" type="button" data-action="configure">Configure</button>
+            <button class="btn btn-sm btn-secondary" type="button" data-action="startBaseline">Start Baseline</button>
+            <button class="btn btn-sm btn-secondary" type="button" data-action="feedBaseline">Feed Baseline</button>
+            <button class="btn btn-sm btn-secondary" type="button" data-action="finalizeBaseline">Finalize Baseline</button>
+            <button class="btn btn-sm btn-success" type="button" data-action="startSession">Start Session</button>
+            <button class="btn btn-sm btn-primary" type="button" data-action="feedSamples">Feed Samples</button>
+            <button class="btn btn-sm btn-danger" type="button" data-action="stopSession">Stop Session</button>
+            <button class="btn btn-sm btn-secondary" type="button" data-action="resetEngine">Reset</button>
         </div>
     </div>
     <div id="evs-summary"></div>
@@ -383,17 +403,17 @@ Fluctara — Geometry dashboard
     <div class="panel-header"><h2>SCPN Bridge</h2><p>16-layer UPDE phase dynamics and audio mapping</p></div>
     <div class="card">
         <div class="flex-row" style="margin-bottom:var(--space-md)">
-            <div class="param-group"><label>dt</label><input type="number" id="scpn-dt" value="0.01" step="0.001" min="0.001" max="0.1" style="width:100px"></div>
-            <div class="param-group"><label>Steps</label><input type="number" id="scpn-nsteps" value="10" min="1" max="1000" style="width:80px"></div>
-            <div class="param-group"><label>Run Steps</label><input type="number" id="scpn-run-steps" value="100" min="1" max="5000" style="width:100px"></div>
+            <div class="param-group"><label for="scpn-dt">dt</label><input type="number" id="scpn-dt" value="0.01" step="0.001" min="0.001" max="0.1" style="width:100px"></div>
+            <div class="param-group"><label for="scpn-nsteps">Steps</label><input type="number" id="scpn-nsteps" value="10" min="1" max="1000" style="width:80px"></div>
+            <div class="param-group"><label for="scpn-run-steps">Run Steps</label><input type="number" id="scpn-run-steps" value="100" min="1" max="5000" style="width:100px"></div>
         </div>
         <div class="flex-row flex-wrap">
-            <button class="btn btn-sm btn-primary" onclick="scpnPanel.init()">Init</button>
-            <button class="btn btn-sm btn-success" onclick="scpnPanel.step()">Step</button>
-            <button class="btn btn-sm btn-success" onclick="scpnPanel.run()">Run</button>
-            <button class="btn btn-sm btn-secondary" onclick="scpnPanel.sec()">SEC</button>
-            <button class="btn btn-sm btn-secondary" onclick="scpnPanel.audio()">Audio Map</button>
-            <button class="btn btn-sm btn-danger" onclick="scpnPanel.reset()">Reset</button>
+            <button class="btn btn-sm btn-primary" type="button" data-action="init">Init</button>
+            <button class="btn btn-sm btn-success" type="button" data-action="step">Step</button>
+            <button class="btn btn-sm btn-success" type="button" data-action="run">Run</button>
+            <button class="btn btn-sm btn-secondary" type="button" data-action="sec">SEC</button>
+            <button class="btn btn-sm btn-secondary" type="button" data-action="audio">Audio Map</button>
+            <button class="btn btn-sm btn-danger" type="button" data-action="reset">Reset</button>
         </div>
     </div>
     <div class="grid-2">
@@ -492,17 +512,17 @@ Fluctara — Geometry dashboard
         <div class="card">
             <h4>HRV Analysis</h4>
             <div class="flex-row" style="margin:var(--space-sm) 0">
-                <input type="number" id="bio-rr-input" value="800" min="300" max="2000" step="10" placeholder="RR interval (ms)" style="width:140px">
-                <button class="btn btn-sm btn-primary" onclick="biometricsPanel.addRR()">Add RR</button>
-                <button class="btn btn-sm btn-success" onclick="biometricsPanel.analyzeHRV()">Analyze</button>
+                <input type="number" id="bio-rr-input" aria-label="RR interval (ms)" value="800" min="300" max="2000" step="10" placeholder="RR interval (ms)" style="width:140px">
+                <button class="btn btn-sm btn-primary" type="button" data-action="addRR">Add RR</button>
+                <button class="btn btn-sm btn-success" type="button" data-action="analyseHRV">Analyse</button>
             </div>
-            <div id="bio-hrv-results"><p class="text-muted text-sm">Add RR intervals then analyze</p></div>
+            <div id="bio-hrv-results"><p class="text-muted text-sm">Add RR intervals, then choose Analyse</p></div>
         </div>
         <div class="card">
             <h4>EEG Band Powers</h4>
             <div class="flex-row" style="margin:var(--space-sm) 0">
-                <button class="btn btn-sm btn-primary" onclick="biometricsPanel.analyzeBands()">Analyze (Simulated)</button>
-                <button class="btn btn-sm btn-secondary" onclick="biometricsPanel.peakFrequency()">Peak Frequency</button>
+                <button class="btn btn-sm btn-primary" type="button" data-action="analyseBands">Analyse (simulated)</button>
+                <button class="btn btn-sm btn-secondary" type="button" data-action="peakFrequency">Peak Frequency</button>
             </div>
             <div id="bio-bands" class="band-bars" style="margin-top:var(--space-sm)"><p class="text-muted text-sm">Run analysis to see band powers</p></div>
             <div style="margin-top:var(--space-sm)">Peak: <span class="mono" id="bio-peak-hz">--</span></div>
@@ -602,10 +622,18 @@ Fluctara — Geometry dashboard
                 <span>Status:</span> <span id="bp-status" class="badge">--</span>
                 <span class="text-sm text-muted">Phase: <span class="mono" id="bp-phase">idle</span></span>
             </div>
-            <div class="flex-row">
-                <button id="bp-start-btn" class="btn btn-success" disabled onclick="breathpacerPanel.startSession()">Start</button>
-                <button id="bp-stop-btn" class="btn btn-danger hidden" onclick="breathpacerPanel.stopSession()">Stop</button>
-                <button class="btn btn-sm" onclick="breathpacerPanel.loadRecommendation()">Recommend</button>
+            <div class="flex-row pacer-actions">
+                <button id="bp-start-btn" class="btn btn-success" disabled type="button" data-action="startSession">Start</button>
+                <button id="bp-stop-btn" class="btn btn-danger hidden" type="button" data-action="stopSession">Stop</button>
+                <div class="flex-row">
+                    <label for="bp-goal">Goal</label>
+                    <select id="bp-goal">
+                        <option value="focus">Focus</option>
+                        <option value="sleep">Sleep</option>
+                        <option value="calm">Calm</option>
+                    </select>
+                </div>
+                <button class="btn btn-sm" type="button" data-action="loadRecommendation">Recommend</button>
             </div>
         </div>
         <div class="progress-bar" style="margin-bottom:var(--space-sm)">
@@ -614,8 +642,8 @@ Fluctara — Geometry dashboard
         <div class="text-sm text-muted">Selected: <span class="mono" id="bp-selected">--</span> &middot; Session: <span class="mono" id="bp-session-id">--</span></div>
     </div>
     <h3 style="margin:var(--space-md) 0">Breathing Patterns</h3>
-    <div id="bp-patterns" class="protocol-grid"><p class="text-muted">Loading patterns...</p></div>
-    <div id="bp-recommend" style="margin-top:var(--space-md)"></div>
+    <div id="bp-patterns" class="protocol-grid" role="group" aria-label="Breathing patterns"><p class="text-muted">Loading patterns...</p></div>
+    <div id="bp-recommend" role="status" style="margin-top:var(--space-md)"></div>
 </section>
 
 <!-- ═══════════ Space Weather (Phase 6) ═══════════ -->
@@ -636,8 +664,8 @@ Fluctara — Geometry dashboard
                 <span class="text-sm text-muted">Adaptations: <span class="mono" id="cl-adaptations">0</span></span>
             </div>
             <div class="flex-row">
-                <button id="cl-start-btn" class="btn btn-success" onclick="closedloopPanel.start()">Start</button>
-                <button id="cl-stop-btn" class="btn btn-danger hidden" onclick="closedloopPanel.stop()">Stop</button>
+                <button id="cl-start-btn" class="btn btn-success" type="button" data-action="start">Start</button>
+                <button id="cl-stop-btn" class="btn btn-danger hidden" type="button" data-action="stop">Stop</button>
             </div>
         </div>
         <div class="grid-3">
@@ -660,7 +688,7 @@ Fluctara — Geometry dashboard
     <div class="card">
         <div class="flex-between" style="margin-bottom:var(--space-md)">
             <h4>Recent Sessions</h4>
-            <button class="btn btn-sm btn-secondary" onclick="sessionsPanel.refresh()">Refresh</button>
+            <button class="btn btn-sm btn-secondary" type="button" data-action="refresh">Refresh</button>
         </div>
         <div id="sessions-list" class="table-wrap"><p class="text-muted">Loading...</p></div>
     </div>
@@ -671,7 +699,7 @@ Fluctara — Geometry dashboard
     <div class="panel-header"><h2>Clinical Outcomes</h2><p>Compliance tracking and FHIR export</p></div>
     <div id="clin-compliance"><p class="text-muted">Loading compliance data...</p></div>
     <div class="card" style="margin-top:var(--space-md)">
-        <div class="flex-between"><h4>Outcomes</h4><button class="btn btn-sm btn-secondary" onclick="clinicalPanel.refresh()">Refresh</button></div>
+        <div class="flex-between"><h4>Outcomes</h4><button class="btn btn-sm btn-secondary" type="button" data-action="refresh">Refresh</button></div>
         <div id="clin-outcomes" class="table-wrap" style="margin-top:var(--space-sm)"><p class="text-muted">Loading...</p></div>
     </div>
 </section>
@@ -686,8 +714,8 @@ Fluctara — Geometry dashboard
     <div class="card">
         <h4>Session Insights</h4>
         <div class="flex-row" style="margin:var(--space-sm) 0">
-            <input type="text" id="intel-session-id" placeholder="Session ID" style="width:300px">
-            <button class="btn btn-sm btn-primary" onclick="intelligencePanel.loadInsights()">Load</button>
+            <input type="text" id="intel-session-id" aria-label="Session ID" placeholder="Session ID" style="width:300px">
+            <button class="btn btn-sm btn-primary" type="button" data-action="loadInsights">Load</button>
         </div>
         <div id="intel-insights"></div>
     </div>
@@ -696,14 +724,14 @@ Fluctara — Geometry dashboard
 <!-- ═══════════ Auth ═══════════ -->
 <section id="panel-auth" class="panel">
     <div class="panel-header"><h2>Profile</h2><p>Authentication and preferences</p></div>
-    <div id="auth-logged-out" class="card" style="max-width:400px">
+    <div id="auth-logged-out" class="card" role="group" aria-label="Sign in or register" data-validate-fields style="max-width:400px">
         <h4>Login / Register</h4>
-        <div class="form-group"><label>Email</label><input type="email" id="auth-email" placeholder="user@example.com"></div>
-        <div class="form-group"><label>Password</label><input type="password" id="auth-password" placeholder="Password"></div>
-        <div class="form-group"><label>Display Name (register only)</label><input type="text" id="auth-name" placeholder="Your Name"></div>
+        <div class="form-group"><label for="auth-email">Email</label><input type="email" id="auth-email" autocomplete="username" required placeholder="user@example.com"></div>
+        <div class="form-group"><label for="auth-password">Password</label><input type="password" id="auth-password" autocomplete="current-password" required placeholder="Password"></div>
+        <div class="form-group"><label for="auth-name">Display Name (register only)</label><input type="text" id="auth-name" placeholder="Your Name"></div>
         <div class="flex-row">
-            <button class="btn btn-primary" onclick="authPanel.login()">Login</button>
-            <button class="btn btn-secondary" onclick="authPanel.register()">Register</button>
+            <button class="btn btn-primary" type="button" data-action="login">Login</button>
+            <button class="btn btn-secondary" type="button" data-action="register">Register</button>
         </div>
     </div>
     <div id="auth-logged-in" class="card hidden" style="max-width:400px">
@@ -712,7 +740,7 @@ Fluctara — Geometry dashboard
             <div class="stat-value" style="font-size:1.25rem" id="auth-profile-name">--</div>
             <div class="text-sm text-muted" id="auth-profile-email">--</div>
         </div>
-        <button class="btn btn-danger" onclick="authPanel.logout()">Logout</button>
+        <button class="btn btn-danger" type="button" data-action="logout">Logout</button>
     </div>
 </section>
 
@@ -725,11 +753,11 @@ Fluctara — Geometry dashboard
     <div class="card" style="margin-top:var(--space-md)">
         <h4>Generate</h4>
         <div class="param-grid" style="margin:var(--space-sm) 0">
-            <div class="param-group"><label>Duration (s)</label><input type="number" id="proto-duration" value="5" min="1" max="60"></div>
+            <div class="param-group"><label for="proto-duration">Duration (s)</label><input type="number" id="proto-duration" required value="5" min="1" max="60"></div>
         </div>
         <div class="flex-row">
-            <button class="btn btn-success" onclick="protocolsPanel.startSession()">Start Session</button>
-            <button class="btn btn-danger" onclick="protocolsPanel.stopSession()">Stop Session</button>
+            <button class="btn btn-success" type="button" data-action="startSession">Start Session</button>
+            <button class="btn btn-danger" type="button" data-action="stopSession" disabled>Stop Session</button>
         </div>
         <div class="text-sm" style="margin-top:4px">Session: <span class="mono" id="proto-session-id">--</span></div>
     </div>
@@ -740,9 +768,9 @@ Fluctara — Geometry dashboard
 <section id="panel-analytics" class="panel">
     <div class="panel-header"><h2>Analytics &amp; Insights</h2><p>Metrics, goals, trends, and personalized insights</p></div>
     <div class="flex-row" style="margin-bottom:var(--space-md)">
-        <input type="text" id="ana-user-id" value="default" placeholder="User ID" style="width:150px">
-        <select id="ana-range"><option value="week">Week</option><option value="month" selected>Month</option><option value="quarter">Quarter</option><option value="all_time">All Time</option></select>
-        <button class="btn btn-sm btn-primary" onclick="analyticsPanel.loadMetrics()">Refresh</button>
+        <input type="text" id="ana-user-id" aria-label="User ID" value="default" placeholder="User ID" style="width:150px">
+        <select id="ana-range" aria-label="Analytics period"><option value="week">Week</option><option value="month" selected>Month</option><option value="quarter">Quarter</option><option value="all_time">All Time</option></select>
+        <button class="btn btn-sm btn-primary" type="button" data-action="loadMetrics">Refresh</button>
     </div>
     <div class="grid-3">
         <div class="metric-card"><div class="stat-value" id="ana-total">0</div><div class="stat-label">Total Sessions</div></div>
@@ -753,20 +781,20 @@ Fluctara — Geometry dashboard
         <div class="metric-card"><div class="stat-value" id="ana-improvement">--</div><div class="stat-label">Improvement</div></div>
     </div>
     <div class="card" style="margin-top:var(--space-md)">
-        <div class="flex-between"><h4>Trends</h4><button class="btn btn-sm btn-secondary" onclick="analyticsPanel.loadTrends()">Load</button></div>
+        <div class="flex-between"><h4>Trends</h4><button class="btn btn-sm btn-secondary" type="button" data-action="loadTrends">Load</button></div>
         <div id="ana-trends" style="margin-top:var(--space-sm)"><p class="text-muted">Click Load to analyze trends</p></div>
     </div>
     <div class="card" style="margin-top:var(--space-md)">
-        <div class="flex-between"><h4>Goals</h4><button class="btn btn-sm btn-secondary" onclick="analyticsPanel.loadGoals()">Refresh</button></div>
+        <div class="flex-between"><h4>Goals</h4><button class="btn btn-sm btn-secondary" type="button" data-action="loadGoals">Refresh</button></div>
         <div class="flex-row" style="margin:var(--space-sm) 0">
-            <select id="ana-goal-type"><option>sleep</option><option>focus</option><option>meditation</option><option>relaxation</option><option>stress_reduction</option></select>
-            <input type="number" id="ana-goal-target" value="10" min="1" style="width:80px">
-            <button class="btn btn-sm btn-success" onclick="analyticsPanel.createGoal()">Create Goal</button>
+            <select id="ana-goal-type" aria-label="Goal type"><option>sleep</option><option>focus</option><option>meditation</option><option>relaxation</option><option>stress_reduction</option></select>
+            <input type="number" id="ana-goal-target" aria-label="Goal target" value="10" min="1" style="width:80px">
+            <button class="btn btn-sm btn-success" type="button" data-action="createGoal">Create Goal</button>
         </div>
         <div id="ana-goals"><p class="text-muted">No goals</p></div>
     </div>
     <div class="card" style="margin-top:var(--space-md)">
-        <div class="flex-between"><h4>Insights</h4><button class="btn btn-sm btn-secondary" onclick="analyticsPanel.loadInsights()">Load</button></div>
+        <div class="flex-between"><h4>Insights</h4><button class="btn btn-sm btn-secondary" type="button" data-action="loadInsights">Load</button></div>
         <div id="ana-insights" style="margin-top:var(--space-sm)"><p class="text-muted">Complete sessions to generate insights</p></div>
     </div>
 </section>
@@ -775,17 +803,17 @@ Fluctara — Geometry dashboard
 <section id="panel-content" class="panel">
     <div class="panel-header"><h2>Content Library</h2><p>Curated sessions, playlists, and recommendations</p></div>
     <div class="flex-row" style="margin-bottom:var(--space-md)">
-        <input type="text" id="content-search" placeholder="Search content..." style="flex:1">
-        <button class="btn btn-sm btn-primary" onclick="contentPanel.search()">Search</button>
+        <input type="text" id="content-search" aria-label="Search content" placeholder="Search content..." style="flex:1">
+        <button class="btn btn-sm btn-primary" type="button" data-action="search">Search</button>
     </div>
     <div class="card"><h4>Categories</h4><div id="content-cats" class="flex-row flex-wrap" style="margin-top:var(--space-sm)">Loading...</div></div>
     <div class="card" style="margin-top:var(--space-md)"><h4>Featured</h4><div id="content-featured" style="margin-top:var(--space-sm)">Loading...</div></div>
     <div id="content-browse" style="margin-top:var(--space-md)"></div>
     <div class="card" style="margin-top:var(--space-md)">
-        <div class="flex-between"><h4>Playlists</h4><button class="btn btn-sm btn-secondary" onclick="contentPanel.loadPlaylists()">Load</button></div>
+        <div class="flex-between"><h4>Playlists</h4><button class="btn btn-sm btn-secondary" type="button" data-action="loadPlaylists">Load</button></div>
         <div class="flex-row" style="margin:var(--space-sm) 0">
-            <input type="text" id="content-pl-title" placeholder="Playlist name" style="flex:1">
-            <button class="btn btn-sm btn-success" onclick="contentPanel.createPlaylist()">Create</button>
+            <input type="text" id="content-pl-title" aria-label="Playlist name" placeholder="Playlist name" style="flex:1">
+            <button class="btn btn-sm btn-success" type="button" data-action="createPlaylist">Create</button>
         </div>
         <div id="content-playlists"><p class="text-muted">Click Load to see playlists</p></div>
     </div>
@@ -803,25 +831,25 @@ Fluctara — Geometry dashboard
             <div class="card">
                 <h4>Chladni Plate</h4>
                 <div class="param-grid">
-                    <div class="param-group"><label>m</label><input type="number" id="cym-m" value="3" min="1" max="20" style="width:60px"></div>
-                    <div class="param-group"><label>n</label><input type="number" id="cym-n" value="5" min="1" max="20" style="width:60px"></div>
-                    <div class="param-group"><label>Resolution</label><input type="number" id="cym-res" value="64" min="16" max="256" style="width:80px"></div>
+                    <div class="param-group"><label for="cym-m">m</label><input type="number" id="cym-m" value="3" min="1" max="20" style="width:60px"></div>
+                    <div class="param-group"><label for="cym-n">n</label><input type="number" id="cym-n" value="5" min="1" max="20" style="width:60px"></div>
+                    <div class="param-group"><label for="cym-res">Resolution</label><input type="number" id="cym-res" value="64" min="16" max="256" style="width:80px"></div>
                 </div>
-                <button class="btn btn-sm btn-primary" onclick="cymaticsPanel.generateChladni()" style="margin-top:var(--space-sm)">Generate Chladni</button>
+                <button class="btn btn-sm btn-primary" type="button" data-action="generateChladni" style="margin-top:var(--space-sm)">Generate Chladni</button>
             </div>
             <div class="card" style="margin-top:var(--space-sm)">
                 <h4>Lissajous</h4>
                 <div class="param-grid">
-                    <div class="param-group"><label>Freq X</label><input type="number" id="cym-fx" value="3" step="0.1" style="width:60px"></div>
-                    <div class="param-group"><label>Freq Y</label><input type="number" id="cym-fy" value="4" step="0.1" style="width:60px"></div>
-                    <div class="param-group"><label>Phase</label><input type="number" id="cym-phase" value="0" step="0.1" style="width:60px"></div>
+                    <div class="param-group"><label for="cym-fx">Freq X</label><input type="number" id="cym-fx" value="3" step="0.1" style="width:60px"></div>
+                    <div class="param-group"><label for="cym-fy">Freq Y</label><input type="number" id="cym-fy" value="4" step="0.1" style="width:60px"></div>
+                    <div class="param-group"><label for="cym-phase">Phase</label><input type="number" id="cym-phase" value="0" step="0.1" style="width:60px"></div>
                 </div>
-                <button class="btn btn-sm btn-primary" onclick="cymaticsPanel.generateLissajous()" style="margin-top:var(--space-sm)">Generate Lissajous</button>
+                <button class="btn btn-sm btn-primary" type="button" data-action="generateLissajous" style="margin-top:var(--space-sm)">Generate Lissajous</button>
             </div>
             <div class="card" style="margin-top:var(--space-sm)">
                 <h4>SCPN Layer Pattern</h4>
-                <div class="param-group"><label>Layer</label><input type="number" id="cym-layer" value="7" min="1" max="16" style="width:60px"></div>
-                <button class="btn btn-sm btn-primary" onclick="cymaticsPanel.generateSCPN()" style="margin-top:var(--space-sm)">Generate</button>
+                <div class="param-group"><label for="cym-layer">Layer</label><input type="number" id="cym-layer" value="7" min="1" max="16" style="width:60px"></div>
+                <button class="btn btn-sm btn-primary" type="button" data-action="generateSCPN" style="margin-top:var(--space-sm)">Generate</button>
             </div>
         </div>
     </div>
@@ -892,21 +920,21 @@ Fluctara — Geometry dashboard
         <div class="card">
             <h4>Noise Generator</h4>
             <div class="param-grid" style="margin:var(--space-sm) 0">
-                <div class="param-group"><label>Color</label><select id="imm-noise-color"><option>pink</option><option>white</option><option>brown</option><option>blue</option><option>violet</option><option>grey</option></select></div>
-                <div class="param-group"><label>Amplitude</label><input type="range" id="imm-noise-amp" value="0.3" min="0" max="1" step="0.01"></div>
+                <div class="param-group"><label for="imm-noise-color">Colour</label><select id="imm-noise-color"><option>pink</option><option>white</option><option>brown</option><option>blue</option><option>violet</option><option>grey</option></select></div>
+                <div class="param-group"><label for="imm-noise-amp">Amplitude</label><input type="range" id="imm-noise-amp" value="0.3" min="0" max="1" step="0.01"></div>
             </div>
-            <button class="btn btn-sm btn-primary" onclick="immersivePanel.generateNoise()">Generate</button>
+            <button class="btn btn-sm btn-primary" type="button" data-action="generateNoise">Generate</button>
             <div id="imm-noise-result" style="margin-top:4px"></div>
             <div id="imm-noise-types" style="margin-top:var(--space-sm)"></div>
         </div>
         <div class="card">
             <h4>Spatial Audio</h4>
             <div class="param-grid" style="margin:var(--space-sm) 0">
-                <div class="param-group"><label>Azimuth</label><input type="range" id="imm-azimuth" value="0" min="-180" max="180" step="1"><span class="text-sm mono">0</span></div>
-                <div class="param-group"><label>Elevation</label><input type="range" id="imm-elevation" value="0" min="-90" max="90" step="1"></div>
-                <div class="param-group"><label>Distance</label><input type="range" id="imm-distance" value="1" min="0.1" max="10" step="0.1"></div>
+                <div class="param-group"><label for="imm-azimuth">Azimuth</label><input type="range" id="imm-azimuth" value="0" min="-180" max="180" step="1"><span class="text-sm mono">0</span></div>
+                <div class="param-group"><label for="imm-elevation">Elevation</label><input type="range" id="imm-elevation" value="0" min="-90" max="90" step="1"></div>
+                <div class="param-group"><label for="imm-distance">Distance</label><input type="range" id="imm-distance" value="1" min="0.1" max="10" step="0.1"></div>
             </div>
-            <button class="btn btn-sm btn-primary" onclick="immersivePanel.computeSpatial()">Compute</button>
+            <button class="btn btn-sm btn-primary" type="button" data-action="computeSpatial">Compute</button>
             <div id="imm-spatial-result" style="margin-top:var(--space-sm)"></div>
         </div>
     </div>
@@ -915,19 +943,21 @@ Fluctara — Geometry dashboard
 <!-- ═══════════ Voice & AI ═══════════ -->
 <section id="panel-voiceai" class="panel">
     <div class="panel-header"><h2>Voice &amp; AI</h2><p>Voice biomarkers, generative soundscapes, digital twin</p></div>
-    <input type="text" id="vai-user-id" value="default" placeholder="User ID" style="width:150px;margin-bottom:var(--space-md)">
+    <label class="text-sm" for="vai-user-id">Demo profile</label>
+    <input type="text" id="vai-user-id" value="default" readonly style="width:150px;margin-bottom:var(--space-md)">
     <div class="card">
-        <div class="flex-between"><h4>Voice Biomarkers</h4><button class="btn btn-sm btn-primary" onclick="voiceaiPanel.analyzeVoice()">Analyze (Simulated)</button></div>
-        <div id="vai-biomarkers" style="margin-top:var(--space-sm)"><p class="text-muted">Click Analyze to get biomarker readings</p></div>
+        <div class="flex-between"><h4>Voice Biomarkers</h4><button class="btn btn-sm btn-primary" type="button" data-action="analyseVoice" aria-describedby="vai-demo-note">Run voice demo</button></div>
+        <p class="text-sm text-muted" id="vai-demo-note">This demo uses no audio. With biometric consent, confirming saves an empty entry in your signed-in account’s voice history.</p>
+        <div id="vai-biomarkers" role="status" style="margin-top:var(--space-sm)"></div>
     </div>
     <div class="grid-2" style="margin-top:var(--space-md)">
         <div class="card">
             <h4>Generative Soundscapes</h4>
             <div class="param-grid" style="margin:var(--space-sm) 0">
-                <div class="param-group"><label>Type</label><select id="vai-soundscape-sel"><option>rain</option></select></div>
-                <div class="param-group"><label>Intensity</label><input type="range" id="vai-intensity" value="0.5" min="0" max="1" step="0.01"></div>
+                <div class="param-group"><label for="vai-soundscape-sel">Type</label><select id="vai-soundscape-sel"><option>rain</option></select></div>
+                <div class="param-group"><label for="vai-intensity">Intensity</label><input type="range" id="vai-intensity" value="0.5" min="0" max="1" step="0.01"></div>
             </div>
-            <button class="btn btn-sm btn-primary" onclick="voiceaiPanel.generateSoundscape()">Generate</button>
+            <button class="btn btn-sm btn-primary" type="button" data-action="generateSoundscape">Generate</button>
             <div id="vai-soundscape-result" style="margin-top:4px"></div>
             <div id="vai-soundscape-types" style="margin-top:var(--space-sm)"></div>
         </div>
@@ -956,7 +986,7 @@ Fluctara — Geometry dashboard
         <div class="card">
             <h4>Consent Management</h4>
             <div class="flex-row" style="margin:var(--space-sm) 0">
-                <select id="dc-purpose"><option>analytics</option><option>research</option><option>personalization</option><option>marketing</option><option>third_party</option></select>
+                <select id="dc-purpose" aria-label="Consent purpose"><option>analytics</option><option>research</option><option>personalization</option><option>marketing</option><option>third_party</option></select>
                 <button class="btn btn-sm btn-success" id="dc-grantConsent">Grant</button>
                 <button class="btn btn-sm btn-danger" id="dc-revokeConsent">Revoke</button>
                 <button class="btn btn-sm btn-secondary" id="dc-loadConsents">Refresh</button>
@@ -966,11 +996,11 @@ Fluctara — Geometry dashboard
         <div class="card">
             <h4>Self Report</h4>
             <div class="param-grid" style="margin:var(--space-sm) 0">
-                <div class="param-group"><label>Mood (1-10)</label><input type="number" id="dc-mood" min="1" max="10" style="width:60px"></div>
-                <div class="param-group"><label>Stress (1-10)</label><input type="number" id="dc-stress" min="1" max="10" style="width:60px"></div>
-                <div class="param-group"><label>Energy (1-10)</label><input type="number" id="dc-energy" min="1" max="10" style="width:60px"></div>
+                <div class="param-group"><label for="dc-mood">Mood (1-10)</label><input type="number" id="dc-mood" min="1" max="10" style="width:60px"></div>
+                <div class="param-group"><label for="dc-stress">Stress (1-10)</label><input type="number" id="dc-stress" min="1" max="10" style="width:60px"></div>
+                <div class="param-group"><label for="dc-energy">Energy (1-10)</label><input type="number" id="dc-energy" min="1" max="10" style="width:60px"></div>
             </div>
-            <textarea id="dc-notes" rows="2" placeholder="Notes..." style="width:100%;margin-bottom:var(--space-sm)"></textarea>
+            <textarea id="dc-notes" aria-label="Notes" rows="2" placeholder="Notes..." style="width:100%;margin-bottom:var(--space-sm)"></textarea>
             <button class="btn btn-sm btn-primary" id="dc-submitReport">Submit Report</button>
         </div>
     </div>
@@ -988,11 +1018,12 @@ Fluctara — Geometry dashboard
     <div class="panel-header"><h2>Multi-Tenant</h2><p>Tenant lifecycle, members, branding, usage metering</p></div>
     <div class="card">
         <h4>Create Tenant</h4>
+        <p class="text-sm text-muted">Creation saves the organisation name and owner. The required slug and requested plan do not configure a domain or change a subscription.</p>
         <div class="flex-row" style="margin:var(--space-sm) 0">
-            <input type="text" id="mt-name" placeholder="Organization Name" style="flex:1">
-            <input type="text" id="mt-slug" placeholder="slug" style="width:120px">
-            <select id="mt-plan"><option>free</option><option>starter</option><option>professional</option><option>enterprise</option></select>
-            <button class="btn btn-sm btn-success" onclick="multitenantPanel.createTenant()">Create</button>
+            <input type="text" id="mt-name" aria-label="Organisation name" placeholder="Organisation Name" style="flex:1">
+            <input type="text" id="mt-slug" aria-label="Organisation slug" placeholder="slug" style="width:120px">
+            <select id="mt-plan" aria-label="Plan"><option>free</option><option>starter</option><option>professional</option><option>enterprise</option></select>
+            <button class="btn btn-sm btn-success" type="button" data-action="createTenant">Create</button>
         </div>
     </div>
     <div id="mt-tenants" style="margin-top:var(--space-md)"><p class="text-muted">Loading...</p></div>
@@ -1005,9 +1036,9 @@ Fluctara — Geometry dashboard
     <div class="card">
         <h4>Register Partner</h4>
         <div class="flex-row" style="margin:var(--space-sm) 0">
-            <input type="text" id="hub-partner-name" placeholder="Partner Name" style="flex:1">
-            <select id="hub-partner-tier"><option>sandbox</option><option>basic</option><option>professional</option><option>enterprise</option><option>strategic</option></select>
-            <button class="btn btn-sm btn-success" onclick="hubPanel.registerPartner()">Register</button>
+            <input type="text" id="hub-partner-name" aria-label="Partner Name" placeholder="Partner Name" style="flex:1">
+            <select id="hub-partner-tier" aria-label="Partner tier"><option>sandbox</option><option>basic</option><option>professional</option><option>enterprise</option><option>strategic</option></select>
+            <button class="btn btn-sm btn-success" type="button" data-action="registerPartner">Register</button>
         </div>
     </div>
     <div id="hub-partners" style="margin-top:var(--space-md)"><p class="text-muted">Loading...</p></div>
@@ -1022,15 +1053,15 @@ Fluctara — Geometry dashboard
     <div id="exp-params" style="margin-top:var(--space-md)"></div>
     <div class="card" style="margin-top:var(--space-md)">
         <div class="flex-row">
-            <button class="btn btn-success" onclick="expansionPanel.startSession()">Start Session</button>
-            <button class="btn btn-danger" onclick="expansionPanel.stopSession()">Stop</button>
+            <button class="btn btn-success" type="button" disabled data-action="startSession">Start Session</button>
+            <button class="btn btn-danger" type="button" disabled data-action="stopSession">Stop</button>
         </div>
         <div class="text-sm" style="margin-top:4px">Session: <span class="mono" id="exp-session-id">--</span></div>
         <div class="grid-2" style="margin-top:var(--space-sm)">
-            <div class="flex-row"><label class="text-sm">Pain (0-10)</label><input type="number" id="exp-pain" value="5" min="0" max="10" style="width:60px"><button class="btn btn-sm btn-secondary" onclick="expansionPanel.recordPain()">Record</button></div>
-            <div class="flex-row"><label class="text-sm">Anxiety (0-10)</label><input type="number" id="exp-anxiety" value="5" min="0" max="10" style="width:60px"><button class="btn btn-sm btn-secondary" onclick="expansionPanel.recordAnxiety()">Record</button></div>
+            <div class="flex-row"><label for="exp-pain" class="text-sm">Pain (0-10)</label><input type="number" id="exp-pain" required placeholder="5" min="0" max="10" style="width:60px"><button class="btn btn-sm btn-secondary" type="button" disabled data-action="recordPain" aria-label="Record pain">Record</button></div>
+            <div class="flex-row"><label for="exp-anxiety" class="text-sm">Anxiety (0-10)</label><input type="number" id="exp-anxiety" required placeholder="5" min="0" max="10" style="width:60px"><button class="btn btn-sm btn-secondary" type="button" disabled data-action="recordAnxiety" aria-label="Record anxiety">Record</button></div>
         </div>
-        <div class="text-sm mono" id="exp-scores" style="margin-top:4px"></div>
+        <div class="text-sm mono" id="exp-scores" aria-live="polite" style="margin-top:4px"></div>
     </div>
 </section>
 
@@ -1038,12 +1069,15 @@ Fluctara — Geometry dashboard
 <section id="panel-protocolgen" class="panel">
     <div class="panel-header"><h2>AI Protocol Generation</h2><p>Autonomous session blueprints from goals and history</p></div>
     <div class="card">
-        <div class="flex-row" style="gap:var(--space-sm)">
-            <input type="text" id="pg-user" placeholder="User ID" value="default" style="width:120px">
-            <input type="number" id="pg-duration" value="1200" min="60" max="7200" style="width:100px">
+        <h4>Choose a goal</h4>
+        <div id="pg-goals" class="flex-row flex-wrap action-row" role="group" aria-label="Blueprint goals"><p class="text-muted">Loading goals...</p></div>
+        <div class="flex-row action-row">
+            <label for="pg-duration">Duration</label>
+            <input type="number" id="pg-duration" required value="1200" min="60" max="7200" style="width:100px">
             <span class="text-sm text-muted">sec</span>
+            <button type="button" class="btn btn-sm btn-primary" data-action="generateBlueprint" disabled>Generate blueprint</button>
         </div>
-        <div id="pg-goals" style="margin-top:var(--space-sm)"><p class="text-muted">Loading goals...</p></div>
+        <p class="text-sm text-muted action-row">Saved to your signed-in account.</p>
     </div>
     <div id="pg-blueprint" class="card" style="margin-top:var(--space-md)"><p class="text-muted">Select a goal to generate a blueprint</p></div>
     <div id="pg-list" style="margin-top:var(--space-md)"></div>
@@ -1056,9 +1090,9 @@ Fluctara — Geometry dashboard
     <div class="card">
         <h4>Generate Report</h4>
         <div class="flex-row" style="gap:var(--space-sm)">
-            <select id="rpt-type"><option value="soc2_type2">SOC2</option><option value="hipaa_annual">HIPAA</option><option value="gdpr_art30">GDPR</option><option value="data_residency">Data Residency</option></select>
-            <input type="text" id="rpt-title" placeholder="Report title">
-            <button class="btn btn-primary" onclick="reportingPanel.generateReport()">Generate</button>
+            <select id="rpt-type" aria-label="Report type"><option value="soc2_type2">SOC2</option><option value="hipaa_annual">HIPAA</option><option value="gdpr_art30">GDPR</option><option value="data_residency">Data Residency</option></select>
+            <input type="text" id="rpt-title" aria-label="Report title" placeholder="Report title">
+            <button class="btn btn-primary" type="button" data-action="generateReport">Generate</button>
         </div>
     </div>
     <div id="rpt-reports" style="margin-top:var(--space-md)"></div>
@@ -1069,10 +1103,10 @@ Fluctara — Geometry dashboard
     <div class="panel-header"><h2>Messaging</h2><p>Channels, direct messages, presence, reactions</p></div>
     <div class="grid-2">
         <div class="card">
-            <div class="flex-between"><h4>Channels</h4></div>
+            <h4>Channels</h4>
             <div class="flex-row" style="gap:var(--space-sm);margin-bottom:var(--space-sm)">
-                <input type="text" id="rt-channel-name" placeholder="Channel name" style="flex:1">
-                <button class="btn btn-sm btn-primary" onclick="realtimePanel.createChannel()">Create</button>
+                <input type="text" id="rt-channel-name" aria-label="Channel name" placeholder="Channel name" style="flex:1">
+                <button class="btn btn-sm btn-primary" type="button" data-action="createChannel">Create</button>
             </div>
             <div id="rt-channels"><p class="text-muted">Loading...</p></div>
         </div>
@@ -1080,9 +1114,9 @@ Fluctara — Geometry dashboard
             <h4>Messages</h4>
             <div id="rt-messages" style="max-height:400px;overflow-y:auto"><p class="text-muted">Select a channel</p></div>
             <div class="flex-row" style="margin-top:var(--space-sm)">
-                <input type="text" id="rt-sender" placeholder="Your ID" value="user1" style="width:100px">
-                <input type="text" id="rt-input" placeholder="Type a message..." style="flex:1">
-                <button class="btn btn-primary" onclick="realtimePanel.sendMessage()">Send</button>
+                <span class="text-sm text-muted">From your account</span>
+                <input type="text" id="rt-input" aria-label="Channel message" placeholder="Type a message..." style="flex:1">
+                <button class="btn btn-primary" type="button" data-action="sendMessage">Send</button>
             </div>
         </div>
     </div>
@@ -1095,11 +1129,11 @@ Fluctara — Geometry dashboard
     <div class="card">
         <h4>Record Metric</h4>
         <div class="flex-row" style="gap:var(--space-sm)">
-            <input type="text" id="pred-user" placeholder="User ID" value="default">
-            <select id="pred-category"><option>sleep</option><option>stress</option><option>focus</option><option>pain</option><option>mood</option><option>hrv</option><option>activity</option></select>
-            <input type="number" id="pred-value" value="70" step="0.1" style="width:80px">
-            <button class="btn btn-primary" onclick="predictivePanel.recordMetric()">Record</button>
-            <button class="btn btn-secondary" onclick="predictivePanel.assessRisk()">Assess Risk</button>
+            <input type="text" id="pred-user" aria-label="User ID" placeholder="User ID" value="default">
+            <select id="pred-category" aria-label="Metric category"><option>sleep</option><option>stress</option><option>focus</option><option>pain</option><option>mood</option><option>hrv</option><option>activity</option></select>
+            <input type="number" id="pred-value" aria-label="Metric value" value="70" step="0.1" style="width:80px">
+            <button class="btn btn-primary" type="button" data-action="recordMetric">Record</button>
+            <button class="btn btn-secondary" type="button" data-action="assessRisk">Assess Risk</button>
         </div>
     </div>
     <div id="pred-risk" style="margin-top:var(--space-md)"></div>
@@ -1109,30 +1143,45 @@ Fluctara — Geometry dashboard
 <section id="panel-notifications" class="panel">
     <div class="panel-header"><h2>Alerts &amp; Notifications</h2><p>Alert rules, multi-channel delivery, escalation policies</p></div>
     <div class="flex-row" style="gap:var(--space-sm);margin-bottom:var(--space-md)">
-        <input type="text" id="notif-user" placeholder="User ID" value="default" style="width:140px">
-        <button class="btn btn-sm btn-primary" onclick="notificationsPanel.loadNotifications()">Load</button>
-        <button class="btn btn-sm btn-secondary" onclick="notificationsPanel.markAllRead()">Mark All Read</button>
+        <span class="text-sm">Your notifications</span>
+        <button class="btn btn-sm btn-primary" type="button" data-action="loadNotifications">Load</button>
+        <button class="btn btn-sm btn-secondary" type="button" data-action="markAllRead">Mark All Read</button>
         <span class="badge badge-amber" id="notif-unread">0 unread</span>
     </div>
     <div id="notif-list"></div>
-    <div id="notif-rules" style="margin-top:var(--space-md)"></div>
+    <div id="notif-rules" class="card action-row">
+        <h4>In-app score alerts</h4>
+        <p class="text-sm text-muted">When a submitted EVS score reaches the threshold, the rules service can add an alert to this inbox. No email or push delivery.</p>
+        <div class="param-grid action-row">
+            <div class="param-group">
+                <label for="notif-rule-name">Alert name</label>
+                <input type="text" id="notif-rule-name" required pattern=".*\S.*">
+            </div>
+            <div class="param-group">
+                <label for="notif-threshold">Minimum score</label>
+                <input type="number" id="notif-threshold" required min="0" max="100" step="any">
+            </div>
+        </div>
+        <button type="button" class="btn btn-primary action-row" data-action="createRule">Save alert</button>
+        <div id="notif-scores" class="action-row" aria-live="polite"></div>
+    </div>
 </section>
 
 <!-- ═══════════ Marketplace ═══════════ -->
 <section id="panel-marketplace" class="panel">
     <div class="panel-header"><h2>Plugin Marketplace</h2><p>Discover, install, and review plugins</p></div>
     <div class="flex-row" style="gap:var(--space-sm);margin-bottom:var(--space-md)">
-        <input type="text" id="mp-search" placeholder="Search plugins..." style="flex:1">
-        <button class="btn btn-primary" onclick="marketplacePanel.searchPlugins()">Search</button>
+        <input type="text" id="mp-search" aria-label="Search plugins" placeholder="Search plugins..." style="flex:1">
+        <button class="btn btn-primary" type="button" data-action="searchPlugins">Search</button>
     </div>
-    <div id="mp-featured"><h4>Featured</h4><p class="text-muted">Loading...</p></div>
-    <div id="mp-trending" style="margin-top:var(--space-md)"><h4>Trending</h4></div>
-    <div id="mp-results" style="margin-top:var(--space-md)"></div>
+    <h4>Featured</h4><div id="mp-featured"><p class="text-muted">Loading...</p></div>
+    <h4 style="margin-top:var(--space-md)">Trending</h4><div id="mp-trending"></div>
+    <div id="mp-results" aria-live="polite" style="margin-top:var(--space-md)"></div>
 </section>
 
 <!-- ═══════════ Federated ML ═══════════ -->
 <section id="panel-federated" class="panel">
-    <div class="panel-header"><h2>Federated ML &amp; Privacy</h2><p>Federated learning, differential privacy, secure aggregation</p></div>
+    <div class="panel-header"><h2>Federated ML &amp; Privacy</h2><p>Federated experiments, round membership and privacy reporting</p></div>
     <div class="grid-2">
         <div class="card">
             <h4>Experiments</h4>
@@ -1143,16 +1192,30 @@ Fluctara — Geometry dashboard
             <div id="fl-participants"><p class="text-muted">Loading...</p></div>
         </div>
     </div>
-    <div id="fl-privacy" class="card" style="margin-top:var(--space-md)"><h4>Privacy Budget</h4><p class="text-muted">Select an experiment</p></div>
+    <div id="fl-create" class="card hidden">
+        <h4>New experiment</h4>
+        <div class="param-grid action-row">
+            <div class="param-group">
+                <label for="fl-name">Experiment name</label>
+                <input id="fl-name" type="text" required pattern=".*\S.*">
+            </div>
+            <div class="param-group">
+                <label for="fl-minimum">Minimum participants</label>
+                <input id="fl-minimum" type="number" required min="1" step="1" value="2">
+            </div>
+        </div>
+        <button type="button" class="btn btn-primary action-row" data-action="createExperiment">Create experiment</button>
+    </div>
+    <div id="fl-privacy" class="card" aria-live="polite" style="margin-top:var(--space-md)"><h4>Round privacy</h4><p class="text-muted">Select an experiment</p></div>
 </section>
 
 <!-- ═══════════ WebXR ═══════════ -->
 <section id="panel-webxr" class="panel">
     <div class="panel-header"><h2>WebXR / VR</h2><p>Immersive environments, hand tracking, spatial audio</p></div>
     <div class="flex-row" style="gap:var(--space-sm);margin-bottom:var(--space-md)">
-        <select id="xr-type"><option value="immersive_vr">Immersive VR</option><option value="immersive_ar">Immersive AR</option><option value="inline">Inline</option></select>
-        <select id="xr-viz"><option value="particles">Particles</option><option value="waveform">Waveform</option><option value="geometry">Geometry</option><option value="frequency_bars">Freq Bars</option><option value="sphere_pulse">Sphere Pulse</option><option value="toroidal">Toroidal</option><option value="neural">Neural</option><option value="fractal">Fractal</option></select>
-        <button class="btn btn-primary" onclick="webxrPanel.createSession()">Create Session</button>
+        <select id="xr-type" aria-label="Session type"><option value="immersive_vr">Immersive VR</option><option value="immersive_ar">Immersive AR</option><option value="inline">Inline</option></select>
+        <select id="xr-viz" aria-label="Visualization"><option value="particles">Particles</option><option value="waveform">Waveform</option><option value="geometry">Geometry</option><option value="frequency_bars">Freq Bars</option><option value="sphere_pulse">Sphere Pulse</option><option value="toroidal">Toroidal</option><option value="neural">Neural</option><option value="fractal">Fractal</option></select>
+        <button class="btn btn-primary" type="button" data-action="createSession">Create Session</button>
     </div>
     <div id="xr-environments" class="protocol-grid"><p class="text-muted">Loading environments...</p></div>
     <div id="xr-session" style="margin-top:var(--space-md)"></div>
@@ -1164,9 +1227,9 @@ Fluctara — Geometry dashboard
     <div class="card">
         <h4>Create Study</h4>
         <div class="flex-row" style="gap:var(--space-sm)">
-            <input type="text" id="res-title" placeholder="Study title" style="flex:1">
-            <input type="text" id="res-pi" placeholder="PI name" style="width:140px">
-            <button class="btn btn-primary" onclick="researchPanel.createStudy()">Create</button>
+            <input type="text" id="res-title" aria-label="Study title" placeholder="Study title" style="flex:1">
+            <input type="text" id="res-pi" aria-label="Principal investigator" placeholder="PI name" style="width:140px">
+            <button class="btn btn-primary" type="button" data-action="createStudy">Create</button>
         </div>
     </div>
     <div id="res-templates" style="margin-top:var(--space-md)"><h4>Protocol Templates</h4></div>
@@ -1223,11 +1286,13 @@ Fluctara — Geometry dashboard
         </div>
         <div class="card">
             <h4>WCAG Audit</h4>
+            <label for="i18n-audit">Page</label>
+            <input id="i18n-audit" type="text" value="/">
             <div class="flex-row" style="gap:var(--space-sm)">
-                <select id="i18n-level"><option value="A">WCAG A</option><option value="AA">WCAG AA</option><option value="AAA">WCAG AAA</option></select>
-                <button class="btn btn-primary" onclick="i18nuiPanel.runAudit()">Run Audit</button>
+                <select id="i18n-level" aria-label="Conformance level"><option value="A">WCAG A</option><option value="AA">WCAG AA</option><option value="AAA">WCAG AAA</option></select>
+                <button class="btn btn-primary" type="button" data-action="runAudit">Run Audit</button>
             </div>
-            <div id="i18n-audit" style="margin-top:var(--space-sm)"></div>
+            <div id="i18n-results" role="status" style="margin-top:var(--space-sm)"></div>
         </div>
     </div>
 </section>
@@ -1237,8 +1302,8 @@ Fluctara — Geometry dashboard
     <div class="panel-header"><h2>Voice Commands</h2><p>Natural language session control, navigation, queries</p></div>
     <div class="card">
         <div class="flex-row" style="gap:var(--space-sm)">
-            <input type="text" id="vc-input" placeholder="Say a command... (e.g. start session, set frequency 10)" style="flex:1">
-            <button class="btn btn-primary" onclick="voicecmdPanel.processCommand()">Process</button>
+            <input type="text" id="vc-input" aria-label="Command" placeholder="Say a command... (e.g. start session, set frequency 10)" style="flex:1">
+            <button class="btn btn-primary" type="button" data-action="processCommand">Process</button>
         </div>
         <div id="vc-response" style="margin-top:var(--space-sm)"></div>
     </div>
@@ -1255,10 +1320,10 @@ Fluctara — Geometry dashboard
     <div class="card">
         <h4>Create DSA</h4>
         <div class="flex-row" style="gap:var(--space-sm)">
-            <input type="text" id="rc-study" placeholder="Study ID" style="width:140px">
-            <input type="text" id="rc-provider" placeholder="Provider institution">
-            <input type="text" id="rc-recipient" placeholder="Recipient institution">
-            <button class="btn btn-primary" onclick="researchcollabPanel.createDSA()">Create</button>
+            <input type="text" id="rc-study" aria-label="Study ID" placeholder="Study ID" style="width:140px">
+            <input type="text" id="rc-provider" aria-label="Provider institution" placeholder="Provider institution">
+            <input type="text" id="rc-recipient" aria-label="Recipient institution" placeholder="Recipient institution">
+            <button class="btn btn-primary" type="button" data-action="createDSA">Create</button>
         </div>
     </div>
     <div id="rc-dsas" style="margin-top:var(--space-md)"><h4>Data Sharing Agreements</h4><p class="text-muted">Loading...</p></div>
@@ -1283,23 +1348,27 @@ Fluctara — Geometry dashboard
         <div class="card">
             <h4>Biorhythm</h4>
             <div class="param-grid">
-                <div class="param-group"><label>Birth Date</label><input type="date" id="aa-birthdate"></div>
-                <div class="param-group"><button class="btn btn-sm btn-primary" onclick="advancedaiPanel.setBirthDate()">Set</button></div>
+                <div class="param-group"><label for="aa-birthdate">Birth Date</label><input type="date" id="aa-birthdate"></div>
+                <div class="param-group"><button class="btn btn-sm btn-primary" type="button" data-action="setBirthDate">Set</button></div>
             </div>
             <div id="aa-biorhythm" style="margin-top:var(--space-sm)"></div>
         </div>
         <div class="card">
             <h4>Recommendation</h4>
-            <button class="btn btn-sm btn-primary" onclick="advancedaiPanel.getRecommendation()">Get AI Recommendation</button>
-            <div id="aa-recommendation" style="margin-top:var(--space-sm)"></div>
+            <div class="param-group">
+                <label for="aa-goals">Goals, separated by commas</label>
+                <input id="aa-goals" type="text" placeholder="focus, sleep">
+            </div>
+            <button class="btn btn-sm btn-primary" type="button" data-action="getRecommendation">Get AI Recommendation</button>
+            <div id="aa-rec" role="status" style="margin-top:var(--space-sm)"></div>
         </div>
     </div>
     <div class="card" style="margin-top:var(--space-md)">
         <h4>AI Coach</h4>
         <div class="param-grid">
-            <div class="param-group"><label>Style</label><select id="aa-style"></select></div>
-            <div class="param-group"><label>Message</label><input type="text" id="aa-message" placeholder="How can I improve my focus?"></div>
-            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="advancedaiPanel.sendChat()">Send</button></div>
+            <div class="param-group"><label for="aa-style">Style</label><select id="aa-style"></select></div>
+            <div class="param-group"><label for="aa-msg">Message</label><input type="text" id="aa-msg" placeholder="How can I improve my focus?"></div>
+            <div class="param-group"><button class="btn btn-sm btn-primary" type="button" data-action="sendChat">Send</button></div>
         </div>
         <div id="aa-chat" style="margin-top:var(--space-sm);max-height:300px;overflow-y:auto"></div>
     </div>
@@ -1313,14 +1382,14 @@ Fluctara — Geometry dashboard
         <div id="cm-marketplace" class="protocol-grid"><p class="text-muted">Loading...</p></div>
     </div>
     <div class="grid-2" style="margin-top:var(--space-md)">
-        <div class="card"><h4>Active Sessions</h4><div id="cm-sessions"><p class="text-muted">Loading...</p></div></div>
+        <div class="card"><h4>Open and Active Sessions</h4><div id="cm-sessions"><p class="text-muted">Loading...</p></div></div>
         <div class="card"><h4>Challenges</h4><div id="cm-challenges"><p class="text-muted">Loading...</p></div></div>
     </div>
     <div class="card" style="margin-top:var(--space-md)">
         <h4>Create Profile</h4>
         <div class="param-grid">
-            <div class="param-group"><label>Display Name</label><input type="text" id="cm-display-name" placeholder="Your name"></div>
-            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="communityPanel.createProfile()">Create</button></div>
+            <div class="param-group"><label for="cm-display-name">Display Name</label><input type="text" id="cm-display-name" placeholder="Your name"></div>
+            <div class="param-group"><button class="btn btn-sm btn-primary" type="button" data-action="createProfile">Create</button></div>
         </div>
     </div>
 </section>
@@ -1332,24 +1401,24 @@ Fluctara — Geometry dashboard
     <div class="grid-2" style="margin-top:var(--space-md)">
         <div class="card">
             <h4>FDA 510(k)</h4>
-            <button class="btn btn-sm" onclick="clinicalcertPanel.load510k()">Load Checklist</button>
+            <button class="btn btn-sm" type="button" data-action="load510k">Load Checklist</button>
             <div id="cc-510k" style="margin-top:var(--space-sm)"></div>
         </div>
         <div class="card">
             <h4>CE Marking</h4>
-            <button class="btn btn-sm" onclick="clinicalcertPanel.loadCE()">Load Requirements</button>
+            <button class="btn btn-sm" type="button" data-action="loadCE">Load Requirements</button>
             <div id="cc-ce" style="margin-top:var(--space-sm)"></div>
         </div>
     </div>
     <div class="grid-2" style="margin-top:var(--space-md)">
         <div class="card">
             <h4>Clinical Trials</h4>
-            <button class="btn btn-sm" onclick="clinicalcertPanel.loadTrials()">Load Trials</button>
+            <button class="btn btn-sm" type="button" data-action="loadTrials">Load Trials</button>
             <div id="cc-trials" style="margin-top:var(--space-sm)"></div>
         </div>
         <div class="card">
             <h4>Insurance Codes</h4>
-            <button class="btn btn-sm" onclick="clinicalcertPanel.loadInsurance()">Load Codes</button>
+            <button class="btn btn-sm" type="button" data-action="loadInsurance">Load Codes</button>
             <div id="cc-insurance" style="margin-top:var(--space-sm)"></div>
         </div>
     </div>
@@ -1382,36 +1451,38 @@ Fluctara — Geometry dashboard
     <div class="card" style="margin-top:var(--space-md)">
         <h4>Create Organization</h4>
         <div class="param-grid">
-            <div class="param-group"><label>Name</label><input type="text" id="ent-org-name"></div>
-            <div class="param-group"><label>Type</label><select id="ent-org-type"><option>clinic</option><option>hospital</option><option>corporate</option><option>research</option></select></div>
-            <div class="param-group"><label>Email</label><input type="email" id="ent-org-email"></div>
-            <div class="param-group"><label>HIPAA BAA</label><input type="checkbox" id="ent-baa"></div>
+            <div class="param-group"><label for="ent-org-name">Name</label><input type="text" id="ent-org-name"></div>
+            <div class="param-group"><label for="ent-org-type">Type</label><select id="ent-org-type"><option>clinic</option><option>hospital</option><option>corporate</option><option>research</option></select></div>
+            <div class="param-group"><label for="ent-admin-email">Admin email</label><input type="email" id="ent-admin-email"></div>
+            <div class="param-group"><label for="ent-hipaa-baa">HIPAA BAA</label><input type="checkbox" id="ent-hipaa-baa"></div>
         </div>
-        <button class="btn btn-sm btn-primary" onclick="enterprisePanel.createOrg()" style="margin-top:var(--space-sm)">Create</button>
+        <button class="btn btn-sm btn-primary" type="button" data-action="createOrg" style="margin-top:var(--space-sm)">Create</button>
         <span id="ent-org-id" class="text-sm text-muted" style="margin-left:8px"></span>
     </div>
 </section>
 
 <!-- ═══════════ Mobile ═══════════ -->
 <section id="panel-mobile" class="panel">
-    <div class="panel-header"><h2>Mobile Platform</h2><p>Device registration, offline sync, push notifications</p></div>
+    <div class="panel-header"><h2>Mobile Platform</h2><p>Device registration, offline sync, simulated push notifications</p></div>
     <div class="card">
         <h4>Register Device</h4>
         <div class="param-grid">
-            <div class="param-group"><label>Platform</label><select id="mob-platform"><option>ios</option><option>android</option><option>web</option></select></div>
-            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="mobilePanel.registerDevice()">Register</button></div>
+            <div class="param-group"><label for="mob-platform">Platform</label><select id="mob-platform"><option>ios</option><option>android</option><option>web</option></select></div>
+            <div class="param-group"><button class="btn btn-sm btn-primary" type="button" data-action="registerDevice">Register</button></div>
         </div>
     </div>
+    <p class="text-sm" role="status">Selected device <span class="mono" id="mob-device-id">--</span></p>
     <div id="mob-devices" style="margin-top:var(--space-md)"><p class="text-muted">Loading devices...</p></div>
     <div class="grid-2" style="margin-top:var(--space-md)">
-        <div class="card"><h4>Sync Status</h4><div id="mob-sync"></div></div>
+        <div class="card"><h4>Sync Status</h4><div id="mob-sync" role="status"></div></div>
         <div class="card">
             <h4>Send Notification</h4>
+        <p class="text-sm text-muted">Simulate delivery to this account’s registered devices. No external message is sent.</p>
             <div class="param-grid">
-                <div class="param-group"><label>Title</label><input type="text" id="mob-notif-title" placeholder="Title"></div>
-                <div class="param-group"><label>Body</label><input type="text" id="mob-notif-body" placeholder="Message"></div>
+                <div class="param-group"><label for="mob-notif-title">Title</label><input type="text" id="mob-notif-title" placeholder="Title"></div>
+                <div class="param-group"><label for="mob-notif-body">Body</label><input type="text" id="mob-notif-body" placeholder="Message"></div>
             </div>
-            <button class="btn btn-sm btn-primary" onclick="mobilePanel.sendNotification()" style="margin-top:var(--space-sm)">Send</button>
+            <button class="btn btn-sm btn-primary" type="button" data-action="sendNotification" style="margin-top:var(--space-sm)">Send</button>
         </div>
     </div>
 </section>
@@ -1423,16 +1494,17 @@ Fluctara — Geometry dashboard
         <div class="card">
             <h4>Session</h4>
             <div class="param-grid">
-                <div class="param-group"><label>Framework</label><select id="th-framework"></select></div>
+                <div class="param-group"><label for="th-framework">Framework</label><select id="th-framework"></select></div>
                 <div class="param-group">
-                    <button class="btn btn-sm btn-primary" onclick="therapyPanel.startSession()">Start</button>
-                    <button class="btn btn-sm" onclick="therapyPanel.endSession()">End</button>
+                    <button class="btn btn-sm btn-primary" type="button" data-action="startSession">Start</button>
+                    <button class="btn btn-sm" type="button" data-action="endSession">End</button>
                 </div>
             </div>
+            <p class="text-sm" role="status">Session ID <span id="th-session-id" class="mono">--</span></p>
             <div id="th-messages" style="margin-top:var(--space-sm);max-height:300px;overflow-y:auto"></div>
             <div class="param-grid" style="margin-top:var(--space-sm)">
-                <div class="param-group"><input type="text" id="th-input" placeholder="Type a message..."></div>
-                <div class="param-group"><button class="btn btn-sm btn-primary" onclick="therapyPanel.sendMessage()">Send</button></div>
+                <div class="param-group"><input type="text" id="th-input" aria-label="Message" placeholder="Type a message..."></div>
+                <div class="param-group"><button class="btn btn-sm btn-primary" type="button" data-action="sendMessage">Send</button></div>
             </div>
         </div>
         <div>
@@ -1465,10 +1537,11 @@ Fluctara — Geometry dashboard
     <div id="fn-devices" class="protocol-grid"><p class="text-muted">Loading supported devices...</p></div>
     <div class="card" style="margin-top:var(--space-md)">
         <h4>Connect Device</h4>
+        <p class="text-sm text-muted">Connect creates a record in your account. It does not open a physical sensor.</p>
         <div class="param-grid">
-            <div class="param-group"><label>Device Type</label><select id="fn-device-type"></select></div>
-            <div class="param-group"><label>Device ID</label><input type="text" id="fn-device-id" placeholder="device-001"></div>
-            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="fnirsPanel.connectDevice()">Connect</button></div>
+            <div class="param-group"><label for="fn-device-type">Device type</label><select id="fn-device-type"></select></div>
+            <div class="param-group"><label for="fn-device-id">Device record ID</label><input type="text" id="fn-device-id" readonly placeholder="Assigned on registration"></div>
+            <div class="param-group"><button class="btn btn-sm btn-primary" type="button" data-action="connectDevice" disabled>Connect</button></div>
         </div>
     </div>
     <div class="card" style="margin-top:var(--space-md)">
@@ -1476,8 +1549,8 @@ Fluctara — Geometry dashboard
         <div id="fn-protocols"><p class="text-muted">Loading...</p></div>
     </div>
     <div class="grid-2" style="margin-top:var(--space-md)">
-        <div class="card"><h4>Brain Regions</h4><button class="btn btn-sm" onclick="fnirsPanel.loadRegions()">Load</button><div id="fn-regions" style="margin-top:var(--space-sm)"></div></div>
-        <div class="card"><h4>Hemodynamics Info</h4><button class="btn btn-sm" onclick="fnirsPanel.loadInfo()">Load</button><div id="fn-info" style="margin-top:var(--space-sm)"></div></div>
+        <div class="card"><h4>Brain Regions</h4><button class="btn btn-sm" type="button" data-action="loadRegions">Load</button><div id="fn-regions" style="margin-top:var(--space-sm)"></div></div>
+        <div class="card"><h4>Hemodynamics Info</h4><button class="btn btn-sm" type="button" data-action="loadInfo">Load</button><div id="fn-info" style="margin-top:var(--space-sm)"></div></div>
     </div>
 </section>
 
@@ -1515,13 +1588,13 @@ Fluctara — Geometry dashboard
     <div class="card" style="margin-top:var(--space-md)">
         <h4>Create Study</h4>
         <div class="param-grid">
-            <div class="param-group"><label>Title</label><input type="text" id="cv-title" placeholder="Study title"></div>
-            <div class="param-group"><label>Target N</label><input type="number" id="cv-target-n" value="120" min="10"></div>
-            <div class="param-group"><label>Blinding</label><select id="cv-blinding"><option>double_blind</option><option>single_blind</option><option>open_label</option></select></div>
-            <div class="param-group"><label>Randomization</label><select id="cv-randomization"></select></div>
-            <div class="param-group"><label>Endpoints</label><input type="text" id="cv-endpoints" placeholder="PSS-10, HRV coherence"></div>
+            <div class="param-group"><label for="cv-title">Title</label><input type="text" id="cv-title" placeholder="Study title"></div>
+            <div class="param-group"><label for="cv-target-n">Target N</label><input type="number" id="cv-target-n" value="120" min="10"></div>
+            <div class="param-group"><label for="cv-blinding">Blinding</label><select id="cv-blinding"><option>double_blind</option><option>single_blind</option><option>open_label</option></select></div>
+            <div class="param-group"><label for="cv-randomization">Randomization</label><select id="cv-randomization"></select></div>
+            <div class="param-group"><label for="cv-endpoints">Endpoints</label><input type="text" id="cv-endpoints" placeholder="PSS-10, HRV coherence"></div>
         </div>
-        <button class="btn btn-sm btn-primary" onclick="clinicalvalidationPanel.createStudy()" style="margin-top:var(--space-sm)">Create</button>
+        <button class="btn btn-sm btn-primary" type="button" data-action="createStudy" style="margin-top:var(--space-sm)">Create</button>
     </div>
     <div class="grid-2" style="margin-top:var(--space-md)">
         <div class="card"><h4>Instruments</h4><div id="cv-instruments"><p class="text-muted">Loading...</p></div></div>
@@ -1583,6 +1656,7 @@ Fluctara — Geometry dashboard
 <script src="js/ws.js"></script>
 <script type="module" src="js/wasm-loader.js"></script>
 <script src="js/components/toast.js"></script>
+<script src="js/components/panel-controls.js"></script>
 <script src="js/components/gauge.js"></script>
 <script src="js/components/timeline.js"></script>
 <script src="js/panels/dashboard.js"></script>

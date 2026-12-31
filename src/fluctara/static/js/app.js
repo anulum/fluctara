@@ -30,6 +30,7 @@ function preparePanelMenu() {
 
 const panels = {
     dashboard: window.dashboardPanel,
+    orchestrator: window.orchestratorPanel,
     audio: window.audioPanel,
     entrainment: window.entrainmentPanel,
     evs: window.evsPanel,
@@ -37,6 +38,8 @@ const panels = {
     ssgf: window.ssgfPanel,
     biometrics: window.biometricsPanel,
     monitor: window.monitorPanel,
+    breathpacer: window.breathpacerPanel,
+    spaceweather: window.spaceweatherPanel,
     devices: window.devicesPanel,
     closedloop: window.closedloopPanel,
     sessions: window.sessionsPanel,
@@ -81,7 +84,99 @@ const panels = {
     wellnessai: window.wellnessaiPanel,
 };
 
+/**
+ * Ignore a second activation while the account operation is outstanding.
+ * The controller owns the disabled state and decides when to re-enable its UI.
+ */
+function listenPanelButton(button, run) {
+    button.addEventListener('click', async () => {
+        if (button.hasAttribute('aria-busy')) return;
+        const invalid = button.closest('[data-validate-fields]')?.querySelector(':invalid');
+        if (invalid) {
+            invalid.reportValidity();
+            return;
+        }
+        button.setAttribute('aria-busy', 'true');
+        try {
+            await run();
+        } finally {
+            button.removeAttribute('aria-busy');
+        }
+    });
+}
+
+/**
+ * Attach only the operations listed here, before the first data request.
+ * A control belongs to its own section. No response text selects a method.
+ */
+function preparePanelActions() {
+    const actions = {
+        orchestrator: ['startSession', 'abortSession'],
+        entrainment: ['start', 'pause', 'resume', 'stop'],
+        evs: ['configure', 'startBaseline', 'feedBaseline', 'finalizeBaseline', 'startSession', 'feedSamples', 'stopSession', 'resetEngine'],
+        scpn: ['init', 'step', 'run', 'sec', 'audio', 'reset'],
+        biometrics: ['addRR', 'analyseHRV', 'analyseBands', 'peakFrequency'],
+        breathpacer: ['startSession', 'stopSession', 'loadRecommendation'],
+        closedloop: ['start', 'stop'],
+        sessions: ['refresh'],
+        clinical: ['refresh'],
+        intelligence: ['loadInsights'],
+        auth: ['login', 'register', 'logout'],
+        protocols: ['startSession', 'stopSession'],
+        analytics: ['loadMetrics', 'loadTrends', 'loadGoals', 'createGoal', 'loadInsights'],
+        content: ['search', 'loadPlaylists', 'createPlaylist'],
+        cymatics: ['generateChladni', 'generateLissajous', 'generateSCPN'],
+        immersive: ['generateNoise', 'computeSpatial'],
+        voiceai: ['analyseVoice', 'generateSoundscape'],
+        multitenant: ['createTenant'],
+        hub: ['registerPartner'],
+        expansion: ['startSession', 'stopSession', 'recordPain', 'recordAnxiety'],
+        reporting: ['generateReport'],
+        realtime: ['createChannel', 'sendMessage'],
+        predictive: ['recordMetric', 'assessRisk'],
+        notifications: ['loadNotifications', 'markAllRead', 'createRule'],
+        federated: ['createExperiment'],
+        marketplace: ['searchPlugins'],
+        webxr: ['createSession'],
+        research: ['createStudy'],
+        i18nui: ['runAudit'],
+        voicecmd: ['processCommand'],
+        researchcollab: ['createDSA'],
+        advancedai: ['setBirthDate', 'getRecommendation', 'sendChat'],
+        community: ['createProfile'],
+        clinicalcert: ['load510k', 'loadCE', 'loadTrials', 'loadInsurance'],
+        enterprise: ['createOrg'],
+        mobile: ['registerDevice', 'sendNotification'],
+        therapy: ['startSession', 'endSession', 'sendMessage'],
+        fnirs: ['connectDevice', 'loadRegions', 'loadInfo'],
+        clinicalvalidation: ['createStudy'],
+        protocolgen: ['generateBlueprint'],
+    };
+    function bind(selector, panel, method, ...args) {
+        for (const button of document.querySelectorAll(selector)) {
+            if (typeof panel?.[method] !== 'function') {
+                button.disabled = true;
+                button.title = 'Could not load this control. Reload the page to try again.';
+                continue;
+            }
+            listenPanelButton(button, panel[method].bind(panel, ...args));
+        }
+    }
+    for (const [name, methods] of Object.entries(actions)) {
+        for (const method of methods) {
+            bind(`#panel-${name} button[data-action="${method}"]`, panels[name], method);
+        }
+    }
+    if (!panels.audio) {
+        for (const button of document.querySelectorAll('#panel-audio button')) button.disabled = true;
+    }
+    for (const mode of ['binaural', 'isochronic', 'noise']) {
+        bind(`#audio-${mode} button[data-action="generate"]`, panels.audio, 'generate', mode);
+    }
+}
+
 function showPanel(name) {
+    document.getElementById('panel-notices').replaceChildren();
     if (activePanel && panels[activePanel]?.deactivate) panels[activePanel].deactivate();
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.nav-item.active').forEach(item => {
@@ -114,6 +209,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         item.addEventListener('click', () => showPanel(item.dataset.panel));
     });
 
+    preparePanelActions();
+
     try {
         const h = await api.get('/health');
         document.getElementById('header-version').textContent = `v${h.version}`;
@@ -127,6 +224,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 window.addEventListener('auth-expired', () => {
-    toast('Session expired, please log in again', 'warn');
+    // Several dashboard reads can be refused together. Keep one sign-in prompt.
+    if (activePanel === 'auth') return;
     showPanel('auth');
+    toast('Sign in to continue.', 'warn');
 });

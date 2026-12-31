@@ -1,22 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Optical sensor reference records
+
 window.fnirsPanel = {
     async activate() {
         await Promise.all([this.loadDevices(), this.loadProtocols()]);
     },
     deactivate() {},
 
+    /** Populate the record selector and attach a separate action to each specification. */
     async loadDevices() {
         try {
-            const d = await api.get('/api/v1/fnirs/device/supported');
-            document.getElementById('fn-devices').innerHTML = d.devices.map(dev => `
-                <div class="card">
-                    <div class="flex-between">
-                        <h4>${dev.name}</h4>
-                        <span class="badge badge-blue">${dev.id}</span>
-                    </div>
-                    <div class="text-sm text-muted">${dev.config?.channels ?? '?'} ch &middot; ${dev.config?.sampling_rate ?? '?'} Hz</div>
-                    <button class="btn btn-sm" style="margin-top:var(--space-sm)"
-                        onclick="fnirsPanel.connectDevice('${dev.id}')">Connect</button>
-                </div>`).join('');
+            const { devices } = await api.get('/api/v1/fnirs/device/supported');
+            const select = document.getElementById('fn-device-type');
+            select.replaceChildren(...devices.map(dev => new Option(dev.name, dev.id)));
+            const connect = document.querySelector('#panel-fnirs [data-action="connectDevice"]');
+            connect.disabled = !devices.length;
+            document.getElementById('fn-devices').replaceChildren(...devices.map(dev =>
+                panelNode('div', 'card',
+                    panelNode('div', 'flex-between',
+                        panelNode('h4', '', dev.name), panelNode('span', 'badge badge-blue', dev.id)),
+                    panelNode('div', 'text-sm text-muted',
+                        `${dev.config.channels} ch · ${dev.config.sampling_rate} Hz`),
+                    panelButton('btn btn-sm action-row', () => this.connectDevice(dev.id), 'Connect'))
+            ));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -33,11 +44,13 @@ window.fnirsPanel = {
         } catch (e) { toast(e.message, 'error'); }
     },
 
-    async connectDevice(device) {
+    /** The server creates an account record and returns its ID. No hardware is opened. */
+    async connectDevice(device = document.getElementById('fn-device-type').value) {
         try {
             const d = await api.post('/api/v1/fnirs/device/connect', { device });
             document.getElementById('fn-device-id').value = d.id;
-            toast(`Connected: ${d.id}`, 'success');
+            document.getElementById('fn-device-type').value = device;
+            toast(`Device record created: ${d.id}`, 'success');
         } catch (e) { toast(e.message, 'error'); }
     },
 

@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Playwright Panel Smoke Tests
-"""Browser smoke tests for a representative slice of frontend panels.
+"""Browser checks for every panel and for dashboard controls under the served policy.
 
 Starts the Fluctara server on a free port, loads index.html in
 headless Chromium, clicks each panel nav item, and verifies the
@@ -21,14 +21,22 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 
 import pytest
+
+from tests.e2e import (
+    panel_account_actions,
+    panel_audio_actions,
+    panel_record_actions,
+    panel_session_actions,
+)
 
 # Hermetic optional-extra guard: without the e2e extra the whole module skips
 # at collection instead of erroring. Browsers come from playwright's default
@@ -37,6 +45,7 @@ pytest.importorskip("playwright.sync_api", reason="e2e extra (playwright) not in
 
 from playwright.sync_api import Page, expect  # noqa: E402
 
+_DASHBOARD_STATE = pytest.StashKey[Path]()
 _SHARED_SECRET = "e2e-test-secret-not-for-production"
 
 
@@ -47,22 +56,64 @@ def _free_port() -> int:
 
 
 @pytest.fixture(scope="module")
-def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str]:
-    """Start a real application with a private rights ledger for the browser session."""
+def panel_state(server_url: str, request: pytest.FixtureRequest) -> Path:
+    """Read the directory allocated by this module's running dashboard server."""
+    directory = request.node.stash[_DASHBOARD_STATE]
+    assert isinstance(directory, Path)
+    return directory
+
+
+@pytest.fixture(scope="module")
+def server_url(
+    tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
+) -> Generator[str]:
+    """Serve the normal dashboard with its default wait for an audio render."""
+    # Three other qualifications import this fixture without any local fixtures.
+    state = tmp_path_factory.mktemp("dashboard")
+    request.node.stash[_DASHBOARD_STATE] = state
+    yield from _serve_dashboard(state, queued=False)
+
+
+@pytest.fixture(scope="class")
+def queued_server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str]:
+    """Use separate local stores for the immediate admission configuration."""
+    yield from _serve_dashboard(tmp_path_factory.mktemp("queued"), queued=True)
+
+
+def _serve_dashboard(state: Path, *, queued: bool) -> Generator[str]:
+    """Keep both real server modes subject to the same policy and request limits."""
+    from fluctara.db.engine import sqlite_url_for_path
+    from tests.e2e.disposable_runtime import isolate_runtime_environment
+
     port = _free_port()
-    env = {
-        **os.environ,
-        "FLUCTARA_AUTH_SECRET": _SHARED_SECRET,
-        "FLUCTARA_LOCAL_HARDWARE_ENABLED": "0",
-        "FLUCTARA_ENTERPRISE_USERS": "panel_device_entitled",
-        "FLUCTARA_RIGHTS_DB_PATH": str(tmp_path_factory.mktemp("voice") / "rights.db"),
-    }
+    env = os.environ.copy()
+    isolate_runtime_environment(
+        env,
+        {
+            "FLUCTARA_AUTH_SECRET": _SHARED_SECRET,
+            "FLUCTARA_LOCAL_HARDWARE_ENABLED": "0",
+            "FLUCTARA_CORS_ORIGINS": f"http://127.0.0.1:{port}",
+            "FLUCTARA_ENTERPRISE_USERS": "panel_device_entitled",
+            "FLUCTARA_OPERATOR_USERS": "panel_operator",
+            "FLUCTARA_DB_URL": sqlite_url_for_path(state / "runtime.db"),
+            "FLUCTARA_AUTH_DB_PATH": str(state / "auth.db"),
+            "FLUCTARA_RIGHTS_DB_PATH": str(state / "rights.db"),
+            "FLUCTARA_BILLING_DB_PATH": str(state / "billing.db"),
+            "FLUCTARA_MAIL_DB_PATH": str(state / "mail.db"),
+            "FLUCTARA_PHI_ENCRYPTION_KEY": secrets.token_urlsafe(32),
+        },
+    )
+    # Exercise both supported counter stores. The ordinary dashboard serves one
+    # worker with in-process counters. Queued operations also use the shared WAL.
+    if queued:
+        env["FLUCTARA_AUDIO_RENDER_WAIT_SECONDS"] = "0"
+        env["FLUCTARA_SHARED_COUNTERS_DB_PATH"] = str(state / "counters.db")
     # Server logs go to a FILE, never a PIPE: the access log writes a line per
     # request, the browser's first-load storm produces enough of them to fill
     # an undrained 64 KiB pipe buffer, and a blocked write() then freezes the
     # server's event loop — every later request hangs (observed as goto
     # timeouts while curl probes wedged too).
-    log_file = tmp_path_factory.mktemp("panel_smoke") / "uvicorn.log"
+    log_file = state / "uvicorn.log"
     with log_file.open("wb") as log:
         proc = subprocess.Popen(
             [
@@ -119,17 +170,19 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str]:
         proc.wait(timeout=300)
 
 
-# Representative panel IDs to smoke-test. Covers every sidebar section.
+# Every panel in the sidebar must open.
 PANELS = [
     "dashboard",
     "orchestrator",
     "audio",
     "entrainment",
     "cymatics",
+    "immersive",
     "evs",
     "scpn",
     "ssgf",
     "protocols",
+    "expansion",
     "clinical",
     "sleep",
     "biometrics",
@@ -152,6 +205,8 @@ PANELS = [
     "predictive",
     "federated",
     "research",
+    "researchcollab",
+    "voicecmd",
     "webxr",
     "reporting",
     "globalexp",
@@ -208,11 +263,416 @@ def loaded_page(server_url: str, auth_token: str) -> Generator[Page]:
 def test_panel_renders(loaded_page: Page, panel_id: str) -> None:
     """Click a sidebar nav item and verify the panel section appears."""
     nav_btn = loaded_page.locator(f'button[data-panel="{panel_id}"]')
-    if nav_btn.count() == 0:
-        pytest.skip(f"No nav button for panel '{panel_id}'")
     nav_btn.click()
     panel = loaded_page.locator(f"#panel-{panel_id}")
     expect(panel).to_be_visible(timeout=120_000)
+    original = loaded_page.viewport_size
+    assert original is not None
+    try:
+        for width in (320, 390, 768, 769, 1360):
+            loaded_page.set_viewport_size({"width": width, "height": 840})
+            expect(panel).to_be_visible()
+            problems = panel.evaluate(
+                """async panel => {
+                    await new Promise(requestAnimationFrame);
+                    await new Promise(requestAnimationFrame);
+                    const main = panel.closest('.main-content');
+                    const area = main.getBoundingClientRect();
+                    const errors = [];
+                    if (main.scrollWidth > main.clientWidth) errors.push('panel overflow');
+                    if (document.documentElement.scrollWidth > innerWidth) {
+                        errors.push('document overflow');
+                    }
+                    const selector = 'button, a.btn, input, select, textarea';
+                    const seen = [];
+                    for (const el of panel.querySelectorAll(selector)) {
+                        const box = el.getBoundingClientRect();
+                        if (!el.getClientRects().length) continue;
+                        const id = el.id || el.dataset.action || el.tagName;
+                        if (box.width < 24 || box.height < 24) errors.push([id, 'small']);
+                        if (!el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby')
+                            && !el.labels?.length
+                            && !(el.matches('button, a') && el.innerText.trim())
+                        ) errors.push([id, 'unlabelled']);
+                        if (!el.closest('.table-wrap, [style*="overflow-x"]')
+                            && (box.right > area.right + 1 || box.left < area.left - 1)
+                        ) errors.push([id, 'offscreen']);
+                        for (const [other, label] of seen) {
+                            const dx = Math.min(box.right, other.right)
+                                - Math.max(box.left, other.left);
+                            const dy = Math.min(box.bottom, other.bottom)
+                                - Math.max(box.top, other.top);
+                            if (dx > 1 && dy > 1) errors.push([id, 'overlap', label]);
+                        }
+                        seen.push([box, id]);
+                    }
+                    return errors;
+                }"""
+            )
+            assert not problems, (panel_id, width, problems)
+    finally:
+        loaded_page.set_viewport_size(original)
+    _check_button_listeners(loaded_page)
+
+
+def _check_button_listeners(page: Page) -> None:
+    """Read actual registrations in Chromium, including disabled and hidden controls.
+
+    A submit button uses its form's listener. Inspecting the registrations allows
+    us to include destructive actions without running them on every page visit.
+    """
+    session = page.context.new_cdp_session(page)
+    try:
+        observation = session.send(
+            "Runtime.evaluate",
+            {
+                "includeCommandLineAPI": True,
+                "returnByValue": True,
+                "expression": """
+                    (() => {
+                        const problems = [];
+                        const buttons = document.querySelectorAll('button');
+                        for (const button of buttons) {
+                            const submit = button.type === 'submit' && button.form;
+                            const handlers = getEventListeners(submit || button);
+                            const count = (submit ? handlers.submit : handlers.click)?.length || 0;
+                            if (count !== 1) {
+                                problems.push([
+                                    button.closest('.panel')?.id || 'navigation',
+                                    button.id || button.textContent.trim(), count,
+                                ]);
+                            }
+                        }
+                        return {total: buttons.length, problems};
+                    })()
+                """,
+            },
+        )
+    finally:
+        session.detach()
+    assert "exceptionDetails" not in observation
+    result = observation["result"]["value"]
+    assert result["total"] >= 185
+    assert result["problems"] == []
+    handlers = page.evaluate(
+        """() => Array.from(document.querySelectorAll('*')).flatMap(el =>
+            el.getAttributeNames().filter(name => /^on[a-z]+$/i.test(name)))"""
+    )
+    assert handlers == []
+
+
+@pytest.fixture
+def panel_account() -> str:
+    """Allocate an ordinary account in the test database for each browser scenario."""
+    return secrets.token_hex(8)
+
+
+@pytest.fixture
+def fresh_panel_page(loaded_page: Page) -> Generator[Page]:
+    """Give each dashboard scenario its own context, including the unauthenticated copy."""
+    browser = loaded_page.context.browser
+    assert browser is not None
+    page = browser.new_page()
+    page.set_default_timeout(60_000)
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(error.name or "PageError"))
+    # Check all requests, even work that finishes after its panel has been left.
+    page.on(
+        "response",
+        lambda r: errors.append(f"HTTP {r.status}") if r.status in (429, 500) else None,
+    )
+    page.on(
+        "console",
+        lambda message: (
+            errors.append("Content Security Policy")
+            if "content security policy" in message.text.lower()
+            else None
+        ),
+    )
+    try:
+        yield page
+        assert errors == []
+    finally:
+        page.close()
+
+
+@pytest.fixture
+def signed_browser(fresh_panel_page: Page, server_url: str, panel_account: str) -> Page:
+    """Use one isolated account on the same local origin for API calls and WebSockets."""
+    return _sign_in(fresh_panel_page, server_url, panel_account)
+
+
+def _sign_in(page: Page, server_url: str, panel_account: str) -> Page:
+    """Attach the disposable identity only to this scenario's browser context."""
+    from fluctara.platform.auth import ACCESS_COOKIE, create_token
+
+    token = create_token(panel_account, _SHARED_SECRET)
+    page.context.set_extra_http_headers({"Authorization": f"Bearer {token}"})
+    page.context.add_cookies(
+        [{"name": ACCESS_COOKIE, "value": token, "url": server_url, "httpOnly": True}]
+    )
+    return page
+
+
+def _open_panel(page: Page, server_url: str) -> Page:
+    """Navigate and verify the enforced policy before testing any controls."""
+    response = page.goto(server_url, timeout=120_000)
+    assert response is not None and response.ok
+    directives = response.headers["content-security-policy"].split(";")
+    scripts = [d.strip() for d in directives if d.strip().startswith("script-src")]
+    assert scripts == ["script-src 'self'"]
+    expect(page.locator("#panel-dashboard.active")).to_be_visible(timeout=120_000)
+    return page
+
+
+@pytest.fixture
+def panel_page(signed_browser: Page, server_url: str) -> Page:
+    """Open the dashboard on the isolated application server."""
+    return _open_panel(signed_browser, server_url)
+
+
+@pytest.fixture
+def static_dashboard(fresh_panel_page: Page, tmp_path: Path) -> Generator[Page]:
+    """Serve the packaged static distribution separately, with no credentials or backend."""
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    page = fresh_panel_page
+    static = Path(__file__).resolve().parents[2] / "src" / "fluctara" / "static"
+    (tmp_path / "static").symlink_to(static, target_is_directory=True)
+    handler = partial(SimpleHTTPRequestHandler, directory=str(tmp_path))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            response = page.goto(f"http://127.0.0.1:{server.server_port}/static/index.html")
+            assert response is not None and response.ok
+            expect(page.locator("#panel-dashboard.active")).to_be_visible()
+            yield page
+        finally:
+            server.shutdown()
+            thread.join(timeout=30)
+            assert not thread.is_alive()
+
+
+def test_static_dashboard_local_audio(static_dashboard: Page) -> None:
+    """A standalone copy can synthesise both carriers without a server operation."""
+    panel_audio_actions.local_synthesis(static_dashboard)
+    _check_button_listeners(static_dashboard)
+
+
+def test_static_dashboard_voice_failure(static_dashboard: Page) -> None:
+    """A standalone copy cannot confirm a history write and must show no readings."""
+    page = static_dashboard
+    page.get_by_role("button", name="Voice & AI", exact=True).click()
+    page.once("dialog", lambda dialog: dialog.accept())
+    with page.expect_response("**/voiceai/voice/*") as refused:
+        page.get_by_role("button", name="Run voice demo").click()
+    assert refused.value.status == 501
+    expect(page.locator("#vai-biomarkers")).to_contain_text("Could not confirm")
+    expect(page.locator("#vai-biomarkers .metric-card")).to_have_count(0)
+    _check_button_listeners(page)
+
+
+class TestPanelQueuedAudio:
+    """A queued receipt has different completion and retry paths from an immediate WAV."""
+
+    @pytest.mark.parametrize(
+        "exercise",
+        [panel_audio_actions.lost_render_reply, panel_audio_actions.released_operation],
+    )
+    def test_panel_queued_audio(
+        self,
+        fresh_panel_page: Page,
+        queued_server_url: str,
+        panel_account: str,
+        exercise: Callable[[Page], None],
+    ) -> None:
+        """Run the browser client against a worker that immediately acknowledges jobs."""
+        page = _sign_in(fresh_panel_page, queued_server_url, panel_account)
+        exercise(_open_panel(page, queued_server_url))
+        _check_button_listeners(page)
+
+
+def test_panel_audio_sign_out(panel_page: Page, panel_account: str) -> None:
+    """A delayed WAV cannot be offered after sign-out."""
+    from fluctara.platform.auth import create_token
+
+    panel_audio_actions.sign_out_during_render(
+        panel_page, create_token(panel_account, _SHARED_SECRET)
+    )
+
+
+def test_served_panel_controls(panel_page: Page) -> None:
+    """All initial controls work under the application policy, as do later list entries."""
+    page = panel_page
+    assert page.locator("button[data-action]").count() >= 95
+    _check_button_listeners(page)
+    nav = page.get_by_role("navigation", name="Application panels")
+    expect(nav.get_by_role("button")).to_have_count(len(PANELS))
+    for name in ("Breath Pacer", "Audio Generator", "SSGF Geometry", "Voice Commands"):
+        nav.get_by_role("button", name=name, exact=True).click()
+    choices = page.locator("#vc-suggestions").get_by_role("button")
+    expect(choices.first).to_be_visible(timeout=60_000)
+    text = choices.first.inner_text()
+    choices.first.press("Space")
+    expect(page.locator("#vc-input")).to_have_value(text)
+    expect(choices.first).to_be_focused()
+    assert choices.evaluate_all("""([active, ...rest]) => {
+        const box = active.getBoundingClientRect();
+        const style = getComputedStyle(active);
+        const edge = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        return active.matches(':focus-visible') && edge > 0 && rest.length > 0
+            && rest.every(other => {
+                const peer = other.getBoundingClientRect();
+                return Math.max(peer.left - box.right, box.left - peer.right,
+                    peer.top - box.bottom, box.top - peer.bottom) > edge;
+            });
+    }""")
+    nav.get_by_role("button", name="Audio Generator", exact=True).click()
+    page.get_by_role("button", name="Noise", exact=True).press("Enter")
+    expect(page.locator("#audio-noise")).to_be_visible()
+    nav.get_by_role("button", name="SSGF Geometry", exact=True).click()
+    _check_button_listeners(page)
+
+
+@pytest.mark.parametrize(
+    "exercise",
+    [
+        panel_session_actions.orchestrator_start_and_abort,
+        panel_session_actions.pacer_selection_and_stream,
+        panel_session_actions.blueprint_controls,
+        panel_session_actions.entrainment_transport,
+        panel_audio_actions.audio_downloads,
+        panel_audio_actions.pause_resume_download,
+        panel_audio_actions.protocol_choices_and_wav,
+        panel_session_actions.expansion_selection,
+        panel_session_actions.orchestrator_withdrawal,
+        panel_session_actions.pacer_offline_recovery,
+        panel_session_actions.pacer_external_stop,
+        panel_session_actions.session_navigation,
+        panel_session_actions.session_reconnections,
+        panel_session_actions.interrupted_catalogue,
+        panel_audio_actions.audio_navigation,
+        panel_audio_actions.concurrent_downloads,
+        panel_audio_actions.protocol_navigation,
+    ],
+)
+def test_panel_session_actions(panel_page: Page, exercise: Callable[[Page], None]) -> None:
+    """Run one session operation and check listener ownership after the DOM changes."""
+    exercise(panel_page)
+    _check_button_listeners(panel_page)
+
+
+@pytest.mark.parametrize(
+    "exercise",
+    [
+        panel_record_actions.channel_records_and_message_text,
+        panel_record_actions.session_record_buttons,
+        panel_record_actions.mobile_and_optical_records,
+        panel_record_actions.device_switch,
+        panel_record_actions.expansion_navigation,
+        panel_account_actions.tenant_selection,
+        panel_account_actions.notification_actions,
+        panel_account_actions.in_app_score_alerts,
+        panel_account_actions.marketplace_records,
+        panel_account_actions.marketplace_reentry,
+        panel_record_actions.content_list_and_voice_text,
+        panel_record_actions.biometric_and_voice_controls,
+    ],
+)
+def test_panel_record_actions(panel_page: Page, exercise: Callable[[Page], None]) -> None:
+    """Run one record operation and check listener ownership after the DOM changes."""
+    exercise(panel_page)
+    _check_button_listeners(panel_page)
+
+
+def test_panel_community_joins(panel_page: Page, loaded_page: Page) -> None:
+    """Join a separate local host through the real community list."""
+    panel_record_actions.community_joins(panel_page, loaded_page)
+    _check_button_listeners(panel_page)
+
+
+def test_panel_tenant_history(panel_page: Page, panel_state: Path, panel_account: str) -> None:
+    """Exercise public tenant metadata and two concurrent reads in the served dashboard."""
+    panel_account_actions.stored_tenant_cards(panel_page, panel_state / "runtime.db", panel_account)
+    _check_button_listeners(panel_page)
+
+
+def test_panel_legacy_wearable(panel_page: Page, panel_state: Path, panel_account: str) -> None:
+    """Disconnect an existing legacy row and recheck all remaining controls."""
+    panel_record_actions.legacy_wearable(panel_page, panel_state / "runtime.db", panel_account)
+    _check_button_listeners(panel_page)
+
+
+@pytest.mark.parametrize("panel_account", ["panel_device_entitled"])
+def test_panel_geometry_session(panel_page: Page) -> None:
+    """The registered geometry handlers work on the entitled local test account."""
+    panel_session_actions.geometry_session(panel_page)
+    _check_button_listeners(panel_page)
+
+
+@pytest.mark.parametrize("panel_account", ["panel_operator"])
+def test_panel_federated_round(panel_page: Page) -> None:
+    """Exercise real operator routes and the privacy statement for the selected experiment."""
+    panel_account_actions.federated_round(panel_page)
+    _check_button_listeners(panel_page)
+
+
+def test_panel_federated_permissions(panel_page: Page) -> None:
+    """An ordinary signed-in account never gets operator controls."""
+    with panel_page.expect_response("**/federated/experiments") as restricted:
+        panel_page.get_by_role("button", name="Federated ML", exact=True).click()
+    assert restricted.value.status == 403
+    expect(panel_page.locator("#fl-experiments")).to_have_text("Operator access required.")
+    expect(panel_page.locator("#fl-experiments button")).to_have_count(0)
+    expect(panel_page.locator("#fl-create")).to_be_hidden()
+
+
+def test_panel_guest_prompt(fresh_panel_page: Page, server_url: str) -> None:
+    """Multiple account reads can expire together. Preserve one accessible sign-in prompt."""
+    page = fresh_panel_page
+    with page.expect_response("**/api/v1/devices/status") as status:
+        page.goto(server_url, timeout=120_000)
+    assert status.value.status == 401
+    profile = page.locator("#panel-auth.active")
+    expect(profile.get_by_label("Email")).to_be_visible()
+    notices = page.locator("#panel-notices")
+    expect(notices).to_have_attribute("aria-live", "polite")
+    prompt = notices.get_by_text("Sign in to continue.", exact=True)
+    expect(prompt).to_have_count(1)
+    writes: list[str] = []
+    page.on("request", lambda req: writes.append(req.url) if req.method == "POST" else None)
+    email = profile.get_by_label("Email")
+    password = profile.get_by_label("Password")
+    login = profile.get_by_role("button", name="Login", exact=True)
+    login.press("Enter")
+    expect(email).to_be_focused()
+    email.fill("missing-domain")
+    profile.get_by_role("button", name="Register", exact=True).click()
+    expect(email).to_be_focused()
+    email.fill("panel@example.invalid")
+    login.click()
+    expect(password).to_be_focused()
+    expect(prompt).to_have_count(0, timeout=10_000)
+    assert not writes
+    _check_button_listeners(page)
+
+
+def test_panel_missing_script_is_isolated(signed_browser: Page, server_url: str) -> None:
+    """A network failure loading one controller leaves unrelated actions available."""
+    page = signed_browser
+    page.route("**/js/panels/audio.js*", lambda route: route.abort())
+    page.route("**/js/panels/marketplace.js*", lambda route: route.abort())
+    _open_panel(page, server_url)
+    expect(page.locator("#audio-binaural button[data-action]")).to_be_disabled()
+    expect(page.locator("#panel-audio .sub-tab").first).to_be_disabled()
+    expect(page.locator("#panel-marketplace button[data-action]")).to_be_disabled()
+    page.get_by_role("button", name="Voice Commands", exact=True).click()
+    suggestion = page.locator("#vc-suggestions button").first
+    suggestion.click()
+    expect(page.locator("#vc-input")).to_have_value(suggestion.inner_text())
 
 
 def test_devices_from_a_narrow_first_load(loaded_page: Page, server_url: str) -> None:

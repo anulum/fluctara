@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Session history and deletion
+
 window.sessionsPanel = {
     async activate() { await this.refresh(); },
     deactivate() {},
@@ -9,26 +17,33 @@ window.sessionsPanel = {
         } catch (e) { toast(e.message, 'error'); }
     },
 
+    /** Keep a record's full identifier in the action, even when its label is shortened. */
     _render(sessions) {
         const el = document.getElementById('sessions-list');
         if (!sessions.length) { el.innerHTML = '<p class="text-muted">No sessions recorded yet</p>'; return; }
-        el.innerHTML = `<table>
-            <thead><tr><th>ID</th><th>Protocol</th><th>Duration</th><th>EVS Grade</th><th>EVS Avg</th><th>Created</th><th></th></tr></thead>
-            <tbody>${sessions.map(s => `<tr>
-                <td class="mono text-sm">${(s.id || '').substring(0, 8)}</td>
-                <td>${s.protocol_id || '--'}</td>
-                <td class="mono">${s.duration_s ? s.duration_s.toFixed(0) + 's' : '--'}</td>
-                <td>${s.evs_grade ? `<span class="badge badge-${s.evs_grade <= 'B' ? 'green' : s.evs_grade <= 'C' ? 'amber' : 'red'}">${s.evs_grade}</span>` : '--'}</td>
-                <td class="mono">${s.evs_avg?.toFixed(1) ?? '--'}</td>
-                <td class="text-sm">${s.created_at ? new Date(s.created_at).toLocaleString() : '--'}</td>
-                <td><button class="btn btn-sm btn-danger" onclick="sessionsPanel.del('${s.id}')">Del</button></td>
-            </tr>`).join('')}</tbody>
-        </table>`;
+        const rows = sessions.map(s => {
+            const grade = s.evs_grade;
+            const colour = grade <= 'B' ? 'green' : grade <= 'C' ? 'amber' : 'red';
+            const remove = panelButton('btn btn-sm btn-danger', () => this.del(s.id), 'Delete');
+            remove.setAttribute('aria-label', `Delete session ${s.id}`);
+            return panelNode('tr', '',
+                panelNode('td', 'mono text-sm', s.id.slice(0, 8)),
+                panelNode('td', '', s.protocol_id || '--'),
+                panelNode('td', 'mono', `${s.duration_s.toFixed(0)}s`),
+                panelNode('td', '', grade ? panelNode('span', `badge badge-${colour}`, grade) : '--'),
+                panelNode('td', 'mono', s.evs_avg?.toFixed(1) ?? '--'),
+                panelNode('td', 'text-sm', new Date(s.created_at).toLocaleString()),
+                panelNode('td', '', remove));
+        });
+        const headers = ['ID', 'Protocol', 'Duration', 'EVS Grade', 'EVS Avg', 'Created', 'Actions'];
+        el.replaceChildren(panelTable(headers, rows));
     },
 
+    /** Allow cancelling a destructive action before any request is made. */
     async del(id) {
+        if (!window.confirm(`Delete session ${id}? This cannot be undone.`)) return;
         try {
-            await api.del(`/api/v1/sessions/${id}`);
+            await api.del(`/api/v1/sessions/${encodeURIComponent(id)}`);
             toast('Session deleted', 'info');
             await this.refresh();
         } catch (e) { toast(e.message, 'error'); }

@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Outcome and FHIR export controls
+
 window.clinicalPanel = {
     async activate() { await this.refresh(); },
     deactivate() {},
@@ -13,42 +21,48 @@ window.clinicalPanel = {
         } catch (e) { toast(e.message, 'error'); }
     },
 
-    _renderCompliance(c) {
-        const el = document.getElementById('clin-compliance');
-        el.innerHTML = `<div class="grid-4">
-            <div class="metric-card"><div class="stat-value">${c.total_sessions ?? 0}</div><div class="stat-label">Sessions</div></div>
-            <div class="metric-card"><div class="stat-value">${c.avg_duration?.toFixed(0) ?? '--'}s</div><div class="stat-label">Avg Duration</div></div>
-            <div class="metric-card"><div class="stat-value">${c.avg_evs?.toFixed(1) ?? '--'}</div><div class="stat-label">Avg EVS</div></div>
-            <div class="metric-card">
-                <div class="stat-label">Grade Distribution</div>
-                <div class="text-sm mono" style="margin-top:4px">${c.grade_distribution ? Object.entries(c.grade_distribution).map(([g, n]) => `${g}:${n}`).join(' ') : '--'}</div>
-            </div>
-        </div>`;
+    /** Render the signed-in account's summary without interpreting record labels as HTML. */
+    _renderCompliance(summary) {
+        const metric = (title, value) => panelNode('div', 'metric-card',
+            panelNode('div', 'stat-value', String(value)), panelNode('div', 'stat-label', title));
+        const grades = Object.entries(summary.grade_distribution)
+            .map(([grade, count]) => `${grade} · ${count}`);
+        const distribution = panelNode('div', 'metric-card',
+            panelNode('div', 'stat-label', 'Grade Distribution'),
+            panelNode('div', 'text-sm mono', grades.join(' / ') || 'No grades'));
+        document.getElementById('clin-compliance').replaceChildren(panelNode('div', 'grid-4',
+            metric('Sessions', summary.total_sessions),
+            metric('Avg Duration', `${summary.avg_duration.toFixed(0)}s`),
+            metric('Avg EVS', summary.avg_evs.toFixed(1)),
+            distribution));
     },
 
+    /** Bind each export to the full session identifier returned with the outcome. */
     _renderOutcomes(outcomes) {
         const el = document.getElementById('clin-outcomes');
         if (!outcomes.length) { el.innerHTML = '<p class="text-muted">No outcomes recorded</p>'; return; }
-        el.innerHTML = `<table>
-            <thead><tr><th>Session</th><th>Protocol</th><th>Grade</th><th>EVS Avg</th><th>Duration</th><th>FHIR</th></tr></thead>
-            <tbody>${outcomes.map(o => `<tr>
-                <td class="mono text-sm">${(o.session_id || '').substring(0, 8)}</td>
-                <td>${o.protocol_id || '--'}</td>
-                <td><span class="badge badge-blue">${o.evs_grade || '--'}</span></td>
-                <td class="mono">${o.evs_avg?.toFixed(1) ?? '--'}</td>
-                <td class="mono">${o.duration_s?.toFixed(0) ?? '--'}s</td>
-                <td><button class="btn btn-sm btn-secondary" onclick="clinicalPanel.fhir('${o.session_id}')">Export</button></td>
-            </tr>`).join('')}</tbody>
-        </table>`;
+        const rows = outcomes.map(o => {
+            const download = panelButton('btn btn-sm btn-secondary', () => this.fhir(o.session_id), 'Export');
+            download.setAttribute('aria-label', `Export FHIR for session ${o.session_id}`);
+            return panelNode('tr', '',
+                panelNode('td', 'mono text-sm', o.session_id.slice(0, 8)),
+                panelNode('td', '', o.protocol_id || '--'),
+                panelNode('td', '', panelNode('span', 'badge badge-blue', o.evs_grade)),
+                panelNode('td', 'mono', o.evs_avg.toFixed(1)),
+                panelNode('td', 'mono', `${o.duration_s.toFixed(0)}s`),
+                panelNode('td', '', download));
+        });
+        el.replaceChildren(panelTable(['Session', 'Protocol', 'Grade', 'EVS Avg', 'Duration', 'FHIR'], rows));
     },
 
     async fhir(sessionId) {
         try {
-            const d = await api.get(`/api/v1/clinical/fhir/${sessionId}`);
+            const d = await api.get(`/api/v1/clinical/fhir/${encodeURIComponent(sessionId)}`);
             const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url; a.download = `fhir_${sessionId}.json`; a.click();
+            URL.revokeObjectURL(url);
             toast('FHIR exported', 'success');
         } catch (e) { toast(e.message, 'error'); }
     }

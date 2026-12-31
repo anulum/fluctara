@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Content catalogue and playlists
+
 window.contentPanel = {
     async activate() { await this.loadFeatured(); await this.loadCategories(); },
     deactivate() {},
@@ -9,19 +17,21 @@ window.contentPanel = {
         } catch (e) { toast(e.message, 'error'); }
     },
 
+    /** Browse the exact category shown beside each count. */
     async loadCategories() {
         try {
             const d = await api.get('/api/v1/content/categories');
             const el = document.getElementById('content-cats');
-            el.innerHTML = d.categories.map(c =>
-                `<button class="btn btn-sm btn-secondary" onclick="contentPanel.browse('${c.category}')">${c.category} (${c.count})</button>`
-            ).join(' ');
+            el.replaceChildren(...d.categories.map(c =>
+                panelButton('btn btn-sm btn-secondary', () => this.browse(c.category),
+                    `${c.category} (${c.count})`)
+            ));
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async browse(category) {
         try {
-            const d = await api.get(`/api/v1/content/items?category=${category}`);
+            const d = await api.get(`/api/v1/content/items?category=${encodeURIComponent(category)}`);
             this._renderItems(d.items, 'content-browse');
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -65,10 +75,11 @@ window.contentPanel = {
             const d = await api.get('/api/v1/content/playlists');
             const el = document.getElementById('content-playlists');
             if (!d.playlists.length) { el.innerHTML = '<p class="text-muted">No playlists</p>'; return; }
-            el.innerHTML = d.playlists.map(p => `<div class="card">
-                <h4>${p.title}</h4>
-                <p class="text-sm text-muted">${p.description || 'No description'} &middot; ${p.content_ids.length} items</p>
-            </div>`).join('');
+            el.replaceChildren(...d.playlists.map(p =>
+                panelNode('div', 'card', panelNode('h4', '', p.title),
+                    panelNode('p', 'text-sm text-muted',
+                        `${p.description || 'No description'} · ${p.content_ids.length} items`))
+            ));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -76,7 +87,7 @@ window.contentPanel = {
         const title = document.getElementById('content-pl-title').value.trim();
         if (!title) { toast('Title required', 'warn'); return; }
         try {
-            await api.post('/api/v1/content/playlists', { title, user_id: 'default' });
+            await api.post('/api/v1/content/playlists', { title });
             toast('Playlist created', 'success');
             await this.loadPlaylists();
         } catch (e) { toast(e.message, 'error'); }

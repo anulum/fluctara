@@ -1,9 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Synthetic EEG session controls
+
 window.orchestratorPanel = {
     _ws: null,
     _gauge: null,
     _timeline: null,
     _tickInterval: null,
 
+    /** Load status on the socket's open event, including after a transport reconnect. */
     activate() {
         if (!this._gauge) {
             this._gauge = createGauge(document.getElementById('orch-gauge-wrap'), { label: 'EVS', size: 140 });
@@ -12,41 +21,90 @@ window.orchestratorPanel = {
         if (!this._timeline && canvas) {
             this._timeline = createTimeline(canvas, { maxPoints: 200, label: 'Session EVS' });
         }
-        this._ws = new FluctaraWS('/ws/orchestrator').connect();
-        this._ws.on('session_started', (d) => this._onStarted(d));
-        this._ws.on('session_aborted', (d) => this._onComplete(d));
-        this._ws.on('tick_result', (d) => this._onTick(d));
-        this._ws.on('status', (d) => this._renderStatus(d));
-        this._ws.on('error', (d) => toast(d.msg, 'error'));
-        this._refreshStatus();
+        const socket = new FluctaraWS('/ws/orchestrator');
+        this._ws = socket;
+        const current = callback => data => {
+            if (this._ws === socket) callback(data);
+        };
+        this._waiting('CONNECTING');
+        socket.on('connected', current(() => this._refreshStatus()));
+        socket.on('disconnected', current(() => {
+            this._stopTicking();
+            this._waiting('DISCONNECTED');
+        }));
+        socket.on('session_started', current(d => this._onStarted(d)));
+        socket.on('session_aborted', current(d => this._onComplete(d)));
+        socket.on('tick_result', current(d => this._onTick(d)));
+        socket.on('status', current(d => this._renderStatus(d)));
+        socket.on('error', current(d => {
+            this._stopTicking();
+            this._notice(d.code === 'privacy_choice_required'
+                ? 'Biometric consent is required. The simulation has stopped sending samples.'
+                : d.msg);
+            this._refreshStatus();
+        }));
+        socket.connect();
     },
 
+    /** Close this visit's stream and retire callbacks before another session can open. */
     deactivate() {
         this._stopTicking();
-        if (this._ws) this._ws.close();
+        this._ws.close();
+        this._ws = null;
     },
 
-    startSession() {
-        const goal = document.getElementById('orch-goal').value;
-        const duration = parseFloat(document.getElementById('orch-duration').value) || 600;
-        const baseline = parseFloat(document.getElementById('orch-baseline').value) || 30;
-        const cooldown = parseFloat(document.getElementById('orch-cooldown').value) || 30;
-        this._ws.send({
-            action: 'start',
-            goal,
-            device_type: 'synthetic_eeg',
-            baseline_duration_s: baseline,
-            target_duration_s: duration,
-            cooldown_s: cooldown,
-        });
+    /** A WebSocket cannot accept commands while connecting or while a reply is pending. */
+    _waiting(state) {
+        document.getElementById('orch-state').textContent = state;
+        document.getElementById('orch-start-btn').disabled = true;
+        document.getElementById('orch-abort-btn').disabled = true;
     },
 
+    /** Report a refusal where the user can still read it after a toast disappears. */
+    _notice(message) {
+        document.getElementById('orch-summary').textContent = message;
+        toast(message, 'warn');
+    },
+
+    /** This session sends synthetic samples. Check the same choice required by the tick endpoint. */
+    async startSession() {
+        const socket = this._ws;
+        this._waiting('CHECKING');
+        try {
+            const consent = await api.post('/api/v1/privacy/processing/check', {
+                purpose: 'PUR-BIOMETRIC', action: 'collect',
+            });
+            if (this._ws !== socket) return;
+            if (consent.allowed !== true) {
+                this._notice('Biometric consent is required to send simulated samples.');
+                this._refreshStatus();
+                return;
+            }
+            this._waiting('STARTING');
+            socket.send({
+                action: 'start',
+                goal: document.getElementById('orch-goal').value,
+                device_type: 'synthetic_eeg',
+                baseline_duration_s: document.getElementById('orch-baseline').valueAsNumber,
+                target_duration_s: document.getElementById('orch-duration').valueAsNumber,
+                cooldown_s: document.getElementById('orch-cooldown').valueAsNumber,
+            });
+        } catch (e) {
+            if (this._ws !== socket) return;
+            this._notice('Could not check your privacy choice. Please try again.');
+            this._refreshStatus();
+        }
+    },
+
+    /** Stop sample delivery immediately and wait for the server's confirmation. */
     abortSession() {
         this._stopTicking();
+        this._waiting('STOPPING');
         this._ws.send({ action: 'abort' });
     },
 
     _onStarted(d) {
+        document.getElementById('orch-summary').textContent = 'Simulation running with synthetic EEG.';
         toast('Session started — capturing baseline', 'success');
         this._renderState(d.state);
         this._startTicking();
@@ -104,7 +162,7 @@ window.orchestratorPanel = {
 
     _renderStatus(d) {
         this._renderState(d.state);
-        if (d.protocol_id) document.getElementById('orch-protocol').textContent = d.protocol_id;
+        document.getElementById('orch-protocol').textContent = d.protocol_id || '--';
         document.getElementById('orch-elapsed').textContent = `${d.elapsed_s ?? 0}s`;
         document.getElementById('orch-adaptation-count').textContent = d.adaptation_count ?? 0;
     },
@@ -115,6 +173,8 @@ window.orchestratorPanel = {
         el.textContent = state.toUpperCase();
         el.className = `badge ${colors[state] || 'badge'}`;
         const running = state !== 'idle' && state !== 'complete';
+        document.getElementById('orch-start-btn').disabled = running;
+        document.getElementById('orch-abort-btn').disabled = !running;
         document.getElementById('orch-start-btn').classList.toggle('hidden', running);
         document.getElementById('orch-abort-btn').classList.toggle('hidden', !running);
         document.getElementById('orch-config').classList.toggle('hidden', running);
