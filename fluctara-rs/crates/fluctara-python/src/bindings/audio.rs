@@ -103,15 +103,15 @@ struct PyGenerativeEngine {
 #[pymethods]
 impl PyGenerativeEngine {
     #[new]
-    #[pyo3(signature = (model_path, latent_dim = 128, sample_rate = 44100))]
-    fn new(model_path: String, latent_dim: usize, sample_rate: u32) -> Self {
+    #[pyo3(signature = (model_path, latent_dim = 128, sample_rate = 44100, expected_sha256 = ""))]
+    fn new(model_path: String, latent_dim: usize, sample_rate: u32, expected_sha256: &str) -> Self {
         let cfg = GenerativeConfig {
             model_path,
             latent_dim,
             sample_rate,
         };
         Self {
-            inner: GenerativeEngine::new(cfg),
+            inner: GenerativeEngine::with_sha256(cfg, expected_sha256),
         }
     }
 

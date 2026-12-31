@@ -49,5 +49,6 @@ unsafe_op_in_unsafe_fn = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fluctara_loom)"] }
 
 [lints.clippy]
+disallowed_methods = "deny"
 undocumented_unsafe_blocks = "deny"
 missing_safety_doc = "deny"

@@ -17,7 +17,6 @@ from __future__ import annotations
 import io
 import json
 import logging
-import os
 import zipfile
 from typing import Annotated, Any, Literal
 
@@ -1047,23 +1046,43 @@ async def generate_multichannel(req: MixRequest) -> RenderedStreamResponse:
 async def generate_ai_soundscape(req: GenerativeRequest) -> Response:
     """Render one block from the server-configured ONNX model.
 
-    The model file is resolved server-side from ``FLUCTARA_GENERATIVE_MODEL_PATH``,
+    The model file and its expected SHA-256 digest are resolved server-side from
+    ``FLUCTARA_GENERATIVE_MODEL_PATH`` and ``FLUCTARA_GENERATIVE_MODEL_SHA256``,
     never from the request. The latent passed to the model is currently zero for
     every request, so ``carrier_hz`` and ``beat_hz`` do not condition the output.
-    Missing models, unavailable engines, invalid model output and output of another
-    duration report 503 without fabricated audio.
+    Missing models, absent or mismatched digests, unavailable engines, invalid
+    model output and output of another duration report 503 without fabricated audio.
     """
+    from fluctara import config
     from fluctara.audio.synthesizer import GenerativeParams, mono_to_wav_bytes
 
-    model_path = os.environ.get("FLUCTARA_GENERATIVE_MODEL_PATH", "").strip()
+    model_path = config.generative_model_path()
     if not model_path:
         raise HTTPException(503, "Generative model is not configured")
 
+    expected_sha256 = config.generative_model_sha256() or ""
     engine = _lazy_engine(req.sample_rate)
-    params = GenerativeParams(model_path=model_path, latent_dim=req.latent_dim)
+    params = GenerativeParams(
+        model_path=model_path,
+        latent_dim=req.latent_dim,
+        expected_sha256=expected_sha256,
+    )
     try:
         mono = engine.ai_soundscape(params, req.carrier_hz, req.beat_hz, req.duration_s)
     except RuntimeError as exc:
+        if exc.args == ("Generative model is unavailable",):
+            if not expected_sha256:
+                logger.error(
+                    "Generative model at %s unusable: FLUCTARA_GENERATIVE_MODEL_SHA256 is not set",
+                    model_path,
+                )
+            else:
+                logger.error(
+                    "Generative model at %s unusable (check FLUCTARA_GENERATIVE_MODEL_PATH and "
+                    "FLUCTARA_GENERATIVE_MODEL_SHA256): %s",
+                    model_path,
+                    exc,
+                )
         raise _rust_unavailable(exc) from exc
     return Response(
         content=mono_to_wav_bytes(mono, req.sample_rate, req.bit_depth), media_type="audio/wav"

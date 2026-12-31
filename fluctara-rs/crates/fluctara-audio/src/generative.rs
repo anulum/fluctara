@@ -38,21 +38,25 @@ pub struct GenerativeEngine {
 }
 
 impl GenerativeEngine {
-    /// Load the configured model once on the process ONNX Runtime environment.
+    /// Construct an engine without an expected SHA-256 digest.
     ///
-    /// A missing or invalid file, or an environment that cannot be built, leaves
-    /// no session. Construction never fails. Without a session every
-    /// [`generate`](Self::generate) call returns `Err("Generative model is unavailable")`.
+    /// Unverified ONNX model files are never loaded, so this constructor always
+    /// leaves no session. Use [`GenerativeEngine::with_sha256`] to verify a
+    /// model against a pinned 64-character SHA-256 hex digest before loading.
     pub fn new(config: GenerativeConfig) -> Self {
-        let session = if Path::new(&config.model_path).exists() {
-            fluctara_onnx::environment().ok().and_then(|environment| {
-                Session::builder(environment)
-                    .and_then(|mut builder| builder.commit_from_file(&config.model_path))
-                    .ok()
-            })
-        } else {
-            None
-        };
+        Self::with_sha256(config, "")
+    }
+
+    /// Verify the model file against `expected_sha256` and load it once from memory.
+    ///
+    /// A missing, unreadable, oversized, mismatched, or malformed file, or an
+    /// environment that cannot be built, leaves no session. Construction never
+    /// fails. Without a session every [`generate`](Self::generate) call returns
+    /// `Err("Generative model is unavailable")`.
+    pub fn with_sha256(config: GenerativeConfig, expected_sha256: &str) -> Self {
+        let session =
+            fluctara_onnx::load_verified_session(Path::new(&config.model_path), expected_sha256)
+                .ok();
 
         Self { session, config }
     }
@@ -134,13 +138,23 @@ mod tests {
         )
     }
 
-    /// Engine over one fixture graph with the fixtures' 16-element latent.
+    /// SHA-256 hex digest of a committed fixture file.
+    fn fixture_sha256(name: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let bytes = std::fs::read(fixture(name)).expect("committed fixture exists");
+        hex::encode(Sha256::digest(&bytes))
+    }
+
+    /// Engine over one fixture graph with its verified SHA-256 digest and 16-element latent.
     fn engine(name: &str) -> GenerativeEngine {
-        GenerativeEngine::new(GenerativeConfig {
-            model_path: fixture(name),
-            latent_dim: 16,
-            sample_rate: 8_000,
-        })
+        GenerativeEngine::with_sha256(
+            GenerativeConfig {
+                model_path: fixture(name),
+                latent_dim: 16,
+                sample_rate: 8_000,
+            },
+            &fixture_sha256(name),
+        )
     }
 
     #[test]
@@ -279,6 +293,59 @@ mod tests {
         let mut engine = GenerativeEngine::new(cfg);
         assert_eq!(
             engine.generate(vec![0.0; 128]),
+            Err("Generative model is unavailable".to_string())
+        );
+    }
+
+    #[test]
+    fn missing_or_wrong_digest_refuses_valid_model() {
+        let mut unverified = GenerativeEngine::new(GenerativeConfig {
+            model_path: fixture("tile_tanh.onnx"),
+            latent_dim: 16,
+            sample_rate: 8_000,
+        });
+        assert_eq!(
+            unverified.generate(vec![0.25; 16]),
+            Err("Generative model is unavailable".to_string())
+        );
+        for digest in [String::new(), "0".repeat(64)] {
+            let mut engine = GenerativeEngine::with_sha256(
+                GenerativeConfig {
+                    model_path: fixture("tile_tanh.onnx"),
+                    latent_dim: 16,
+                    sample_rate: 8_000,
+                },
+                &digest,
+            );
+            assert_eq!(
+                engine.generate(vec![0.25; 16]),
+                Err("Generative model is unavailable".to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn single_byte_tampered_model_file_is_refused() {
+        let genuine_digest = fixture_sha256("tile_tanh.onnx");
+        let mut bytes = std::fs::read(fixture("tile_tanh.onnx")).expect("fixture bytes");
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0x01;
+        let tampered_path = std::env::temp_dir().join(format!(
+            "fluctara_generative_tampered_{}.onnx",
+            std::process::id()
+        ));
+        std::fs::write(&tampered_path, &bytes).expect("write tampered copy");
+        let mut engine = GenerativeEngine::with_sha256(
+            GenerativeConfig {
+                model_path: tampered_path.to_string_lossy().into_owned(),
+                latent_dim: 16,
+                sample_rate: 8_000,
+            },
+            &genuine_digest,
+        );
+        let _ = std::fs::remove_file(&tampered_path);
+        assert_eq!(
+            engine.generate(vec![0.25; 16]),
             Err("Generative model is unavailable".to_string())
         );
     }

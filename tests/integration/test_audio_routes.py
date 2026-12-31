@@ -16,10 +16,14 @@ the reserved unit.
 
 from __future__ import annotations
 
+import hashlib
 import io
+import logging
+import os
 import wave
 import zipfile
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
@@ -320,9 +324,28 @@ def test_generative_missing_model_artifact_never_returns_audio(
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
 
+@contextmanager
+def _env_vars(**values: str | None) -> Iterator[None]:
+    """Set and restore process environment variables for generative route tests."""
+    previous = {key: os.environ.get(key) for key in values}
+    for key, value in values.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+    try:
+        yield
+    finally:
+        for key, old in previous.items():
+            if old is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old
+
+
 @needs_engine
 def test_generative_valid_model_renders_through_the_queue_as_exact_wav(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
 ) -> None:
     """A server-configured valid ONNX graph renders a charged WAV of the requested length.
 
@@ -331,11 +354,16 @@ def test_generative_valid_model_renders_through_the_queue_as_exact_wav(
     """
     from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY
 
-    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", str(FIXTURE_DIRECTORY / "tile_tanh.onnx"))
-    response = client.post(
-        "/api/v1/audio/generative",
-        json={"latent_dim": 16, "duration_s": 0.1, "sample_rate": 8000},
-    )
+    fixture_path = FIXTURE_DIRECTORY / "tile_tanh.onnx"
+    digest = hashlib.sha256(fixture_path.read_bytes()).hexdigest()
+    with _env_vars(
+        FLUCTARA_GENERATIVE_MODEL_PATH=str(fixture_path),
+        FLUCTARA_GENERATIVE_MODEL_SHA256=digest,
+    ):
+        response = client.post(
+            "/api/v1/audio/generative",
+            json={"latent_dim": 16, "duration_s": 0.1, "sample_rate": 8000},
+        )
     if host_lacks_onnx_instructions():
         assert response.status_code == 503
         assert response.json() == {"detail": "Generative model is unavailable"}
@@ -352,6 +380,38 @@ def test_generative_valid_model_renders_through_the_queue_as_exact_wav(
 
 
 @needs_engine
+@pytest.mark.parametrize("digest", [None, "0" * 64])
+def test_generative_refuses_missing_or_mismatched_model_sha256(
+    client: TestClient,
+    caplog: pytest.LogCaptureFixture,
+    digest: str | None,
+) -> None:
+    """A valid ONNX model without a matching server SHA-256 digest logs an error and returns 503."""
+    from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY
+
+    fixture_path = FIXTURE_DIRECTORY / "tile_tanh.onnx"
+    with (
+        caplog.at_level(logging.ERROR, logger="fluctara.api.v1.audio"),
+        _env_vars(
+            FLUCTARA_GENERATIVE_MODEL_PATH=str(fixture_path),
+            FLUCTARA_GENERATIVE_MODEL_SHA256=digest,
+        ),
+    ):
+        response = client.post(
+            "/api/v1/audio/generative",
+            json={"latent_dim": 16, "duration_s": 0.1, "sample_rate": 8000},
+        )
+    assert response.status_code == 503, response.text
+    assert response.json() == {"detail": "Generative model is unavailable"}
+    assert response.headers["x-fluctara-operation-state"] == "released"
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+    assert any(
+        record.levelno == logging.ERROR and "FLUCTARA_GENERATIVE_MODEL_SHA256" in record.message
+        for record in caplog.records
+    )
+
+
+@needs_engine
 @pytest.mark.parametrize(
     ("fixture", "duration_s", "detail"),
     [
@@ -361,7 +421,6 @@ def test_generative_valid_model_renders_through_the_queue_as_exact_wav(
 )
 def test_generative_unusable_model_output_is_refused_and_released(
     client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
     fixture: str,
     duration_s: float,
     detail: str,
@@ -369,11 +428,16 @@ def test_generative_unusable_model_output_is_refused_and_released(
     """Model output of the wrong length or without finite audio is a released 503, never audio."""
     from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY
 
-    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", str(FIXTURE_DIRECTORY / fixture))
-    response = client.post(
-        "/api/v1/audio/generative",
-        json={"latent_dim": 16, "duration_s": duration_s, "sample_rate": 8000},
-    )
+    fixture_path = FIXTURE_DIRECTORY / fixture
+    digest = hashlib.sha256(fixture_path.read_bytes()).hexdigest()
+    with _env_vars(
+        FLUCTARA_GENERATIVE_MODEL_PATH=str(fixture_path),
+        FLUCTARA_GENERATIVE_MODEL_SHA256=digest,
+    ):
+        response = client.post(
+            "/api/v1/audio/generative",
+            json={"latent_dim": 16, "duration_s": duration_s, "sample_rate": 8000},
+        )
     assert response.status_code == 503, response.text
     if host_lacks_onnx_instructions():
         detail = "Generative model is unavailable"

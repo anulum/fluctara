@@ -95,6 +95,25 @@ Environment Variables
      - ``1`` lets the first position request download ``de421.bsp`` (16.8 MB)
        from JPL into the configured location. Leave unset in production and
        provision the file at deploy time.
+   * - ``FLUCTARA_GENERATIVE_MODEL_PATH``
+     - unset
+     - Path to the server-selected ONNX soundscape model for
+       ``/api/v1/audio/generative``. When unset, generative requests answer
+       ``503``.
+   * - ``FLUCTARA_GENERATIVE_MODEL_SHA256``
+     - unset
+     - 64-character hexadecimal SHA-256 digest that
+       ``FLUCTARA_GENERATIVE_MODEL_PATH`` must match before ONNX Runtime loads
+       it. Missing or mismatched digests log an error and answer ``503``.
+   * - ``FLUCTARA_ARCANE_MODEL``
+     - unset
+     - Path to the optional local ONNX model for the coaching facade. When
+       unset, the coach answers with deterministic templates.
+   * - ``FLUCTARA_ARCANE_MODEL_SHA256``
+     - unset
+     - 64-character hexadecimal SHA-256 digest that ``FLUCTARA_ARCANE_MODEL``
+       must match before ONNX Runtime loads it. Missing or mismatched digests
+       log an error and keep template replies.
    * - ``FLUCTARA_CORS_ORIGINS``
      - Fluctara production origins
      - Comma-separated list of allowed CORS origins. Authenticated WebSocket

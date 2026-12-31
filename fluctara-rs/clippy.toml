@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Workspace Clippy policy
+
+disallowed-methods = [
+    { path = "ort::session::builder::SessionBuilder::commit_from_file", reason = "Use fluctara_onnx::load_verified_session so every ONNX load verifies SHA-256 and wire structure in memory without TOCTOU." },
+]

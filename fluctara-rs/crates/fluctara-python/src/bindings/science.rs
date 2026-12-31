@@ -746,11 +746,16 @@ struct PyArcaneSapienceEngine {
 #[pymethods]
 impl PyArcaneSapienceEngine {
     #[new]
-    #[pyo3(signature = (model_path))]
-    fn new(model_path: &str) -> Self {
+    #[pyo3(signature = (model_path, expected_sha256 = ""))]
+    fn new(model_path: &str, expected_sha256: &str) -> Self {
         Self {
-            inner: ArcaneSapienceEngine::new(model_path),
+            inner: ArcaneSapienceEngine::with_sha256(model_path, expected_sha256),
         }
+    }
+
+    #[getter]
+    fn is_loaded(&self) -> bool {
+        self.inner.is_loaded()
     }
 
     fn generate_response(

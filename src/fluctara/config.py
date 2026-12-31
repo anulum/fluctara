@@ -1217,3 +1217,55 @@ def load_config() -> FluctaraConfig:
     if _production_mode() and not (config.phi_encryption_key and config.phi_encryption_key.strip()):
         raise RuntimeError("FLUCTARA_PHI_ENCRYPTION_KEY must be explicit in production")
     return config
+
+
+def generative_model_path() -> str | None:
+    """Return the server-configured ONNX path for generative soundscapes.
+
+    Returns
+    -------
+    str | None
+        Trimmed filesystem path from ``FLUCTARA_GENERATIVE_MODEL_PATH``, or
+        ``None`` when unset or blank.
+    """
+    raw = os.environ.get("FLUCTARA_GENERATIVE_MODEL_PATH", "").strip()
+    return raw or None
+
+
+def generative_model_sha256() -> str | None:
+    """Return the expected SHA-256 hex digest for the generative ONNX model.
+
+    Returns
+    -------
+    str | None
+        Trimmed digest from ``FLUCTARA_GENERATIVE_MODEL_SHA256``, or ``None``
+        when unset or blank.
+    """
+    raw = os.environ.get("FLUCTARA_GENERATIVE_MODEL_SHA256", "").strip()
+    return raw or None
+
+
+def arcane_model_path() -> str | None:
+    """Return the server-configured ONNX path for the local brain coach facade.
+
+    Returns
+    -------
+    str | None
+        Trimmed filesystem path from ``FLUCTARA_ARCANE_MODEL``, or ``None``
+        when unset or blank.
+    """
+    raw = os.environ.get("FLUCTARA_ARCANE_MODEL", "").strip()
+    return raw or None
+
+
+def arcane_model_sha256() -> str | None:
+    """Return the expected SHA-256 hex digest for the local brain coach ONNX model.
+
+    Returns
+    -------
+    str | None
+        Trimmed digest from ``FLUCTARA_ARCANE_MODEL_SHA256``, or ``None``
+        when unset or blank.
+    """
+    raw = os.environ.get("FLUCTARA_ARCANE_MODEL_SHA256", "").strip()
+    return raw or None

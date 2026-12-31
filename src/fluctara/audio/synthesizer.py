@@ -80,11 +80,12 @@ DEFAULT_SAMPLE_RATE = 44100
 
 @dataclass
 class GenerativeParams:
-    """Server-selected ONNX model, its latent size and a conditioning intensity."""
+    """Server-selected ONNX model, its expected SHA-256 digest, latent size and intensity."""
 
     model_path: str
     latent_dim: int = 128
     intensity: float = 0.5
+    expected_sha256: str = ""
 
 
 @dataclass
@@ -849,7 +850,12 @@ class AudioSynthesizer:
         """
         if not _HAS_RUST:
             raise RuntimeError("fluctara_engine not available")
-        engine = RustGenerativeEngine(params.model_path, params.latent_dim, self.sample_rate)
+        engine = RustGenerativeEngine(
+            params.model_path,
+            params.latent_dim,
+            self.sample_rate,
+            expected_sha256=params.expected_sha256,
+        )
         latent = engine.create_latent(carrier_hz, beat_hz, 0.0)
         rendered = np.array(engine.generate(latent), dtype=np.float32)
         if rendered.size != self._num_samples(duration_s):

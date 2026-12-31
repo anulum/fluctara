@@ -8,14 +8,41 @@
 
 from __future__ import annotations
 
+import hashlib
+import logging
+import os
 import sys
 import types
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import cast
 
 import pytest
 
 from fluctara.intelligence.coach import BrainCoach, CoachingStyle
 from fluctara.intelligence.dose_response import DoseResponseModel
+from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY as GENERATIVE_FIXTURES
+from tests.fixtures.generative_onnx_models import host_lacks_onnx_instructions
 from tests.unit._optional import must
+
+
+@contextmanager
+def _coach_env(**values: str | None) -> Iterator[None]:
+    """Set and restore process environment variables for coach configuration tests."""
+    previous = {key: os.environ.get(key) for key in values}
+    for key, value in values.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+    try:
+        yield
+    finally:
+        for key, old in previous.items():
+            if old is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old
 
 
 def test_dose_response_guidance_is_grounded_in_the_model() -> None:
@@ -168,6 +195,21 @@ class TestLocalEngine:
         monkeypatch.delenv("FLUCTARA_ARCANE_MODEL", raising=False)
         assert BrainCoach()._engine is None
 
+    def test_init_without_model_sha256_stays_template(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Missing SHA-256 digest logs an error and keeps template replies."""
+        fixture = GENERATIVE_FIXTURES / "tile_tanh.onnx"
+        with (
+            caplog.at_level(logging.ERROR, logger="fluctara.intelligence.coach"),
+            _coach_env(FLUCTARA_ARCANE_MODEL=str(fixture), FLUCTARA_ARCANE_MODEL_SHA256=None),
+        ):
+            assert BrainCoach()._engine is None
+        assert any(
+            record.levelno == logging.ERROR and "FLUCTARA_ARCANE_MODEL_SHA256" in record.message
+            for record in caplog.records
+        )
+
     def test_init_engine_import_failure_falls_back(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # A model path is set but the engine cannot be imported/loaded → the
         # coach degrades to the template responder rather than raising.
@@ -177,22 +219,93 @@ class TestLocalEngine:
         # half-cached native submodule with NameError instead).
         monkeypatch.setenv("FLUCTARA_ARCANE_MODEL", "/models/arcane")
         monkeypatch.setitem(sys.modules, "fluctara_engine", None)
-        assert BrainCoach()._engine is None
+        with _coach_env(FLUCTARA_ARCANE_MODEL_SHA256="a" * 64):
+            assert BrainCoach()._engine is None
+
+    def test_init_engine_import_failure_logs_sha256_setting(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """An engine load failure logs an operator error naming the digest setting."""
+        modules = cast(dict[str, object], sys.modules)
+        had_entry = "fluctara_engine" in modules
+        previous = modules.get("fluctara_engine")
+        modules["fluctara_engine"] = None
+        try:
+            with (
+                caplog.at_level(logging.ERROR, logger="fluctara.intelligence.coach"),
+                _coach_env(
+                    FLUCTARA_ARCANE_MODEL="/models/arcane",
+                    FLUCTARA_ARCANE_MODEL_SHA256="a" * 64,
+                ),
+            ):
+                assert BrainCoach()._engine is None
+        finally:
+            if had_entry:
+                modules["fluctara_engine"] = previous
+            else:
+                modules.pop("fluctara_engine", None)
+        assert any(
+            record.levelno == logging.ERROR and "FLUCTARA_ARCANE_MODEL_SHA256" in record.message
+            for record in caplog.records
+        )
 
     def test_init_with_engine_constructs_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # A model path plus an importable engine constructs and stores it.
         fake_mod = types.ModuleType("fluctara_engine")
 
         class _FakeEngine:
-            def __init__(self, path: str) -> None:
+            def __init__(self, path: str, expected_sha256: str = "") -> None:
                 self.path = path
+                self.expected_sha256 = expected_sha256
 
         monkeypatch.setattr(fake_mod, "RustArcaneSapienceEngine", _FakeEngine, raising=False)
         monkeypatch.setitem(sys.modules, "fluctara_engine", fake_mod)
         monkeypatch.setenv("FLUCTARA_ARCANE_MODEL", "/models/arcane")
-        coach = BrainCoach()
+        digest = "b" * 64
+        with _coach_env(FLUCTARA_ARCANE_MODEL_SHA256=digest):
+            coach = BrainCoach()
         assert isinstance(coach._engine, _FakeEngine)
         assert coach._engine.path == "/models/arcane"
+        assert coach._engine.expected_sha256 == digest
+
+    def test_real_engine_refuses_tampered_digest_and_selects_fallback(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Real RustArcaneSapienceEngine falls back and BrainCoach logs an error on mismatch."""
+        try:
+            from fluctara_engine import RustArcaneSapienceEngine
+        except ImportError:
+            return
+        fixture = GENERATIVE_FIXTURES / "tile_tanh.onnx"
+        digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+        bad = RustArcaneSapienceEngine(str(fixture), "0" * 64)
+        assert not bad.is_loaded
+        assert bad.generate_response("sys", "hello", "hr 60").startswith("[Fallback]")
+        with (
+            caplog.at_level(logging.ERROR, logger="fluctara.intelligence.coach"),
+            _coach_env(FLUCTARA_ARCANE_MODEL=str(fixture), FLUCTARA_ARCANE_MODEL_SHA256="0" * 64),
+        ):
+            assert BrainCoach()._engine is None
+        assert any(
+            record.levelno == logging.ERROR and "FLUCTARA_ARCANE_MODEL_SHA256" in record.message
+            for record in caplog.records
+        )
+        caplog.clear()
+        with (
+            caplog.at_level(logging.ERROR, logger="fluctara.intelligence.coach"),
+            _coach_env(FLUCTARA_ARCANE_MODEL=str(fixture), FLUCTARA_ARCANE_MODEL_SHA256=digest),
+        ):
+            coach = BrainCoach()
+            if host_lacks_onnx_instructions():
+                assert coach._engine is None
+                assert any(
+                    record.levelno == logging.ERROR
+                    and "FLUCTARA_ARCANE_MODEL_SHA256" in record.message
+                    for record in caplog.records
+                )
+            else:
+                assert coach._engine is not None
+                assert not caplog.records
 
     def test_process_message_delegates_to_engine(self) -> None:
         # With an engine present, process_message builds the guard-railed system

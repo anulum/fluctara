@@ -9,15 +9,18 @@
 
 from __future__ import annotations
 
-import os
+import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Protocol
 
+from fluctara import config
 from fluctara.intelligence.dose_response import DoseResponseModel
 from fluctara.intelligence.dose_response_advisor import DoseResponseAdvisor
+
+logger = logging.getLogger(__name__)
 
 
 class _ResponseEngine(Protocol):
@@ -75,18 +78,40 @@ class BrainCoach:
     """Local LLM-based coaching engine (Arcane Sapience)."""
 
     def __init__(self) -> None:
-        """Load the local model named by ``FLUCTARA_ARCANE_MODEL``; templates answer without it."""
+        """Load the verified model named by ``FLUCTARA_ARCANE_MODEL`` and its SHA-256 digest."""
         self._sessions: dict[str, CoachSession] = {}
         self._dose_advisor = DoseResponseAdvisor()
         self._engine: _ResponseEngine | None = None
-        model_path = os.environ.get("FLUCTARA_ARCANE_MODEL")
+        model_path = config.arcane_model_path()
         if not model_path:
+            return
+        expected_sha256 = config.arcane_model_sha256()
+        if not expected_sha256:
+            logger.error(
+                "Arcane model at %s unusable, serving template replies: "
+                "FLUCTARA_ARCANE_MODEL_SHA256 is not set",
+                model_path,
+            )
             return
         try:
             from fluctara_engine import RustArcaneSapienceEngine
 
-            self._engine = RustArcaneSapienceEngine(model_path)
-        except ImportError, OSError, RuntimeError:
+            engine = RustArcaneSapienceEngine(model_path, expected_sha256)
+            if not getattr(engine, "is_loaded", True):
+                logger.error(
+                    "Arcane model at %s unusable (check FLUCTARA_ARCANE_MODEL and "
+                    "FLUCTARA_ARCANE_MODEL_SHA256), serving template replies",
+                    model_path,
+                )
+                return
+            self._engine = engine
+        except (ImportError, OSError, RuntimeError) as exc:
+            logger.error(
+                "Arcane model at %s unusable (check FLUCTARA_ARCANE_MODEL and "
+                "FLUCTARA_ARCANE_MODEL_SHA256), serving template replies: %s",
+                model_path,
+                exc,
+            )
             self._engine = None
 
     def erase_user(self, user_id: str) -> int:

@@ -75,6 +75,10 @@ maturin develop --release  # Release build (LTO, optimised)
 
 The extension is imported automatically when available; the system degrades gracefully to NumPy-based fallbacks when it is not.
 
+### Optional ONNX Models and CPU Requirements
+
+Server-configured ONNX models (`FLUCTARA_GENERATIVE_MODEL_PATH` and `FLUCTARA_ARCANE_MODEL`) require a matching 64-character SHA-256 hex digest in `FLUCTARA_GENERATIVE_MODEL_SHA256` or `FLUCTARA_ARCANE_MODEL_SHA256`. Every model file is verified in memory before ONNX Runtime builds a single-threaded session; missing or mismatched digests fail closed without loading weights. On x86-64 hosts without AVX2 instructions, ONNX Runtime stays unavailable and both endpoints keep their documented unavailable or template fallback behaviour.
+
 ## Installing from release wheels
 
 The `fluctara` application wheel provides the Python SDK and CLI. The

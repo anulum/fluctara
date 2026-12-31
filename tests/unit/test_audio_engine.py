@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import struct
 import time
 from typing import Any, cast
@@ -716,8 +717,11 @@ class TestAudioSynthesizerRustPath:
         The contract fixture returns ``tanh`` of its 16-element latent repeated 50
         times, so 0.1 s at 8 kHz is exactly its 800-sample output.
         """
+        fixture_path = GENERATIVE_FIXTURES / "tile_tanh.onnx"
         params = GenerativeParams(
-            model_path=str(GENERATIVE_FIXTURES / "tile_tanh.onnx"), latent_dim=16
+            model_path=str(fixture_path),
+            latent_dim=16,
+            expected_sha256=hashlib.sha256(fixture_path.read_bytes()).hexdigest(),
         )
         if host_lacks_onnx_instructions():
             with pytest.raises(RuntimeError, match="Generative model is unavailable"):
@@ -727,10 +731,25 @@ class TestAudioSynthesizerRustPath:
         assert out.dtype == np.float32 and out.shape == (800,)
         assert np.isfinite(out).all() and np.abs(out).max() <= 1.0
 
+    def test_ai_soundscape_refuses_missing_or_mismatched_model_sha256(self) -> None:
+        """A valid ONNX file without a matching SHA-256 digest is refused before loading."""
+        fixture_path = GENERATIVE_FIXTURES / "tile_tanh.onnx"
+        for digest in ("", "0" * 64):
+            params = GenerativeParams(
+                model_path=str(fixture_path),
+                latent_dim=16,
+                expected_sha256=digest,
+            )
+            with pytest.raises(RuntimeError, match="Generative model is unavailable"):
+                self.engine.ai_soundscape(params, 400.0, 10.0, 0.1)
+
     def test_ai_soundscape_refuses_model_output_of_another_duration(self) -> None:
         """Output that cannot fill the requested duration exactly is never padded or cut."""
+        fixture_path = GENERATIVE_FIXTURES / "tile_tanh.onnx"
         params = GenerativeParams(
-            model_path=str(GENERATIVE_FIXTURES / "tile_tanh.onnx"), latent_dim=16
+            model_path=str(fixture_path),
+            latent_dim=16,
+            expected_sha256=hashlib.sha256(fixture_path.read_bytes()).hexdigest(),
         )
         message = (
             "Generative model is unavailable"
@@ -753,7 +772,12 @@ class TestAudioSynthesizerRustPath:
         self, fixture: str, message: str
     ) -> None:
         """Native refusals of non-audio output or unreadable models surface as RuntimeError."""
-        params = GenerativeParams(model_path=str(GENERATIVE_FIXTURES / fixture), latent_dim=16)
+        fixture_path = GENERATIVE_FIXTURES / fixture
+        params = GenerativeParams(
+            model_path=str(fixture_path),
+            latent_dim=16,
+            expected_sha256=hashlib.sha256(fixture_path.read_bytes()).hexdigest(),
+        )
         if host_lacks_onnx_instructions():
             message = "Generative model is unavailable"
         with pytest.raises(RuntimeError, match=message):

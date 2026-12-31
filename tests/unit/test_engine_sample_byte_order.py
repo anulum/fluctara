@@ -15,6 +15,7 @@ for a float64 binding and a float32 binding.
 
 from __future__ import annotations
 
+import hashlib
 import math
 from array import array
 from pathlib import Path
@@ -140,7 +141,10 @@ def test_binaural_channels_own_independent_storage() -> None:
 
 def test_the_generative_engine_returns_a_native_double_buffer() -> None:
     """The model output crosses the boundary as the same owned array type."""
-    engine = fluctara_engine.RustGenerativeEngine(str(GENERATIVE_MODEL), 16, 48_000)
+    digest = hashlib.sha256(GENERATIVE_MODEL.read_bytes()).hexdigest()
+    engine = fluctara_engine.RustGenerativeEngine(
+        str(GENERATIVE_MODEL), 16, 48_000, expected_sha256=digest
+    )
     if host_lacks_onnx_instructions():
         with pytest.raises(RuntimeError, match="Generative model is unavailable"):
             engine.generate(engine.create_latent(200.0, 10.0, 0.0))
@@ -151,3 +155,10 @@ def test_the_generative_engine_returns_a_native_double_buffer() -> None:
     wide = np.asarray(rendered)
     assert wide.shape == (800,)
     assert np.array_equal(wide, wide.astype(np.float32).astype(np.float64))
+
+
+def test_generative_engine_refuses_unverified_digest_at_native_boundary() -> None:
+    """Omitting or changing expected_sha256 refuses loading the valid ONNX fixture."""
+    engine = fluctara_engine.RustGenerativeEngine(str(GENERATIVE_MODEL), 16, 48_000)
+    with pytest.raises(RuntimeError, match="Generative model is unavailable"):
+        engine.generate(engine.create_latent(200.0, 10.0, 0.0))
