@@ -7,6 +7,7 @@
 # Fluctara — Compatibility WebSocket message integrity
 """Exercise recovery and retained state through authenticated compatibility sockets."""
 
+import json
 from collections.abc import Callable
 from uuid import uuid4
 
@@ -15,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
+from fluctara.ws.kept_sessions import SESSION_BYTES, SESSIONS_PER_ACCOUNT
 
 
 @pytest.fixture(scope="module")
@@ -110,3 +112,106 @@ def test_audio_rejects_invalid_settings(sockets: TestClient) -> None:
         assert ws.receive_json()["session"] == before
     with sockets.websocket_connect(path) as ws:
         assert ws.receive_json()["session"] == before
+
+
+@pytest.mark.parametrize(
+    ("path", "command", "field"),
+    [
+        ("biometrics", {"action": "update", "data": {"source": ""}}, "biometrics"),
+        ("adaptation", {"action": "start", "preset_id": ""}, "session"),
+        ("audio", {"action": "set_params", "params": {"name": ""}}, "session"),
+        ("audio", {"action": "multi_carrier", "carriers": ""}, "session"),
+        ("audio", {"action": "biofeedback_update", "biofeedback": ""}, "session"),
+    ],
+)
+def test_a_session_keeps_no_more_than_its_size(
+    sockets: TestClient,
+    grant_biometrics: Callable[[str], None],
+    path: str,
+    command: dict[str, object],
+    field: str,
+) -> None:
+    """A message at the limit fits, but not beside what the session holds; one byte more never."""
+    uid = uuid4().hex[:16]
+    grant_biometrics(uid)
+    address = f"/ws/{path}/large?token={create_token(uid, get_auth_secret())}"
+    text = json.dumps(command)
+    room = SESSION_BYTES - len(text)
+    with sockets.websocket_connect(address) as ws:
+        before = ws.receive_json()[field]
+        for filling in (room, room + 1):
+            ws.send_text(text.replace('""', f'"{"x" * filling}"'))
+            answer = ws.receive_json()
+            assert answer["type"] == "error"
+            assert str(SESSION_BYTES) in answer["msg"]
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()[field] == before
+        ws.send_text(text.replace('""', f'"{"x" * (room // 2)}"'))
+        assert ws.receive_json()["type"] != "error"
+    with sockets.websocket_connect(address) as ws:
+        assert "x" * (room // 2) in json.dumps(ws.receive_json()[field])
+
+
+def test_a_session_does_not_grow_by_small_messages(sockets: TestClient) -> None:
+    """Every message names a new setting; the one that no longer fits changes nothing."""
+    with sockets.websocket_connect(f"/ws/audio?token={_token()}") as ws:
+        ws.receive_json()
+        sizes = []
+        for number in range(5):
+            ws.send_json({"action": "set_params", "params": {f"note {number}": "x" * 20_000}})
+            sizes.append(ws.receive_json()["type"])
+        assert sizes == ["params_updated"] * 3 + ["error"] * 2
+        ws.send_json({"action": "status"})
+        params = ws.receive_json()["session"]["params"]
+    assert [name for name in params if name.startswith("note")] == ["note 0", "note 1", "note 2"]
+
+
+def test_the_session_used_longest_ago_makes_room(sockets: TestClient) -> None:
+    """An account keeps a fixed number of names; other accounts are not touched."""
+    token, other = _token(), _token()
+
+    def volume(name: str, value: float | None = None, owner: str = token) -> float:
+        with sockets.websocket_connect(f"/ws/audio/{name}?token={owner}") as ws:
+            frame = ws.receive_json()
+            if value is not None:
+                ws.send_json({"action": "set_params", "params": {"volume": value}})
+                frame = ws.receive_json()
+            return float(frame["session"]["params"]["volume"])
+
+    volume("first", 0.1, other)
+    for number in range(SESSIONS_PER_ACCOUNT):
+        volume(f"tab {number}", 0.2)
+    assert volume("tab 0") == 0.2
+    volume("one more", 0.3)
+    with sockets.websocket_connect(f"/ws/connections?token={token}") as ws:
+        assert ws.receive_json()["connections"]["audio"] == SESSIONS_PER_ACCOUNT
+    assert volume("tab 0") == 0.2
+    assert volume("tab 2") == 0.2
+    assert volume("tab 1") == 0.5
+    assert volume("first", owner=other) == 0.1
+
+
+@pytest.mark.parametrize(
+    ("path", "command", "field"),
+    [
+        ("biometrics", {"action": "update", "data": "77 bpm"}, "data"),
+        ("adaptation", {"action": "sample", "biometrics": [77]}, "data"),
+        ("audio", {"action": "set_params", "params": ["volume", 0.2]}, "params"),
+    ],
+)
+def test_settings_that_are_no_object_are_refused(
+    sockets: TestClient,
+    grant_biometrics: Callable[[str], None],
+    path: str,
+    command: dict[str, object],
+    field: str,
+) -> None:
+    """Nothing could be taken from them, so the socket does not report an update."""
+    uid = uuid4().hex[:16]
+    grant_biometrics(uid)
+    with sockets.websocket_connect(
+        f"/ws/{path}?token={create_token(uid, get_auth_secret())}"
+    ) as ws:
+        ws.receive_json()
+        ws.send_json(command)
+        assert ws.receive_json() == {"type": "error", "msg": f"{field} must be an object"}

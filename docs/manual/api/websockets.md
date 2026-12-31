@@ -68,6 +68,10 @@ a deployment with several processes allows 20 in each.
 The compatibility sockets retain settings by signed-in account and
 optional client ID in the server process. Reconnecting with the same
 account and ID reuses the state. Disconnecting does not delete it.
+An account keeps 16 sessions of each kind. A further ID takes the place of
+the session used longest ago, which starts anew when it is used again. A
+message and a session may each hold at most 65536 bytes as JSON. A change
+beyond that is refused, and the session stays as it was.
 
 - `/ws/biometrics` and `/ws/simulate-biometrics` accept `update` or
   `biometric_update`. Simulation uses the ID `simulate` by default.

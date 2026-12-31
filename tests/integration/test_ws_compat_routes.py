@@ -264,7 +264,7 @@ def _exchange(
 def test_biometric_actions_need_the_choice_and_withdrawal_drops_them() -> None:
     """Readings need PUR-BIOMETRIC; withdrawing it drops them, and the sessions stay.
 
-    One application serves all nine socket exchanges and the withdrawal: building
+    One application serves all socket exchanges and the withdrawal: building
     one per exchange took most of the test's time and brought it near the 30 s
     per-test limit on a slow runner.
     """
@@ -282,6 +282,8 @@ def test_biometric_actions_need_the_choice_and_withdrawal_drops_them() -> None:
     assert _exchange(sends[0][0], user, sends[0][1], client)["biometrics"]["heart_rate"] == 99
     assert _exchange(sends[1][0], user, sends[1][1], client)["biometrics"]["stress_index"] == 0.9
     assert _exchange(sends[2][0], user, sends[2][1], client)["biofeedback"] == {"hrv_rmssd": 41}
+    quiet = {"action": "set_params", "params": {"volume": 0.2}}
+    _exchange("/ws/audio/quiet", user, quiet, client)
 
     withdrawn = client.post(
         "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC",
@@ -295,6 +297,8 @@ def test_biometric_actions_need_the_choice_and_withdrawal_drops_them() -> None:
     assert adaptation["biometrics"]["stress_index"] == 0.3
     audio = _exchange("/ws/audio", user, {"action": "status"}, client)
     assert "last_biofeedback" not in audio["session"]
+    kept = _exchange("/ws/audio/quiet", user, {"action": "status"}, client)
+    assert kept["session"]["params"]["volume"] == 0.2
     for path, message in sends:
         refused_after = _exchange(path, user, message, client)
         assert refused_after == biometric_choice_required_frame("withdrawn")
@@ -321,21 +325,10 @@ def test_connections_count_only_the_callers_own_sessions() -> None:
         assert ws.receive_json()["connections"] == {"biometrics": 1, "adaptation": 0, "audio": 1}
 
 
-def test_odd_payloads_are_ignored_and_a_chakra_must_be_a_number() -> None:
-    """Non-object readings and parameters change nothing; a chakra id must parse as a number.
-
-    Reuse one real application for the five malformed and valid exchanges so
-    route construction does not consume the per-test coverage timeout.
-    """
+def test_a_chakra_must_be_a_number() -> None:
+    """The number may come as text; a word is refused by name."""
     user = "ws-odd"
-    _grant(user)
     client = TestClient(create_app())
-    reading = _exchange("/ws/biometrics", user, {"action": "update", "data": [1, 2]}, client)
-    assert reading["biometrics"]["heart_rate"] == 70
-    sample = _exchange("/ws/adaptation", user, {"action": "sample", "data": "high"}, client)
-    assert sample["biometrics"]["stress_index"] == 0.3
-    params = _exchange("/ws/audio", user, {"action": "set_params", "params": ["loud"]}, client)
-    assert params["session"]["params"]["carrier"] == 432
     assert _exchange(
         "/ws/audio", user, {"action": "play_chakra", "chakra_id": "crown"}, client
     ) == {
