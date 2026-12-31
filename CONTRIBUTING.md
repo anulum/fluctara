@@ -136,6 +136,31 @@ Because that session database outranks `sqlalchemy.url` in
 `tests/alembic_support.alembic_config(url)`, which names the database
 through the explicit-URL attribute.
 
+### Finding state shared by test files
+
+When a test passes alone, run its shard in the failing order in one Python
+process. Load the optional report from the repository root. For example,
+
+```bash
+python -m pytest -p tests.module_state tests/unit/test_chronotype.py tests/unit/test_solar_day_and_brac.py
+```
+
+The report compares Fluctara globals just before the first setup in each
+file and after the last teardown. If a file runs in several groups, each
+group gets a separate comparison. A line such as
+`test_writer.py  mutated fluctara.protocols.chronotype.MEQ_RANGES` names the
+file that changed the table. Run the suspected writer and the failing test
+in both orders to check the link. A cache filled on purpose can appear here
+too. The report prints no values, leaves state alone and keeps pytest's
+exit status. A clean comparison adds no output.
+
+The comparison starts after collection. It tracks additions, removals and
+rebindings in already loaded application modules, plus changes inside
+built-in lists, tuples, dictionaries and sets, including frozen sets.
+It skips newly imported modules, package links and names beginning with
+`__`. It records object identities without retaining the objects. Reuse of
+an identity and changes inside arbitrary instances can go undetected.
+
 ## Disposable browser APIs
 
 The Findings, Progress, neuron-model, Learn and visual browser launchers in
