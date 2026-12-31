@@ -96,7 +96,6 @@
   "src/fluctara/intelligence/continuous_monitor_compat.py:AlertManager.check_sample": 12,
   "src/fluctara/intelligence/recommender.py:ProtocolRecommender.recommend": 12,
   "src/fluctara/mail/policy.py:MailPolicy.validate": 12,
-  "src/fluctara/middleware/quota_manager.py:QuotaManagerMiddleware.dispatch": 20,
   "src/fluctara/middleware/rate_limiter.py:RateLimiterMiddleware.__call__": 11,
   "src/fluctara/middleware/response_cache.py:ResponseCacheMiddleware.__call__": 12,
   "src/fluctara/middleware/response_cache.py:_should_bypass_on_start": 12,

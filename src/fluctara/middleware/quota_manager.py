@@ -13,12 +13,14 @@ import logging
 import time
 from collections import defaultdict
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from starlette.concurrency import run_in_threadpool
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import Headers
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from fluctara.middleware.rate_limiter import client_network
 
@@ -134,11 +136,11 @@ def _meter_admitted_sleep_chunk(
         return False
 
 
-def _validated_sleep_slice_seconds(request: Request, response: Response) -> float | None:
+def _validated_sleep_slice_seconds(request: Request, headers: Headers) -> float | None:
     """Extract the validated rendered sleep-audio slice duration from a 2xx render response."""
     raw = getattr(request.state, "sleep_rendered_seconds", None)
     if raw is None:
-        raw = response.headers.get("x-fluctara-sleep-slice-seconds")
+        raw = headers.get("x-fluctara-sleep-slice-seconds")
     if raw is None or isinstance(raw, bool):
         return None
     try:
@@ -211,7 +213,15 @@ def anonymous_key(host: str | None) -> str:
     return f"anonymous:{client_network(host)}"
 
 
-class QuotaManagerMiddleware(BaseHTTPMiddleware):
+@dataclass(frozen=True)
+class _SleepAdmission:
+    """An active listening admission whose rendered sleep audio is metered, not counted."""
+
+    user_id: str
+    admission_id: str
+
+
+class QuotaManagerMiddleware:
     """Daily request and resource budgets per account or anonymous client network.
 
     An authenticated account starts at the tier AuthMiddleware set (the default tier
@@ -221,7 +231,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app: Any,
+        app: ASGIApp,
         default_tier: str = "free",
         tier_resolver: Callable[[str], str] | None = None,
         *,
@@ -232,7 +242,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         Use the supplied resolver when provided. The default resolver
         reads billing when an authenticated account reaches its default budget.
         """
-        super().__init__(app)
+        self.app = app
         self._default_tier = default_tier
         self._tier_resolver = tier_resolver or resolve_billing_tier
         self._counter_store = counter_store
@@ -252,20 +262,87 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
             self._resolved_tiers.pop(uid, None)
         self._last_sweep = now
 
-    async def dispatch(self, request: Request, call_next: Callable[[Request], Any]) -> Response:
-        """Apply daily request and resource budgets to the resolved identity.
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Answer an exhausted budget, or hand the request on under its budget."""
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope)
+        decision = await self._decide(request)
+        if isinstance(decision, JSONResponse):
+            await decision(scope, receive, send)
+        elif decision is None:
+            await self.app(scope, receive, send)
+        else:
+            await self._meter_sleep_audio(request, decision, receive, send)
 
-        Use the authenticated account or anonymous client network as the
-        counter key. Return 429 when the applicable budget is exhausted.
-        Account for requests governed by a listening admission separately.
+    async def _meter_sleep_audio(
+        self, request: Request, admission: _SleepAdmission, receive: Receive, send: Send
+    ) -> None:
+        """Charge the rendered seconds to the admission before the audio leaves the server.
+
+        A slice that the admission does not cover any more is replaced by a 429 answer.
+        """
+        replaced = False
+
+        async def metered_send(message: Message) -> None:
+            """Meter a successful answer when it starts; drop it after a refusal."""
+            nonlocal replaced
+            if message["type"] == "http.response.start" and 200 <= message["status"] < 300:
+                seconds = _validated_sleep_slice_seconds(request, Headers(raw=message["headers"]))
+                if seconds is not None and not await run_in_threadpool(
+                    _meter_admitted_sleep_chunk,
+                    request,
+                    admission.user_id,
+                    admission.admission_id,
+                    seconds,
+                ):
+                    replaced = True
+                    refusal = JSONResponse(
+                        {"detail": "Listening admission duration exhausted"}, status_code=429
+                    )
+                    await refusal(request.scope, receive, send)
+            if not replaced:
+                await send(message)
+
+        await self.app(request.scope, receive, metered_send)
+
+    async def _listening_admission(
+        self, request: Request, user_id: str, path: str
+    ) -> _SleepAdmission | bool:
+        """Say whether an active listening admission covers this request instead of the budget.
+
+        An ambient chunk is metered here (``True``); sleep audio is metered when its length is
+        known, so its admission is returned. ``False`` leaves the request to the daily budget.
         """
         from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
         from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
 
+        if path not in {AMBIENT_CHUNK_PATH, SLEEP_AUDIO_RENDER_PATH}:
+            return False
+        admission_id = request.headers.get(LISTENING_ADMISSION_HEADER, "").strip()
+        if not admission_id:
+            return False
+        if path == AMBIENT_CHUNK_PATH:
+            return await run_in_threadpool(
+                _meter_admitted_ambient_chunk, request, user_id, admission_id
+            )
+        active = await run_in_threadpool(
+            _has_active_sleep_admission, request, user_id, admission_id
+        )
+        return _SleepAdmission(user_id, admission_id) if active else False
+
+    async def _decide(self, request: Request) -> JSONResponse | _SleepAdmission | None:
+        """Apply daily request and resource budgets to the resolved identity.
+
+        Use the authenticated account or anonymous client network as the
+        counter key. Return a 429 answer when the applicable budget is exhausted and
+        ``None`` when the request may pass. Account for requests governed by a
+        listening admission separately.
+        """
         path: str = request.scope["path"]  # what the router matches, unlike ``request.url``
         if path in QUOTA_EXEMPT_PATHS:
-            exempt: Response = await call_next(request)
-            return exempt
+            return None
         user_id = getattr(request.state, "user_id", None) or anonymous_key(
             request.client.host if request.client else None
         )
@@ -273,46 +350,28 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
 
         now = time.monotonic()
         if self._counter_store is None:
-            if now - self._last_sweep > self._day_seconds:
-                self._sweep(now)
-            self._maybe_reset(user_id, now)
-            if len(self._reset_times) > MAX_TRACKED_KEYS:
-                self._evict_oldest()
+            self._open_window(user_id, now)
 
         authenticated = bool(getattr(request.state, "user_id", None))
-        if authenticated and path == AMBIENT_CHUNK_PATH:
-            admission_id = request.headers.get(LISTENING_ADMISSION_HEADER, "").strip()
-            if admission_id:
-                metered = await run_in_threadpool(
-                    _meter_admitted_ambient_chunk, request, str(user_id), admission_id
-                )
-                if metered:
-                    admitted_response: Response = await call_next(request)
-                    return admitted_response
-        elif authenticated and path == SLEEP_AUDIO_RENDER_PATH:
-            admission_id = request.headers.get(LISTENING_ADMISSION_HEADER, "").strip()
-            if admission_id:
-                active = await run_in_threadpool(
-                    _has_active_sleep_admission, request, str(user_id), admission_id
-                )
-                if active:
-                    sleep_response: Response = await call_next(request)
-                    if 200 <= sleep_response.status_code < 300:
-                        slice_seconds = _validated_sleep_slice_seconds(request, sleep_response)
-                        if slice_seconds is not None:
-                            metered = await run_in_threadpool(
-                                _meter_admitted_sleep_chunk,
-                                request,
-                                str(user_id),
-                                admission_id,
-                                slice_seconds,
-                            )
-                            if not metered:
-                                return JSONResponse(
-                                    {"detail": "Listening admission duration exhausted"},
-                                    status_code=429,
-                                )
-                    return sleep_response
+        if authenticated:
+            admission = await self._listening_admission(request, str(user_id), path)
+            if admission:
+                return None if admission is True else admission
+        return await self._spend(path, user_id, tier, authenticated, now)
+
+    def _open_window(self, user_id: str, now: float) -> None:
+        """Keep the local counters bounded and give this caller a current daily window."""
+        if now - self._last_sweep > self._day_seconds:
+            self._sweep(now)
+        self._maybe_reset(user_id, now)
+        if len(self._reset_times) > MAX_TRACKED_KEYS:
+            self._evict_oldest()
+
+    async def _spend(
+        self, path: str, user_id: str, tier: str, authenticated: bool, now: float
+    ) -> JSONResponse | None:
+        """Count one request against the daily budgets; answer 429 beyond one of them."""
+        from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
 
         # Global request quota
         total = await self._increment_bucket(user_id, "_total")
@@ -345,9 +404,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
                         status_code=429,
                     )
                 break
-
-        response: Response = await call_next(request)
-        return response
+        return None
 
     async def _increment_bucket(self, subject_key: str, bucket: str) -> int:
         """Increment one quota counter in the shared backend or local memory."""

@@ -11,18 +11,17 @@ from __future__ import annotations
 
 import hmac
 import os
-from typing import Any
 
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, verify_token
 from fluctara.platform.roles import is_operator
 
 # State-changing methods need CSRF protection when authenticated via cookie.
 _MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-#: The one request an erased account's last token may still make (see ``dispatch``).
+#: The one request an erased account's last token may still make (see ``_refusal``).
 _ERASURE_REQUEST = ("DELETE", "/api/v1/privacy/data")
 _PUBLIC_GET_PREFIXES = ("/api/v1/catalogue", "/api/v1/cymatics/cards/keys")
 _PUBLIC_PURCHASE_REQUESTS = frozenset(
@@ -123,16 +122,21 @@ EXEMPT_EXACT = (
 # WebSocket auth is handled per-endpoint via ws.auth.authenticate_ws (query param token)
 
 
-class AuthMiddleware(BaseHTTPMiddleware):
+class AuthMiddleware:
     """Authenticate protected HTTP requests and attach the verified account context."""
 
-    def __init__(self, app: Any, secret: str) -> None:
+    def __init__(self, app: ASGIApp, secret: str) -> None:
         """Bind the downstream application and the access token signing secret."""
-        super().__init__(app)
+        self.app = app
         self._secret = secret
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        """Resolve the request's authentication and forward authorised requests.
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Forward an authorised or public request and answer every other one."""
+        refusal = self._refusal(Request(scope)) if scope["type"] == "http" else None
+        await (refusal or self.app)(scope, receive, send)
+
+    def _refusal(self, request: Request) -> JSONResponse | None:
+        """Resolve the request's authentication; ``None`` lets the request pass.
 
         For protected requests, a Bearer header takes precedence over
         the access cookie. Cookie-authenticated mutations also require
@@ -168,7 +172,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             or any(path.startswith(p) for p in EXEMPT_PREFIXES)
             or path in EXEMPT_EXACT
         ):
-            return await call_next(request)
+            return None
 
         # Prefer the Bearer header (API clients); fall back to the httpOnly access
         # cookie (browsers). The cookie path additionally requires a CSRF token.
@@ -216,4 +220,4 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # routes (monitoring telemetry, tenant-global operator config). Read
         # by the require_operator dependency.
         request.state.is_operator = is_operator(uid)
-        return await call_next(request)
+        return None

@@ -39,6 +39,7 @@ from fluctara.sleep.orm_store import ORMSleepStore
 from fluctara.sleep.tmr import (
     SLEEP_AUDIO_RENDER_PATH,
 )
+from tests.asgi_call_support import answer, handler_app
 from tests.integration._sleep_audio_helpers import (
     _grant_biometric_choice,
 )
@@ -78,7 +79,7 @@ async def test_eight_hour_sleep_audio_lease_meters_14400_slices_without_429() ->
                 headers={"X-Fluctara-Sleep-Slice-Seconds": "2.000"},
             )
 
-        middleware = QuotaManagerMiddleware(fake_app, default_tier="premium")
+        middleware = QuotaManagerMiddleware(handler_app(ok_next), default_tier="premium")
 
         def make_sleep_req(uid: str, admission_header: str | None) -> Request:
             """Construct an authenticated POST request targeting SLEEP_AUDIO_RENDER_PATH."""
@@ -106,17 +107,17 @@ async def test_eight_hour_sleep_audio_lease_meters_14400_slices_without_429() ->
 
         # 14,400 slices (8 hours @ 2 s) exceeds the 10,000 daily HTTP cap cleanly!
         for _ in range(14_400):
-            res = await middleware.dispatch(
+            res = await answer(
+                middleware,
                 make_sleep_req("sleeper-8h", admission.admission_id),
-                ok_next,
             )
             assert res.status_code == 200
         assert store.ambient_seconds_used(admission.admission_id, "sleeper-8h") == 28_800.0
 
         # Foreign caller or missing header cannot bypass daily quota.
-        foreign = await middleware.dispatch(
+        foreign = await answer(
+            middleware,
             make_sleep_req("other-user", admission.admission_id),
-            ok_next,
         )
         assert foreign.status_code == 200
         assert middleware._counters["other-user"]["_total"] == 1
@@ -141,7 +142,7 @@ async def test_eight_hour_sleep_audio_lease_meters_14400_slices_without_429() ->
         )
         broken_req.state.user_id = "fallback-user"
         broken_req.state.tier = "premium"
-        res_broken = await middleware.dispatch(broken_req, ok_next)
+        res_broken = await answer(middleware, broken_req)
         assert res_broken.status_code == 200
         assert middleware._counters["fallback-user"]["_total"] == 1
     finally:

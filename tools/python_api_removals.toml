@@ -51,3 +51,27 @@ reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened
 [[removed]]
 name = "fluctara.telemetry.tracing.TracingMiddleware.dispatch"
 reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
+
+[[removed]]
+name = "fluctara.middleware.auth.AuthMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
+reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
+
+[[removed]]
+name = "fluctara.middleware.auth.AuthMiddleware.dispatch"
+reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
+
+[[removed]]
+name = "fluctara.middleware.input_validator.InputValidatorMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
+reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
+
+[[removed]]
+name = "fluctara.middleware.input_validator.InputValidatorMiddleware.dispatch"
+reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
+
+[[removed]]
+name = "fluctara.middleware.quota_manager.QuotaManagerMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
+reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
+
+[[removed]]
+name = "fluctara.middleware.quota_manager.QuotaManagerMiddleware.dispatch"
+reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."

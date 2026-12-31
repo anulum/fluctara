@@ -139,6 +139,7 @@ def test_gate_registry_eviction_stale_and_route_plan_mismatch_edges(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Cover gate LRU eviction, stale expiry, plan mismatches, and quota edges."""
+    from starlette.datastructures import Headers
     from starlette.requests import Request
     from starlette.responses import Response
 
@@ -185,18 +186,16 @@ def test_gate_registry_eviction_stale_and_route_plan_mismatch_edges(
     dummy_req = Request(
         {"type": "http", "method": "POST", "path": SLEEP_AUDIO_RENDER_PATH, "headers": []}
     )
-    assert _validated_sleep_slice_seconds(dummy_req, Response(status_code=200)) is None
+    assert _validated_sleep_slice_seconds(dummy_req, Headers()) is None
     assert (
         _validated_sleep_slice_seconds(
             dummy_req,
-            Response(status_code=200, headers={"X-Fluctara-Sleep-Slice-Seconds": "not-a-float"}),
+            Headers({"X-Fluctara-Sleep-Slice-Seconds": "not-a-float"}),
         )
         is None
     )
     assert (
-        _validated_sleep_slice_seconds(
-            dummy_req, Response(status_code=200, headers={"X-Fluctara-Sleep-Slice-Seconds": "0"})
-        )
+        _validated_sleep_slice_seconds(dummy_req, Headers({"X-Fluctara-Sleep-Slice-Seconds": "0"}))
         is None
     )
     assert _meter_admitted_sleep_chunk(dummy_req, "u1", "adm-1", 4.0) is False

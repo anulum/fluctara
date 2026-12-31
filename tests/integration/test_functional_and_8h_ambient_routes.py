@@ -28,6 +28,7 @@ from fluctara.middleware.quota_manager import (
     QuotaManagerMiddleware,
 )
 from fluctara.platform.membership import Tier
+from tests.asgi_call_support import answer, handler_app
 
 
 def test_functional_carrier_catalogue_render_and_dose_routes(client: TestClient) -> None:
@@ -218,7 +219,7 @@ async def test_eight_hour_14400_ambient_chunks_succeed_under_admitted_session() 
 
         # Configure middleware with the 10,000-request premium daily cap so an
         # unadmitted 14,400-chunk stream would fail with 429 at chunk 10,001.
-        middleware = QuotaManagerMiddleware(fake_app, default_tier="premium")
+        middleware = QuotaManagerMiddleware(handler_app(ok_next), default_tier="premium")
 
         def make_chunk_request(uid: str, admission_header: str | None) -> Request:
             raw_headers = []
@@ -245,9 +246,9 @@ async def test_eight_hour_14400_ambient_chunks_succeed_under_admitted_session() 
 
         # Dispatch all 14,400 two-second chunks of an 8-hour session (> 10,000 daily cap!).
         for _ in range(14_400):
-            res = await middleware.dispatch(
+            res = await answer(
+                middleware,
                 make_chunk_request("listener-8h", admission.admission_id),
-                ok_next,
             )
             assert res.status_code == 200
 
@@ -256,16 +257,16 @@ async def test_eight_hour_14400_ambient_chunks_succeed_under_admitted_session() 
 
         # Exhaust the 64 s prefetch slack (32 chunks) and verify chunk 14,433 falls back to _total.
         for _ in range(32):
-            res = await middleware.dispatch(
+            res = await answer(
+                middleware,
                 make_chunk_request("listener-8h", admission.admission_id),
-                ok_next,
             )
             assert res.status_code == 200
         assert middleware._counters["listener-8h"]["_total"] == 0
 
-        overflow_res = await middleware.dispatch(
+        overflow_res = await answer(
+            middleware,
             make_chunk_request("listener-8h", admission.admission_id),
-            ok_next,
         )
         assert overflow_res.status_code == 200
         assert middleware._counters["listener-8h"]["_total"] == 1
@@ -273,7 +274,7 @@ async def test_eight_hour_14400_ambient_chunks_succeed_under_admitted_session() 
         # Store fault inside _meter_admitted_ambient_chunk degrades safely to standard quota:
         fault_app = FastAPI()
         fault_app.state.listening_store = object()
-        fault_mw = QuotaManagerMiddleware(fault_app, default_tier="premium")
+        fault_mw = QuotaManagerMiddleware(handler_app(ok_next), default_tier="premium")
         fault_req = Request(
             {
                 "type": "http",
@@ -291,7 +292,7 @@ async def test_eight_hour_14400_ambient_chunks_succeed_under_admitted_session() 
         )
         fault_req.state.user_id = "listener-fault"
         fault_req.state.tier = "premium"
-        fault_res = await fault_mw.dispatch(fault_req, ok_next)
+        fault_res = await answer(fault_mw, fault_req)
         assert fault_res.status_code == 200
         assert fault_mw._counters["listener-fault"]["_total"] == 1
     finally:

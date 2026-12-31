@@ -22,10 +22,9 @@ import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response
-from starlette.types import ASGIApp
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 if TYPE_CHECKING:
     from fluctara_engine import py_contains_suspicious as _rust_suspicious
@@ -56,10 +55,8 @@ async def _read_body_within(request: Request, limit: int) -> bytes | None:
     """Read the request body, stopping as soon as it exceeds ``limit`` bytes.
 
     A chunked body declares no length, so reading it whole before checking would let
-    one request hold an unbounded amount of memory. The body that fits is kept on the
-    request exactly as ``Request.body()`` keeps it, so the endpoint receives it
-    unchanged. If the peer disconnects, the stream propagates ClientDisconnect
-    before any partial body can enter the request cache.
+    one request hold an unbounded amount of memory. If the peer disconnects, the stream
+    propagates ClientDisconnect and no partial body is returned.
 
     Parameters
     ----------
@@ -80,9 +77,18 @@ async def _read_body_within(request: Request, limit: int) -> bytes | None:
         if received > limit:
             return None
         chunks.append(chunk)
-    body = b"".join(chunks)
-    request._body = body  # the cache Request.body() fills and BaseHTTPMiddleware replays
-    return body
+    return b"".join(chunks)
+
+
+def _replayed(body: bytes, receive: Receive) -> Receive:
+    """Return a ``receive`` that gives the scanned body once and then the live connection."""
+    waiting: list[Message] = [{"type": "http.request", "body": body, "more_body": False}]
+
+    async def replay() -> Message:
+        """Hand over the body first; afterwards only a disconnect can still arrive."""
+        return waiting.pop() if waiting else await receive()
+
+    return replay
 
 
 def _contains_suspicious(text: str) -> str | None:
@@ -99,7 +105,7 @@ def _contains_suspicious(text: str) -> str | None:
     return None
 
 
-class InputValidatorMiddleware(BaseHTTPMiddleware):
+class InputValidatorMiddleware:
     """Reject requests with oversized bodies or XSS/injection patterns."""
 
     def __init__(
@@ -110,24 +116,34 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
         streamed_zip_paths: Mapping[str, int] | None = None,
     ) -> None:
         """Bind text-body limits and exact ZIP routes whose handlers bound streamed bytes."""
-        super().__init__(app)
+        self.app = app
         self._max_body_bytes = max_body_bytes
         self._streamed_zip_paths = dict(streamed_zip_paths or {})
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Answer a refused input, or hand the request on with the body that was scanned."""
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        checked = await self._check(Request(scope, receive))
+        if isinstance(checked, Response):
+            await checked(scope, receive, send)
+            return
+        await self.app(scope, receive if checked is None else _replayed(checked, receive), send)
+
+    async def _check(self, request: Request) -> Response | bytes | None:
         """Bound declared uploads and scan text before handing exact ZIP routes to their owner.
 
         Parameters
         ----------
         request : Request
             Original HTTP request, including its declared method, path and media type.
-        call_next : RequestResponseEndpoint
-            Existing downstream middleware and route, which owns streamed ZIP limits.
 
         Returns
         -------
-        Response
-            Fixed input refusal or the unchanged downstream response. A peer
+        Response | bytes | None
+            A fixed input refusal, the whole body that was read, or ``None`` when the body
+            stays unread for its route, which owns the streamed ZIP limits. A peer
             disconnect during the bounded read ends processing with internal
             status 499, without forwarding any prefix to the route.
         """
@@ -172,6 +188,5 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
                     reason = _contains_suspicious(body.decode("utf-8", errors="replace"))
                     if reason:
                         return JSONResponse({"detail": reason}, status_code=400)
-
-        response: Response = await call_next(request)
-        return response
+                return body
+        return None

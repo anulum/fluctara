@@ -22,8 +22,10 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.datastructures import Headers
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
+from starlette.types import Receive, Scope, Send
 
 from fluctara.api.v1 import billing as billing_routes
 from fluctara.billing.listening_store import ListeningStore
@@ -37,6 +39,7 @@ from fluctara.platform.auth import create_token
 from fluctara.platform.membership import Tier
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
+from tests.asgi_call_support import answer, handler_app
 from tests.e2e.disposable_runtime import isolate_runtime_environment
 
 
@@ -150,14 +153,14 @@ def test_sweep_evicts_stale_users(tmp_path: Path) -> None:
         listen_app = FastAPI()
         listen_app.state.listening_store = listening_store
         listening_quota = QuotaManagerMiddleware(listen_app, default_tier="premium")
-        listen_app.middleware("http")(listening_quota.dispatch)
 
-        @listen_app.middleware("http")
-        async def _attach_identity(request: Request, call_next: Any) -> Response:
-            request.state.user_id = request.headers.get("x-test-user", "ambient-u")
-            request.state.tier = "premium"
-            resp: Response = await call_next(request)
-            return resp
+        async def signed_in(scope: Scope, receive: Receive, send: Send) -> None:
+            """Attach the account as the sign-in layer does, outside the quota layer."""
+            if scope["type"] == "http":
+                user_id = Headers(scope=scope).get("x-test-user", "ambient-u")
+                scope["app"] = listen_app
+                scope["state"] = {"user_id": user_id, "tier": "premium"}
+            await listening_quota(scope, receive, send)
 
         @listen_app.post(AMBIENT_CHUNK_PATH)
         async def _ambient_chunk() -> PlainTextResponse:
@@ -209,7 +212,7 @@ def test_sweep_evicts_stale_users(tmp_path: Path) -> None:
                 return PlainTextResponse("fault-slice", status_code=200)
             return PlainTextResponse("unknown", status_code=200)
 
-        with TestClient(listen_app) as tc:
+        with TestClient(signed_in) as tc:
             # Ambient: valid admission skips daily _total; blank/foreign/broken store fall back.
             assert (
                 tc.post(
@@ -535,7 +538,7 @@ class TestAnonymousQuota:
 
 
 async def _ping(request: Request) -> PlainTextResponse:
-    """Return the accepted caller's address through the middleware dispatch contract."""
+    """Return the accepted caller's address through the middleware."""
     assert request.client is not None
     return PlainTextResponse(request.client.host)
 
@@ -547,19 +550,19 @@ async def _fill_clients(mw: QuotaManagerMiddleware, count: int) -> None:
         request = Request(
             {"type": "http", "method": "GET", "path": "/ping", "headers": [], "client": (host, 1)}
         )
-        response = await mw.dispatch(request, _ping)
+        response = await answer(mw, request)
         assert response.status_code == 200
         assert response.body == host.encode()
 
 
 def test_tracked_keys_are_bounded() -> None:
     """The first key above the real cap releases exactly a tenth of the slots."""
-    mw = QuotaManagerMiddleware(FastAPI())
+    mw = QuotaManagerMiddleware(handler_app(_ping))
     cap = qm.MAX_TRACKED_KEYS
     asyncio.run(_fill_clients(mw, cap))
     assert len(mw._reset_times) == cap
     before = list(mw._reset_times)
-    assert TestClient(mw, client=("203.0.113.7", 1)).get("/ping").status_code == 404
+    assert TestClient(mw, client=("203.0.113.7", 1)).get("/ping").status_code == 200
     expected = set(before[cap // 10 + 1 :]) | {"anonymous:203.0.113.7"}
     assert set(mw._reset_times) == expected
     assert set(mw._counters) == expected
@@ -567,13 +570,7 @@ def test_tracked_keys_are_bounded() -> None:
 
 def test_new_clients_beyond_the_cap_trigger_eviction() -> None:
     """Check rolling windows and inline sweeps against retained usage timestamps."""
-    app = FastAPI()
-
-    @app.get("/ping")
-    async def ping() -> dict[str, bool]:
-        return {"ok": True}
-
-    mw = QuotaManagerMiddleware(app)
+    mw = QuotaManagerMiddleware(handler_app(_ping))
     cap = qm.MAX_TRACKED_KEYS
     asyncio.run(_fill_clients(mw, cap + 1))
     assert len(mw._reset_times) == cap - cap // 10
@@ -594,7 +591,7 @@ def test_new_clients_beyond_the_cap_trigger_eviction() -> None:
 
     async def use_budget() -> None:
         for _ in range(qm.TIER_QUOTAS["free"] - 1):
-            assert (await mw.dispatch(request, _ping)).status_code == 200
+            assert (await answer(mw, request)).status_code == 200
 
     asyncio.run(use_budget())
     assert client_a.get("/ping").status_code == 200
@@ -767,7 +764,7 @@ def test_resolved_tiers_are_dropped_with_their_counters() -> None:
 
 def test_eviction_forgets_resolved_tiers(local_billing: SubscriptionBilling) -> None:
     """The oldest authenticated key loses its cached free answer on eviction."""
-    mw = QuotaManagerMiddleware(FastAPI())
+    mw = QuotaManagerMiddleware(handler_app(_ping))
     request = Request(
         {
             "type": "http",
@@ -781,8 +778,8 @@ def test_eviction_forgets_resolved_tiers(local_billing: SubscriptionBilling) -> 
 
     async def evict() -> None:
         for _ in range(qm.TIER_QUOTAS["free"]):
-            assert (await mw.dispatch(request, _ping)).status_code == 200
-        assert (await mw.dispatch(request, _ping)).status_code == 429
+            assert (await answer(mw, request)).status_code == 200
+        assert (await answer(mw, request)).status_code == 429
         assert "oldest" in mw._resolved_tiers
         await _fill_clients(mw, qm.MAX_TRACKED_KEYS)
 
