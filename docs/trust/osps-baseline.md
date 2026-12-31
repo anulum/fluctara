@@ -50,7 +50,7 @@ engines and the public site; and `anulum/fluctara.com`, with the web application
 | OSPS-BR-03.02 | Met | Releases are distributed by GitHub over HTTPS. |
 | OSPS-BR-04.01 | Met | [CHANGELOG.md](../../CHANGELOG.md) describes every release. |
 | OSPS-BR-05.01 | Met | Builds install with pip, uv and Cargo from hash-locked files. |
-| OSPS-BR-06.01 | Partial | The packages of 0.5.0 and 0.5.1 are on their GitHub releases with [signatures and provenance](provenance.md); the lifecycle declarations beside them are not signed. |
+| OSPS-BR-06.01 | Partial | The packages of 0.5.0, 0.5.1 and 0.5.2 are on their GitHub releases with [signatures and provenance](provenance.md); the lifecycle declarations beside them are not signed. |
 | OSPS-BR-07.02 | Not met | Storage and access are described in the [data flow](data-flow.md); a rotation rule is an open owner decision. |
 
 ### Documentation
