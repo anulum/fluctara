@@ -32,8 +32,8 @@ def signed_in(app: FastAPI) -> Iterator[TestClient]:
     try:
         yield client
     finally:
-        for device in client.get("/api/v1/devices/status").json()["devices"]:
-            client.post("/api/v1/devices/disconnect", json={"device_id": device["device_id"]})
+        for device_id in client.get("/api/v1/devices/status").json()["connections"]:
+            client.post("/api/v1/devices/disconnect", json={"device_id": device_id})
 
 
 def test_the_ninth_simulated_device_waits_for_a_place(signed_in: TestClient) -> None:
@@ -65,7 +65,7 @@ def test_accounts_have_places_of_their_own_and_the_server_has_no_limit() -> None
             connected.append(reply["device_id"])
         with pytest.raises(ValueError, match="runs 8 simulated devices already"):
             manager.connect(DeviceType.SYNTHETIC_HR, owner="alice")
-        assert len(manager.status(owner="alice")["devices"]) == MAX_SIMULATED_PER_ACCOUNT
+        assert len(manager.status(owner="alice")["connections"]) == MAX_SIMULATED_PER_ACCOUNT
     finally:
         for device_id in connected:
             manager.disconnect(device_id)
