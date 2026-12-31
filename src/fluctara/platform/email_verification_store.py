@@ -23,6 +23,7 @@ from typing import Any
 
 from fluctara.platform.email_identity import normalise_email as _normalise_email
 from fluctara.platform.sqlite_paths import (
+    SchemaCheck,
     adopt_thread_connection,
     close_with_owner,
     ensure_sqlite_parent,
@@ -142,6 +143,7 @@ class EmailVerificationStore:
             self._ensure_schema(self._shared)
         else:
             self._local = threading.local()
+            self._schema = SchemaCheck(self._db_path)
             ensure_sqlite_parent(self._db_path)
             self._conn()
 
@@ -475,7 +477,7 @@ class EmailVerificationStore:
             with sqlite_bootstrap(conn):
                 conn.row_factory = sqlite3.Row
                 conn.execute("PRAGMA busy_timeout = 5000")
-                self._ensure_schema(conn)
+                self._schema.run(conn, self._ensure_schema)
             adopt_thread_connection(self._local, conn, self)
         return conn
 

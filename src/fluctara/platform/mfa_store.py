@@ -47,6 +47,7 @@ from fluctara.platform.auth_tx import (
 )
 from fluctara.platform.passkey_records import ensure_passkey_schema
 from fluctara.platform.sqlite_paths import (
+    SchemaCheck,
     adopt_thread_connection,
     close_with_owner,
     ensure_sqlite_parent,
@@ -223,6 +224,7 @@ class MFAStore:
             self._ensure_schema(self._shared)
         else:
             self._local = threading.local()
+            self._schema = SchemaCheck(self._db_path)
             ensure_sqlite_parent(self._db_path)
             self._conn()
 
@@ -238,7 +240,7 @@ class MFAStore:
                 conn.execute("PRAGMA journal_mode=WAL")
                 conn.execute("PRAGMA busy_timeout=5000")
                 conn.execute("PRAGMA foreign_keys=ON")
-                self._ensure_schema(conn)
+                self._schema.run(conn, self._ensure_schema)
             adopt_thread_connection(self._local, conn, self)
         return conn
 

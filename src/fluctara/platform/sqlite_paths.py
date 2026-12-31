@@ -10,11 +10,12 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import sqlite3
 import threading
 import time
 import weakref
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -109,6 +110,43 @@ def release_thread_connection(local: threading.local) -> None:
         release.detach()
     local.release = None
     local.conn = None
+
+
+class SchemaCheck:
+    """Run a store's schema check once for each state of its database file.
+
+    The check writes. A worker thread that repeats it on its first use waits for every
+    other writer and fails after the busy timeout, although it only wants to read. The
+    check runs again when the file was replaced or another connection changed its schema.
+    """
+
+    def __init__(self, db_path: str | Path) -> None:
+        """Watch the file at ``db_path``."""
+        self._db_path = db_path
+        self._checked: tuple[int, int, int] | None = None
+
+    def _state(self, connection: sqlite3.Connection) -> tuple[int, int, int]:
+        """Return the identity of the file and the counter of its schema changes."""
+        # The first statement creates a missing file, so it comes before the look at it.
+        version = connection.execute("PRAGMA schema_version").fetchone()[0]
+        file = os.stat(self._db_path)
+        return file.st_dev, file.st_ino, int(version)
+
+    def run(
+        self, connection: sqlite3.Connection, ensure: Callable[[sqlite3.Connection], None]
+    ) -> None:
+        """Call ``ensure`` unless it has already succeeded on this state of the file.
+
+        Parameters
+        ----------
+        connection : sqlite3.Connection
+            The open connection of the calling thread, outside a transaction.
+        ensure : Callable[[sqlite3.Connection], None]
+            Idempotent check that creates or migrates the schema and commits it.
+        """
+        if self._state(connection) != self._checked:
+            ensure(connection)
+            self._checked = self._state(connection)
 
 
 @contextmanager

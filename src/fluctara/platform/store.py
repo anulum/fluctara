@@ -27,6 +27,7 @@ from fluctara.platform.passkey_records import (
     rotate_passkey_security_epoch,
 )
 from fluctara.platform.sqlite_paths import (
+    SchemaCheck,
     adopt_thread_connection,
     close_with_owner,
     ensure_sqlite_parent,
@@ -197,6 +198,7 @@ class UserStore:
                 self._keeper_conn.row_factory = sqlite3.Row
                 _ensure_users_schema(self._keeper_conn)
         else:
+            self._schema = SchemaCheck(self._db_path)
             ensure_sqlite_parent(self._db_path)
             self._get_conn()
 
@@ -213,7 +215,7 @@ class UserStore:
             if not self._in_memory:
                 with sqlite_bootstrap(conn):
                     init_sqlite_wal(conn, enable_foreign_keys=True)
-                    _ensure_users_schema(conn)
+                    self._schema.run(conn, _ensure_users_schema)
             adopt_thread_connection(self._local, conn, self)
         return conn
 
