@@ -56,7 +56,8 @@ COMMANDS = {
     "pip-audit": (
         "security-python",
         "pip-audit --disable-pip --no-deps --require-hashes "
-        '--ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$lock"',
+        "--ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln GHSA-4cv5-8hf8-jcq6 "
+        '--ignore-vuln GHSA-36vg-4xc4-c286 --ignore-vuln GHSA-m93g-h9gg-h869 -r "$lock"',
     ),
     "Bandit": ("security-python", "bandit -r src --severity-level medium"),
     "cargo-audit": ("security-rust", "cd fluctara-rs && cargo audit"),
@@ -408,6 +409,11 @@ def _workflow(name: str) -> dict[str, Any]:
     return result
 
 
+def _commands(step: dict[str, str]) -> list[str]:
+    """Return the lines of a step, with a line that ends with a backslash joined to the next."""
+    return re.sub(r"\s*\\\n\s*", " ", step.get("run", "")).splitlines()
+
+
 def _assert_inventory(tools: list[dict[str, Any]], jobs: dict[str, Any]) -> None:
     """Match each unique record to the visibility and command of its deployed job."""
     indexed = {tool["name"]: tool for tool in tools}
@@ -426,7 +432,7 @@ def _assert_inventory(tools: list[dict[str, Any]], jobs: dict[str, Any]) -> None
         assert tool["integration"] == {"ci": True, "adhoc": name == "Trivy", "release": False}
     for name, (job, command) in COMMANDS.items():
         assert any(
-            command in map(str.strip, step.get("run", "").splitlines()) and "if" not in step
+            command in map(str.strip, _commands(step)) and "if" not in step
             for step in jobs[job]["steps"]
         ), name
 

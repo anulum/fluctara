@@ -82,8 +82,10 @@ def test_every_committed_dependency_lock_has_a_blocking_audit_with_dated_excepti
         ]
         if entry["reason"] and entry["effectiveUntil"]
     }
-    assert set(re.findall(r" --ignore-vuln (\S+)", audits[0]["run"])) <= accepted
-    assert re.sub(r" --ignore-vuln \S+", "", audits[0]["run"]) == (
+    # The shell joins a line that ends with a backslash to the next one.
+    audit = re.sub(r"\s*\\\n\s*", " ", audits[0]["run"])
+    assert set(re.findall(r" --ignore-vuln (\S+)", audit)) <= accepted
+    assert re.sub(r" --ignore-vuln \S+", "", audit) == (
         "git ls-files -z -- '*requirements*.txt' |\n"
         "while IFS= read -r -d '' lock; do\n"
         '  pip-audit --disable-pip --no-deps --require-hashes -r "$lock"\n'

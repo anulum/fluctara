@@ -15,3 +15,18 @@ reason = "basic-toml is unmaintained and no fixed release exists. It reaches the
 id = "GHSA-rr9w-vmjp-9cg9"
 effectiveUntil = 2027-01-22
 reason = "Pillow's ImageMath can crash the process when it divides the smallest 32-bit integer by -1. No fixed release exists. Only the tools that draw the share cards of the public site use Pillow; they never call ImageMath and open no image from outside the repository. Review again by the date, or earlier when a fixed Pillow is released."
+
+[[IgnoredVulns]]
+id = "GHSA-4cv5-8hf8-jcq6"
+effectiveUntil = 2027-02-05
+reason = "fastjsonschema is only in the locks of two checking tools, validate-pyproject and nbformat, never on the server. The finding needs a schema from outside; both tools compile only the schemas that they bring. No fixed release exists. Review again by the date, or earlier when one is out."
+
+[[IgnoredVulns]]
+id = "GHSA-36vg-4xc4-c286"
+effectiveUntil = 2027-02-05
+reason = "fastjsonschema is only in the locks of two checking tools, validate-pyproject and nbformat, never on the server. The finding needs a schema with two $id values that differ by a hyphen and an underscore; both tools compile only the schemas that they bring. No fixed release exists. Review again by the date, or earlier when one is out."
+
+[[IgnoredVulns]]
+id = "GHSA-m93g-h9gg-h869"
+effectiveUntil = 2027-02-05
+reason = "fastjsonschema is only in the locks of two checking tools, validate-pyproject and nbformat, never on the server. The finding needs a long text from outside in an email field; the tools read only files of this repository. No fixed release exists. Review again by the date, or earlier when one is out."
