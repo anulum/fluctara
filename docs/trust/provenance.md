@@ -2,19 +2,18 @@
 
 ## Current state (honest)
 
-- **Release 0.5.0 carries its packages.** Every version since 0.2.0 has a
-  [GitHub release](https://github.com/anulum/fluctara/releases), and Zenodo
+- **Releases 0.5.0 and 0.5.1 carry their packages.** Every version since 0.2.0
+  has a [GitHub release](https://github.com/anulum/fluctara/releases), and Zenodo
   archives them since 0.3.2 ([DOI](https://doi.org/10.5281/zenodo.24985458)).
-  Since 2026-12-29 the release of 0.5.0 holds the application wheel, the
-  native wheels, both source distributions, their signatures, the build
-  provenance, both digest lists and a lifecycle declaration. The declaration
-  has no signature of its own. Earlier releases carry source only, and
-  `fluctara` is on neither PyPI nor crates.io (checked 2026-12-29).
+  Each of the two holds the application wheel, the native wheels, both source
+  distributions, their signatures, the build provenance, both digest lists and
+  a lifecycle declaration. The declaration has no signature of its own. Earlier releases carry source only, and
+  `fluctara` is on neither PyPI nor crates.io (checked 2026-12-30).
 - **Built packages are signed in CI.** On a version tag,
   `release-provenance.yml` builds the source distributions and the native
   wheels twice, compares both builds byte for byte, attests the origin of each
-  file and signs it with Sigstore. It passed for v0.4.1, v0.4.2 and v0.5.0. The
-  signed files stay with the workflow run for 14 days. Attaching them to the
+  file and signs it with Sigstore. It passed for v0.4.1, v0.4.2, v0.5.0 and
+  v0.5.1. The signed files stay with the workflow run for 14 days. Attaching them to the
   release is a separate step by hand. The
   [verification commands](../../CONTRIBUTING.md#verify-release-packages)
   work on the files from either place.
