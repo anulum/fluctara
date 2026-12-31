@@ -1,0 +1,141 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Public aggregate user statistics page
+-->
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-public-topic-v1 -->
+<html lang="sk" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src https://app.fluctara.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>Verejné štatistiky — Denný súhrnný počet účtov — Fluctara</title>
+<meta name="description" content="Denný súhrnný počet účtov zaregistrovaných v aplikácii Fluctara bez tímových účtov. Zverejňuje sa z denného záznamu v UTC určeného len na čítanie, bez sledovania a súborov cookie.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Verejné štatistiky — Denný súhrnný počet účtov — Fluctara">
+<meta property="og:description" content="Denný súhrnný počet účtov zaregistrovaných v aplikácii Fluctara bez tímových účtov. Zverejňuje sa z denného záznamu v UTC určeného len na čítanie, bez sledovania a súborov cookie.">
+<meta property="og:url" content="https://fluctara.com/sk/statistics/">
+<meta property="og:image" content="https://fluctara.com/assets/cards/sk/statistics.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Verejné štatistiky. Denný súhrnný počet účtov zaregistrovaných v aplikácii Fluctara bez tímových účtov. Zverejňuje sa z denného záznamu v UTC určeného len na čítanie, bez sledovania a súborov cookie.">
+<meta property="og:locale" content="sk_SK">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Verejné štatistiky — Denný súhrnný počet účtov — Fluctara">
+<meta name="twitter:description" content="Denný súhrnný počet účtov zaregistrovaných v aplikácii Fluctara bez tímových účtov. Zverejňuje sa z denného záznamu v UTC určeného len na čítanie, bez sledovania a súborov cookie.">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/sk/statistics.png">
+<meta name="twitter:image:alt" content="Verejné štatistiky. Denný súhrnný počet účtov zaregistrovaných v aplikácii Fluctara bez tímových účtov. Zverejňuje sa z denného záznamu v UTC určeného len na čítanie, bez sledovania a súborov cookie.">
+<link rel="canonical" href="https://fluctara.com/sk/statistics/">
+
+
+<link rel="alternate" type="application/atom+xml" title="Novinky o Fluctara" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/topic.css">
+<script src="/sk/js/main.js" defer=""></script>
+<script src="/sk/js/statistics.js" defer=""></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://fluctara.com/sk/statistics/#webpage", "url": "https://fluctara.com/sk/statistics/", "name": "Verejné štatistiky — Denný súhrnný počet účtov — Fluctara", "description": "Denný súhrnný počet účtov zaregistrovaných v aplikácii Fluctara bez tímových účtov. Zverejňuje sa z denného záznamu v UTC určeného len na čítanie, bez sledovania a súborov cookie.", "inLanguage": "sk", "isPartOf": {"@id": "https://fluctara.com/#website"}}]}</script>
+<link rel="alternate" hreflang="en-GB" href="https://fluctara.com/statistics/"><link rel="alternate" hreflang="de" href="https://fluctara.com/de/statistics/"><link rel="alternate" hreflang="sk" href="https://fluctara.com/sk/statistics/"><link rel="alternate" hreflang="fr" href="https://fluctara.com/fr/statistics/"><link rel="alternate" hreflang="it" href="https://fluctara.com/it/statistics/"><link rel="alternate" hreflang="cs" href="https://fluctara.com/cs/statistics/"><link rel="alternate" hreflang="pl" href="https://fluctara.com/pl/statistics/"><link rel="alternate" hreflang="ru" href="https://fluctara.com/ru/statistics/"><link rel="alternate" hreflang="zh-Hans" href="https://fluctara.com/zh-Hans/statistics/"><link rel="alternate" hreflang="ja" href="https://fluctara.com/ja/statistics/"><link rel="alternate" hreflang="x-default" href="https://fluctara.com/statistics/"><link rel="stylesheet" href="/css/editions.css"></head><body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">Preskočiť na obsah</a>
+<nav class="nav nav-scrolled" aria-label="Hlavná navigácia">
+<div class="container">
+<a href="/sk/" class="nav-brand" aria-label="Domovská stránka Fluctara">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/sk/technology/">Technológia</a></li>
+<li><a href="/sk/sessions/">Relácie</a></li>
+<li><a href="/sk/sensory/">Senzorika</a></li>
+<li><a href="/sk/human-holonomic-atlas/">Atlas</a></li>
+<li><a href="/sk/evidence-architecture/">Dôkazy</a></li>
+<li><a href="/sk/safety/">Bezpečnosť</a></li>
+<li><a href="/sk/programmes/">Programy</a></li>
+<li><a href="/sk/pricing/">Cenník</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">Otvoriť aplikáciu (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="Prepnúť na svetlý motív" title="Prepnúť farebný motív"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="Otvoriť navigáciu" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="topic-main">
+<div class="container">
+<nav class="breadcrumbs" aria-label="Navigačná cesta"><ol itemscope="" itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><a itemprop="item" href="/sk/"><span itemprop="name">Domov</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><span itemprop="name">Verejné štatistiky</span><meta itemprop="position" content="2"></li></ol></nav>
+<header class="section-intro topic-header">
+<p class="eyebrow">Štatistiky</p>
+<h1>Verejné štatistiky</h1>
+<p class="topic-lede">Zdrojom je súhrnný záznam na app.fluctara.com, ktorý sa vytvára raz denne a je určený len na čítanie. Údaj vyjadruje počet registrovaných účtov k uvedenému dátumu v UTC bez tímových účtov.</p>
+</header>
+</div>
+<div class="container">
+<div class="topic-container">
+<section id="public-statistics-card" class="statistics-card" data-statistics-state="unavailable" aria-labelledby="public-statistics-heading">
+<div class="statistics-card-header">
+<h2 id="public-statistics-heading">Posledný zverejnený stav</h2>
+<p id="public-statistics-status" class="statistics-status" role="status" aria-live="polite">Štatistiky nie sú dostupné</p>
+</div>
+<dl class="statistics-metrics">
+<div class="statistics-metric">
+<dt>Registrovaní používatelia</dt>
+<dd id="public-statistics-users">—</dd>
+</div>
+<div class="statistics-metric">
+<dt>Stav k dátumu (UTC)</dt>
+<dd id="public-statistics-date">—</dd>
+</div>
+</dl>
+</section>
+<p class="eyebrow"><span>01</span></p>
+<h2>Čo sa počíta</h2>
+<p>Táto stránka uvádza počet registrovaných účtov v aplikácii Fluctara bez tímových účtov podľa posledného denného súhrnu v UTC. Účty s trvalým oprávnením vlastníka, správcu, autora alebo člena tímu sú vylúčené, aby sa interné účty prevádzkovateľa nepočítali ako externí používatelia.</p>
+<p>Koncový bod nepočíta účty pri každej požiadavke ani ich počet neodhaduje. Pred prvým denným záznamom, pri vypnutom JavaScripte alebo nedostupnom koncovom bode sa na stránke zobrazí „Štatistiky nie sú dostupné“.</p>
+<dl class="topic-rows"><div><dt>Registrovaní používatelia</dt><dd>Registrované účty v aplikácii Fluctara bez tímových účtov (účtov s trvalým oprávnením vlastníka, správcu, autora alebo člena tímu).</dd></div><div><dt>Stav k dátumu (UTC)</dt><dd>Dátum v UTC (YYYY-MM-DD), keď sa zaznamenal denný stav.</dd></div><div><dt>Nedostupné údaje</dt><dd>Pred prvým denným záznamom, bez JavaScriptu alebo pri chybe siete či schémy sa zobrazí „Štatistiky nie sú dostupné“.</dd></div></dl>
+<p class="eyebrow"><span>02</span></p>
+<h2>Ochrana súkromia a hranice sieťovej komunikácie</h2>
+<p>Denný záznam obsahuje iba súhrnné celočíselné hodnoty. Neukladajú sa doň e-mailové adresy, identifikátory účtov, IP adresy ani záznamy relácií. Verejná odpoveď obsahuje len počet registrovaných externých účtov, dátum záznamu v UTC a verziu schémy.</p>
+<p>Toto je jediná stránka na fluctara.com, ktorej pravidlá zabezpečenia obsahu povoľujú v smernici connect-src https://app.fluctara.com. Skript volá GET /api/v1/public/statistics bez prihlasovacích údajov a s nastavením no-referrer. Neposiela prihlasovacie údaje účtu, súbory cookie ani hlavičku s odkazujúcou stránkou a do úložiska prehliadača nič nezapisuje. Na všetkých ostatných stránkach fluctara.com zostáva connect-src 'none'.</p>
+<aside class="topic-boundary" aria-label="Uvedené obmedzenia">
+<h2>Čo na tejto stránke netvrdíme</h2>
+<p lang="en" translate="no">An account count is an operational aggregate only. It does not measure active listening, personal benefit, clinical validation, or product efficacy, and Fluctara makes no marketing claim from this figure. Fluctara is not a medical device and does not diagnose, treat, or replace professional care.</p>
+</aside>
+<nav class="topic-related" aria-label="Súvisiace stránky">
+<h2>Pokračovať</h2>
+<ul><li><a href="/sk/data-and-privacy/">Ako sa uplatňujú obmedzenia pri práci s údajmi a v prehliadači</a></li><li><a href="/sk/reliability/">Skontrolované verejné oznámenia o spoľahlivosti</a></li><li><a href="/sk/about/">Autorstvo, licencovanie a pozadie projektu</a></li></ul>
+</nav>
+</div>
+</div>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/statistics/" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/statistics/" hreflang="de" lang="de">Deutsch</a> <a href="/sk/statistics/" hreflang="sk" lang="sk" aria-current="page">Slovenčina</a> <a href="/fr/statistics/" hreflang="fr" lang="fr">Français</a> <a href="/it/statistics/" hreflang="it" lang="it">Italiano</a> <a href="/cs/statistics/" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/statistics/" hreflang="pl" lang="pl">Polski</a> <a href="/ru/statistics/" hreflang="ru" lang="ru">Русский</a> <a href="/zh-Hans/statistics/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a> <a href="/ja/statistics/" hreflang="ja" lang="ja">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>Zvukový softvér vychádzajúci z výskumu s jasne vymedzenými hranicami dôkazov, bezpečnosti a experimentálneho použitia.</p></div>
+<div><h3>Systém</h3><a href="/sk/explore/">Preskúmať systém</a><a href="/sk/technology/">Technológia spracovania signálu</a><a href="/sk/sessions/">Relácie a limity</a><a href="/sk/sensory/">Senzorická mapa tela</a><a href="/sk/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/sk/visual/">Vizuálna vrstva</a><a href="/sk/developers/">Pre vývojárov</a></div>
+<div><h3>Katalóg</h3><a href="/sk/programmes/">Programy</a><a href="/sk/pricing/">Cenník</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">Moje nákupy (English)</a><a href="/sk/collections/">Zbierky</a><a href="/sk/licence/">Licencia na súbor</a><a href="https://app.fluctara.com/session" hreflang="en">Otvoriť aplikáciu (English)</a></div>
+<div><h3>Dôvera</h3><a href="/sk/evidence-architecture/">Štruktúra dôkazov</a><a href="/sk/evidence/">Evidence Lens</a><a href="/sk/reliability/">Spoľahlivosť</a><a href="/sk/safety/">Bezpečnosť</a><a href="/sk/data-and-privacy/">Údaje a súkromie</a></div>
+<div><h3>Pomoc a právne informácie</h3><a href="/sk/about/">O nás</a><a href="/sk/statistics/">Štatistika</a><a href="/sk/faq/">Časté otázky</a><a href="mailto:protoscience@anulum.li">Kontaktovať podporu</a><a href="/sk/accessibility.html">Prístupnosť</a><a href="/sk/privacy-policy.html">Zásady ochrany osobných údajov</a><a href="/sk/terms.html">Podmienky používania služby</a><a href="/sk/terms-of-sale/">Podmienky predaja</a><a href="/sk/statutory-rights/">Zákonné práva</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">Tu môžete odstúpiť od zmluvy (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>Švajčiarska technológia</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>Vyvinuté vo Švajčiarsku</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/sk/statistics/">
+<span>Odporučiť Fluctara</span>
+<button type="button" data-share-native="" hidden="">Zdieľať</button>
+<button type="button" data-share-copy="" hidden="">Kopírovať odkaz</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fsk%2Fstatistics%2F">Poslať odkaz e-mailom</a>
+<input type="text" aria-label="Odkaz na zdieľanie" value="https://fluctara.com/sk/statistics/" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/sk/js/share.js" defer=""></script>
+</body>
+</html>

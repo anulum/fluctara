@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-public-topic-v1 -->
+<html lang="ja" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>開発者向け — API、コマンドライン、連携用インターフェース</title>
+<meta name="description" content="Fluctaraのプログラミング用インターフェース、HTTP API、運用コマンドライン、型付き契約と、このプラットフォームを利用して開発する際のライセンス条件を説明します。">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="開発者向け — API、コマンドライン、連携用インターフェース">
+<meta property="og:description" content="Fluctaraのプログラミング用インターフェース、HTTP API、運用コマンドライン、型付き契約と、このプラットフォームを利用して開発する際のライセンス条件を説明します。">
+<meta property="og:url" content="https://fluctara.com/ja/developers/">
+<meta property="og:image" content="https://fluctara.com/assets/cards/ja/developers.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fluctara を使った開発. Fluctaraのプログラミング用インターフェース、HTTP API、運用コマンドライン、型付き契約と、このプラットフォームを利用して開発する際のライセンス条件を説明します。">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="開発者向け — API、コマンドライン、連携用インターフェース">
+<meta name="twitter:description" content="Fluctaraのプログラミング用インターフェース、HTTP API、運用コマンドライン、型付き契約と、このプラットフォームを利用して開発する際のライセンス条件を説明します。">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/ja/developers.png">
+<meta name="twitter:image:alt" content="Fluctara を使った開発. Fluctaraのプログラミング用インターフェース、HTTP API、運用コマンドライン、型付き契約と、このプラットフォームを利用して開発する際のライセンス条件を説明します。">
+<link rel="canonical" href="https://fluctara.com/ja/developers/">
+
+
+<link rel="alternate" type="application/atom+xml" title="Fluctara の更新情報" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/topic.css">
+<script src="/ja/js/main.js" defer=""></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://fluctara.com/ja/developers/#webpage", "url": "https://fluctara.com/ja/developers/", "name": "開発者向け — API、コマンドライン、連携用インターフェース", "description": "Fluctaraのプログラミング用インターフェース、HTTP API、運用コマンドライン、型付き契約と、このプラットフォームを利用して開発する際のライセンス条件を説明します。", "inLanguage": "ja", "isPartOf": {"@id": "https://fluctara.com/#website"}}]}</script>
+<link rel="alternate" hreflang="en-GB" href="https://fluctara.com/developers/"><link rel="alternate" hreflang="de" href="https://fluctara.com/de/developers/"><link rel="alternate" hreflang="sk" href="https://fluctara.com/sk/developers/"><link rel="alternate" hreflang="fr" href="https://fluctara.com/fr/developers/"><link rel="alternate" hreflang="it" href="https://fluctara.com/it/developers/"><link rel="alternate" hreflang="cs" href="https://fluctara.com/cs/developers/"><link rel="alternate" hreflang="pl" href="https://fluctara.com/pl/developers/"><link rel="alternate" hreflang="ru" href="https://fluctara.com/ru/developers/"><link rel="alternate" hreflang="zh-Hans" href="https://fluctara.com/zh-Hans/developers/"><link rel="alternate" hreflang="ja" href="https://fluctara.com/ja/developers/"><link rel="alternate" hreflang="x-default" href="https://fluctara.com/developers/"><link rel="stylesheet" href="/css/editions.css"></head><body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">本文へ移動</a>
+<nav class="nav nav-scrolled" aria-label="メインナビゲーション">
+<div class="container">
+<a href="/ja/" class="nav-brand" aria-label="Fluctara ホーム">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/ja/technology/">テクノロジー</a></li>
+<li><a href="/ja/sessions/">セッション</a></li>
+<li><a href="/ja/sensory/">感覚</a></li>
+<li><a href="/ja/human-holonomic-atlas/">アトラス</a></li>
+<li><a href="/ja/evidence-architecture/">エビデンス</a></li>
+<li><a href="/ja/safety/">安全性</a></li>
+<li><a href="/ja/programmes/">プログラム</a></li>
+<li><a href="/ja/pricing/">利用料金</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">アプリを開く (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="ライトテーマに切り替える" title="カラーテーマを切り替える"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="ナビゲーションを開く" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="topic-main">
+<div class="container">
+<nav class="breadcrumbs" aria-label="パンくずリスト"><ol itemscope="" itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><a itemprop="item" href="/ja/"><span itemprop="name">ホーム</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><span itemprop="name">Fluctara を使った開発</span><meta itemprop="position" content="2"></li></ol></nav>
+<header class="section-intro topic-header">
+<p class="eyebrow">デベロッパー</p>
+<h1>Fluctara を使った開発</h1>
+<p class="topic-lede">Fluctara は製品である前にソフトウェアです。生成エンジン、プロトコルコンパイラー、測定層にはプログラムからアクセスできます。</p>
+</header>
+</div>
+<div class="container">
+<div class="topic-container">
+<p class="eyebrow"><span>01</span></p>
+<h2>インターフェース</h2>
+<dl class="topic-rows"><div><dt>HTTP および WebSocket API</dt><dd>アプリと外部連携は、暗黙の取り決めに頼らず、型を定義した REST と WebSocket の契約を共有します。</dd></div><div><dt>Rust によるネイティブ高速化</dt><dd>コンパイル済みの Rust クレートが、音声合成、SCPN の物理計算、信号処理、閉ループ制御の主要な処理を担います。Python の参照実装もあり、共通の自動テストで両方を実行して結果の一致を確認します。</dd></div><div><dt>センサー接続に対応する信号バス（Lab）</dt><dd>実験的な Bluetooth LE 心拍数取得経路（0x2A37）と HRV に基づく閉ループ調整（Lab、Premium）は、共通の SignalFrame 契約と決定論的な SensorProjector を使用します。呼吸のペースガイドは全プランで利用できます。ハードウェア経路ごとの適格性確認を経て、EEG（LSL、BrainFlow）やウェアラブル機器のアダプターを接続できる設計です。</dd></div><div><dt>コマンドライン</dt><dd>セッションの生成や合成基準データによる確認に加え、サービス自体の運用コマンドもあります。検証済みバックアップ、復元と復旧の訓練、音声経路の一覧化と検査、エビデンスの移行とエクスポート、テスト用データによる適合性確認に対応します。</dd></div></dl>
+<p class="eyebrow"><span>02</span></p>
+<h2>コマンドラインのエントリーポイント</h2>
+<p>同梱の fluctara コマンドから、サーバー、決定論的な音声生成、合成データによる確認、テスト用データによる適合性確認、本番運用の保護機能をまとめて利用できます。</p>
+<dl class="topic-rows"><div><dt>fluctara serve</dt><dd>FastAPI の HTTP および WebSocket サーバーを起動します。</dd></div><div><dt>fluctara generate</dt><dd>指定した搬送波周波数、ビート周波数、振幅、長さ、サンプリング周波数、ビット深度（16、24、32 ビット）でバイノーラル WAV ファイルを生成します。必要に応じてカラーノイズ（白、ピンク、茶、青、紫）も設定できます。</dd></div><div><dt>fluctara calibrate</dt><dd>シードを指定して生成した合成基準データで、EEG の帯域別パワーを確認します。長さとサンプリング周波数を選べ、機器を接続する必要はありません。</dd></div><div><dt>fluctara conformance と edge-sync</dt><dd>機器アダプターの適合性テスト一式、またはスマートウォッチをエッジノードとして同期するテスト用シナリオを再実行し、正規形式の JSON 検証記録を出力します。</dd></div><div><dt>fluctara ops</dt><dd>検証済みの SQLite バックアップ、復元確認、ステージング環境での移行時の安全チェックに対応します。提供元に依存しない暗号化済み復旧パッケージと復旧訓練、音声経路の一覧化と検査、エビデンスの移行とエクスポート、メール配信の制御も含まれます。</dd></div></dl>
+<p class="eyebrow"><span>03</span></p>
+<h2>ライセンス</h2>
+<p>ソースコードは GNU Affero General Public License バージョン 3 以降で利用できます。変更版をネットワークサービスとして運用する場合は、AGPL のネットワーク条項が適用されます。AGPL が適さない場合には商用ライセンスがあります。お問い合わせ先 protoscience@anulum.li.</p>
+<p class="eyebrow"><span>04</span></p>
+<h2>設計要件としての再現性</h2>
+<p>パラメーターとシードが同じなら生成音声は一定です。品質レポートは検証記録のダイジェストに紐付いています。連携を行う側は、受け取ったファイルが説明どおりのものかを確認できます。</p>
+<aside class="topic-boundary" aria-label="明示された制約">
+<h2>このページで主張していないこと</h2>
+<p>インターフェースの詳細はバージョンによって変わります。このページでは概要を説明します。正式な仕様はお使いのリリースに同梱されています。</p>
+</aside>
+<nav class="topic-related" aria-label="関連ページ">
+<h2>続行</h2>
+<ul><li><a href="/manual/">各リリースのマニュアル</a></li><li><a href="/ja/technology/">音声エンジンが生成するもの</a></li><li><a href="/ja/reliability/">公開済みの技術記録</a></li><li><a href="/ja/about/">ライセンスとお問い合わせ</a></li></ul>
+</nav>
+</div>
+</div>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/developers/" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/developers/" hreflang="de" lang="de">Deutsch</a> <a href="/sk/developers/" hreflang="sk" lang="sk">Slovenčina</a> <a href="/fr/developers/" hreflang="fr" lang="fr">Français</a> <a href="/it/developers/" hreflang="it" lang="it">Italiano</a> <a href="/cs/developers/" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/developers/" hreflang="pl" lang="pl">Polski</a> <a href="/ru/developers/" hreflang="ru" lang="ru">Русский</a> <a href="/zh-Hans/developers/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a> <a href="/ja/developers/" hreflang="ja" lang="ja" aria-current="page">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>研究に基づく音声ソフトウェアです。根拠の範囲、安全上の制限、実験的な利用の境界を明示しています。</p></div>
+<div><h3>システム</h3><a href="/ja/explore/">システムを見る</a><a href="/ja/technology/">信号処理技術</a><a href="/ja/sessions/">セッションと制限</a><a href="/ja/sensory/">身体感覚マップ</a><a href="/ja/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/ja/visual/">視覚レイヤー</a><a href="/ja/developers/">開発者向け</a></div>
+<div><h3>カタログ</h3><a href="/ja/programmes/">プログラム</a><a href="/ja/pricing/">利用料金</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">購入履歴 (English)</a><a href="/ja/collections/">コレクション</a><a href="/ja/licence/">ファイルのライセンス</a><a href="https://app.fluctara.com/session" hreflang="en">アプリを開く (English)</a></div>
+<div><h3>信頼</h3><a href="/ja/evidence-architecture/">エビデンスの構成</a><a href="/ja/evidence/">Evidence Lens</a><a href="/ja/reliability/">信頼性</a><a href="/ja/safety/">安全性</a><a href="/ja/data-and-privacy/">データとプライバシー</a></div>
+<div><h3>ヘルプと法的情報</h3><a href="/ja/about/">私たちについて</a><a href="/ja/statistics/">統計データ</a><a href="/ja/faq/">よくある質問</a><a href="mailto:protoscience@anulum.li">サポートに問い合わせる</a><a href="/ja/accessibility.html">アクセシビリティ</a><a href="/ja/privacy-policy.html">プライバシーポリシー</a><a href="/ja/terms.html">サービス利用規約</a><a href="/ja/terms-of-sale/">販売条件</a><a href="/ja/statutory-rights/">法律で定められた権利</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">契約の撤回はこちら (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>スイスの技術</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>スイスで設計</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/ja/developers/">
+<span>Fluctara をすすめる</span>
+<button type="button" data-share-native="" hidden="">共有</button>
+<button type="button" data-share-copy="" hidden="">リンクをコピー</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fja%2Fdevelopers%2F">リンクをメールで送信</a>
+<input type="text" aria-label="共有用リンク" value="https://fluctara.com/ja/developers/" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/ja/js/share.js" defer=""></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-public-topic-v1 -->
+<html lang="pl" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>Dla programistów — API, wiersz poleceń i interfejsy integracji</title>
+<meta name="description" content="Fluctara udostępnia interfejsy programistyczne. Poznaj API HTTP, wiersz poleceń do obsługi systemu, kontrakty z określonymi typami oraz warunki licencji dla własnych projektów.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dla programistów — API, wiersz poleceń i interfejsy integracji">
+<meta property="og:description" content="Fluctara udostępnia interfejsy programistyczne. Poznaj API HTTP, wiersz poleceń do obsługi systemu, kontrakty z określonymi typami oraz warunki licencji dla własnych projektów.">
+<meta property="og:url" content="https://fluctara.com/pl/developers/">
+<meta property="og:image" content="https://fluctara.com/assets/cards/pl/developers.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Tworzenie oprogramowania na platformie Fluctara. Fluctara udostępnia interfejsy programistyczne. Poznaj API HTTP, wiersz poleceń do obsługi systemu, kontrakty z określonymi typami oraz warunki licencji dla własnych projektów.">
+<meta property="og:locale" content="pl_PL">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Dla programistów — API, wiersz poleceń i interfejsy integracji">
+<meta name="twitter:description" content="Fluctara udostępnia interfejsy programistyczne. Poznaj API HTTP, wiersz poleceń do obsługi systemu, kontrakty z określonymi typami oraz warunki licencji dla własnych projektów.">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/pl/developers.png">
+<meta name="twitter:image:alt" content="Tworzenie oprogramowania na platformie Fluctara. Fluctara udostępnia interfejsy programistyczne. Poznaj API HTTP, wiersz poleceń do obsługi systemu, kontrakty z określonymi typami oraz warunki licencji dla własnych projektów.">
+<link rel="canonical" href="https://fluctara.com/pl/developers/">
+
+
+<link rel="alternate" type="application/atom+xml" title="Aktualności Fluctara" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/topic.css">
+<script src="/pl/js/main.js" defer=""></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://fluctara.com/pl/developers/#webpage", "url": "https://fluctara.com/pl/developers/", "name": "Dla programistów — API, wiersz poleceń i interfejsy integracji", "description": "Fluctara udostępnia interfejsy programistyczne. Poznaj API HTTP, wiersz poleceń do obsługi systemu, kontrakty z określonymi typami oraz warunki licencji dla własnych projektów.", "inLanguage": "pl", "isPartOf": {"@id": "https://fluctara.com/#website"}}]}</script>
+<link rel="alternate" hreflang="en-GB" href="https://fluctara.com/developers/"><link rel="alternate" hreflang="de" href="https://fluctara.com/de/developers/"><link rel="alternate" hreflang="sk" href="https://fluctara.com/sk/developers/"><link rel="alternate" hreflang="fr" href="https://fluctara.com/fr/developers/"><link rel="alternate" hreflang="it" href="https://fluctara.com/it/developers/"><link rel="alternate" hreflang="cs" href="https://fluctara.com/cs/developers/"><link rel="alternate" hreflang="pl" href="https://fluctara.com/pl/developers/"><link rel="alternate" hreflang="ru" href="https://fluctara.com/ru/developers/"><link rel="alternate" hreflang="zh-Hans" href="https://fluctara.com/zh-Hans/developers/"><link rel="alternate" hreflang="ja" href="https://fluctara.com/ja/developers/"><link rel="alternate" hreflang="x-default" href="https://fluctara.com/developers/"><link rel="stylesheet" href="/css/editions.css"></head><body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">Przejdź do treści</a>
+<nav class="nav nav-scrolled" aria-label="Nawigacja główna">
+<div class="container">
+<a href="/pl/" class="nav-brand" aria-label="Strona główna Fluctara">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/pl/technology/">Technologia</a></li>
+<li><a href="/pl/sessions/">Sesje</a></li>
+<li><a href="/pl/sensory/">Sensoryka</a></li>
+<li><a href="/pl/human-holonomic-atlas/">Atlas</a></li>
+<li><a href="/pl/evidence-architecture/">Dowody naukowe</a></li>
+<li><a href="/pl/safety/">Bezpieczeństwo</a></li>
+<li><a href="/pl/programmes/">Programy</a></li>
+<li><a href="/pl/pricing/">Cennik</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">Otwórz aplikację (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="Przełącz na jasny motyw" title="Zmień motyw kolorystyczny"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="Otwórz menu nawigacji" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="topic-main">
+<div class="container">
+<nav class="breadcrumbs" aria-label="Ścieżka nawigacji"><ol itemscope="" itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><a itemprop="item" href="/pl/"><span itemprop="name">Strona główna</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><span itemprop="name">Tworzenie oprogramowania na platformie Fluctara</span><meta itemprop="position" content="2"></li></ol></nav>
+<header class="section-intro topic-header">
+<p class="eyebrow">deweloperzy</p>
+<h1>Tworzenie oprogramowania na platformie Fluctara</h1>
+<p class="topic-lede">Fluctara to przede wszystkim oprogramowanie. Silnik generowania, kompilator protokołów i warstwa pomiarowa są dostępne z poziomu kodu.</p>
+</header>
+</div>
+<div class="container">
+<div class="topic-container">
+<p class="eyebrow"><span>01</span></p>
+<h2>Interfejsy</h2>
+<dl class="topic-rows"><div><dt>API HTTP i WebSocket</dt><dd>Aplikacja i zewnętrzne integracje korzystają ze wspólnych kontraktów REST i WebSocket z określonymi typami danych zamiast nieformalnych ustaleń.</dd></div><div><dt>Przyspieszenie dzięki natywnemu kodowi w Rust</dt><dd>Skompilowane pakiety języka Rust (crates) realizują kluczowe elementy syntezy dźwięku, fizyki SCPN, przetwarzania sygnałów i sterowania w pętli zamkniętej. Równolegle działa implementacja referencyjna w Pythonie. Wspólny zestaw testów automatycznych uruchamia obie implementacje i sprawdza ich zgodność.</dd></div><div><dt>Magistrala sygnałowa przystosowana do czujników (Lab)</dt><dd>Eksperymentalny przesył tętna przez Bluetooth LE (0x2A37) i adaptacja w pętli zamkniętej na podstawie HRV (Lab, Premium) wykorzystują wspólny kontrakt SignalFrame i deterministyczny komponent SensorProjector. Oddychanie w wyznaczonym rytmie jest dostępne we wszystkich planach. Projekt pozwala podłączać adaptery EEG (LSL, BrainFlow) i urządzeń noszonych na ciele po weryfikacji każdego połączenia ze sprzętem.</dd></div><div><dt>Wiersz poleceń</dt><dd>Oprócz generowania sesji i kontroli na syntetycznych danych odniesienia dostępne są polecenia do obsługi usługi. Obejmują sprawdzone kopie zapasowe, próby przywracania danych i wznawiania pracy, spis i testy tras audio, migrację i eksport materiałów dowodowych oraz testy zgodności z przygotowanymi danymi.</dd></div></dl>
+<p class="eyebrow"><span>02</span></p>
+<h2>Punkty wejścia w wierszu poleceń</h2>
+<p>Dołączone polecenie fluctara zapewnia jeden punkt dostępu do serwera, deterministycznego generowania dźwięku, kontroli syntetycznych, testów zgodności z przygotowanymi danymi i zabezpieczeń środowiska produkcyjnego.</p>
+<dl class="topic-rows"><div><dt>fluctara serve</dt><dd>Uruchamia serwer HTTP i WebSocket oparty na FastAPI.</dd></div><div><dt>fluctara generate</dt><dd>Generuje binauralny plik WAV według podanych parametrów częstotliwości nośnej, częstotliwości dudnień, amplitudy, czasu trwania, częstotliwości próbkowania i głębi bitowej (16, 24 lub 32 bity). Opcjonalnie można dodać szum barwny (biały, różowy, brązowy, niebieski lub fioletowy).</dd></div><div><dt>fluctara calibrate</dt><dd>Sprawdza moc w pasmach EEG na syntetycznych danych odniesienia z ustalonym ziarnem generatora, dla wybranego czasu trwania i częstotliwości próbkowania, bez podłączania urządzeń.</dd></div><div><dt>fluctara conformance i edge-sync</dt><dd>Ponownie uruchamia zestaw testów zgodności adaptera urządzenia lub scenariusz synchronizacji smartwatcha jako węzła brzegowego i generuje kanoniczne potwierdzenie w formacie JSON.</dd></div><div><dt>fluctara ops</dt><dd>Zweryfikowane kopie zapasowe SQLite, kontrole przywracania i zabezpieczenia migracji w środowisku przedprodukcyjnym. Ponadto szyfrowane pakiety odzyskiwania niezależne od dostawcy i ćwiczenia z odzyskiwania danych, spis i testy tras audio, migracja i eksport materiałów dowodowych oraz kontrola dostarczania poczty.</dd></div></dl>
+<p class="eyebrow"><span>03</span></p>
+<h2>Licencjonowanie</h2>
+<p>Kod źródłowy jest dostępny na licencji GNU Affero General Public License w wersji 3 lub nowszej. Jeśli udostępniasz zmodyfikowaną wersję jako usługę sieciową, obowiązuje Cię klauzula sieciowa AGPL. Jeśli AGPL nie odpowiada Twoim potrzebom, dostępna jest licencja komercyjna. Napisz na adres protoscience@anulum.li.</p>
+<p class="eyebrow"><span>04</span></p>
+<h2>Odtwarzalność jako wymóg projektowy</h2>
+<p>Przy tych samych parametrach i tym samym ziarnie generatora dźwięk jest deterministyczny. Raport jakości jest powiązany ze skrótem potwierdzenia weryfikacji. Osoba integrująca system może sprawdzić, czy otrzymany plik odpowiada opisanemu.</p>
+<aside class="topic-boundary" aria-label="Podane ograniczenia">
+<h2>Czego nie twierdzimy na tej stronie</h2>
+<p>Szczegóły interfejsów zmieniają się między wersjami. Ta strona przedstawia ich ogólny zarys. Wiążąca specyfikacja jest dołączona do używanej wersji.</p>
+</aside>
+<nav class="topic-related" aria-label="Powiązane strony">
+<h2>Kontynuuj</h2>
+<ul><li><a href="/manual/">Podręcznik do każdej wersji</a></li><li><a href="/pl/technology/">Co generuje silnik dźwiękowy</a></li><li><a href="/pl/reliability/">Opublikowana dokumentacja techniczna</a></li><li><a href="/pl/about/">Licencjonowanie i kontakt</a></li></ul>
+</nav>
+</div>
+</div>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/developers/" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/developers/" hreflang="de" lang="de">Deutsch</a> <a href="/sk/developers/" hreflang="sk" lang="sk">Slovenčina</a> <a href="/fr/developers/" hreflang="fr" lang="fr">Français</a> <a href="/it/developers/" hreflang="it" lang="it">Italiano</a> <a href="/cs/developers/" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/developers/" hreflang="pl" lang="pl" aria-current="page">Polski</a> <a href="/ru/developers/" hreflang="ru" lang="ru">Русский</a> <a href="/zh-Hans/developers/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a> <a href="/ja/developers/" hreflang="ja" lang="ja">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>Oprogramowanie dźwiękowe oparte na badaniach, z jasno określonym zakresem dowodów, zasadami bezpieczeństwa i granicami zastosowań eksperymentalnych.</p></div>
+<div><h3>System</h3><a href="/pl/explore/">Poznaj system</a><a href="/pl/technology/">Technologia przetwarzania sygnałów</a><a href="/pl/sessions/">Sesje i ograniczenia</a><a href="/pl/sensory/">Mapa sensoryczna ciała</a><a href="/pl/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/pl/visual/">Warstwa wizualna</a><a href="/pl/developers/">Dla programistów</a></div>
+<div><h3>Katalog</h3><a href="/pl/programmes/">Programy</a><a href="/pl/pricing/">Cennik</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">Moje zakupy (English)</a><a href="/pl/collections/">Kolekcje</a><a href="/pl/licence/">Licencja na plik</a><a href="https://app.fluctara.com/session" hreflang="en">Otwórz aplikację (English)</a></div>
+<div><h3>Zaufanie</h3><a href="/pl/evidence-architecture/">Struktura bazy dowodów</a><a href="/pl/evidence/">Evidence Lens</a><a href="/pl/reliability/">Niezawodność</a><a href="/pl/safety/">Bezpieczeństwo</a><a href="/pl/data-and-privacy/">Dane i prywatność</a></div>
+<div><h3>Pomoc i informacje prawne</h3><a href="/pl/about/">O nas</a><a href="/pl/statistics/">Statystyki</a><a href="/pl/faq/">Częste pytania</a><a href="mailto:protoscience@anulum.li">Skontaktuj się z pomocą techniczną</a><a href="/pl/accessibility.html">Dostępność</a><a href="/pl/privacy-policy.html">Polityka prywatności</a><a href="/pl/terms.html">Warunki świadczenia usług</a><a href="/pl/terms-of-sale/">Warunki sprzedaży</a><a href="/pl/statutory-rights/">Prawa ustawowe</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">Odstąp od umowy tutaj (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>Technologia szwajcarska</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>Opracowano w Szwajcarii</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/pl/developers/">
+<span>Poleć Fluctara</span>
+<button type="button" data-share-native="" hidden="">Udostępnij</button>
+<button type="button" data-share-copy="" hidden="">Kopiuj link</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fpl%2Fdevelopers%2F">Wyślij link e-mailem</a>
+<input type="text" aria-label="Link do udostępnienia" value="https://fluctara.com/pl/developers/" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/pl/js/share.js" defer=""></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-research-atlas-v1 -->
+<html lang="ja" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>動きと各位相のマスクの比較 — Human Holonomic Atlas</title>
+<meta name="description" content="共通の実空間格子上の距離を使って、各位相の予測境界と観測境界を比較します。">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="動きと各位相のマスクの比較 — Human Holonomic Atlas">
+<meta property="og:description" content="共通の実空間格子上の距離を使って、各位相の予測境界と観測境界を比較します。">
+<meta property="og:url" content="https://fluctara.com/ja/human-holonomic-atlas/validation.html">
+<meta property="og:image" content="https://fluctara.com/assets/cards/ja/human-holonomic-atlas--validation-html.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="動きと各位相のマスクの比較. 共通の実空間格子上の距離を使って、各位相の予測境界と観測境界を比較します。">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="動きと各位相のマスクの比較 — Human Holonomic Atlas">
+<meta name="twitter:description" content="共通の実空間格子上の距離を使って、各位相の予測境界と観測境界を比較します。">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/ja/human-holonomic-atlas--validation-html.png">
+<meta name="twitter:image:alt" content="動きと各位相のマスクの比較. 共通の実空間格子上の距離を使って、各位相の予測境界と観測境界を比較します。">
+<link rel="canonical" href="https://fluctara.com/ja/human-holonomic-atlas/validation.html">
+
+
+<link rel="alternate" type="application/atom+xml" title="Fluctara の更新情報" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/atlas-validation.css">
+<script src="/ja/js/main.js" defer=""></script>
+<script src="/js/atlas-validation.js" defer=""></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://fluctara.com/ja/human-holonomic-atlas/validation.html#webpage", "url": "https://fluctara.com/ja/human-holonomic-atlas/validation.html", "name": "動きと各位相のマスクの比較 — Human Holonomic Atlas", "description": "共通の実空間格子上の距離を使って、各位相の予測境界と観測境界を比較します。", "inLanguage": "ja", "isPartOf": {"@id": "https://fluctara.com/#website"}}]}</script>
+<link rel="stylesheet" href="/css/atlas-theme.css">
+<link rel="alternate" hreflang="en-GB" href="https://fluctara.com/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="de" href="https://fluctara.com/de/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="sk" href="https://fluctara.com/sk/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="fr" href="https://fluctara.com/fr/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="it" href="https://fluctara.com/it/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="cs" href="https://fluctara.com/cs/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="pl" href="https://fluctara.com/pl/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="ru" href="https://fluctara.com/ru/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="zh-Hans" href="https://fluctara.com/zh-Hans/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="ja" href="https://fluctara.com/ja/human-holonomic-atlas/validation.html"><link rel="alternate" hreflang="x-default" href="https://fluctara.com/human-holonomic-atlas/validation.html"><link rel="stylesheet" href="/css/editions.css"></head>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Local phase mask validation. -->
+<body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">本文へ移動</a>
+<nav class="nav nav-scrolled" aria-label="メインナビゲーション">
+<div class="container">
+<a href="/ja/" class="nav-brand" aria-label="Fluctara ホーム">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/ja/technology/">テクノロジー</a></li>
+<li><a href="/ja/sessions/">セッション</a></li>
+<li><a href="/ja/sensory/">感覚</a></li>
+<li><a href="/ja/human-holonomic-atlas/">アトラス</a></li>
+<li><a href="/ja/evidence-architecture/">エビデンス</a></li>
+<li><a href="/ja/safety/">安全性</a></li>
+<li><a href="/ja/programmes/">プログラム</a></li>
+<li><a href="/ja/pricing/">利用料金</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">アプリを開く (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="ライトテーマに切り替える" title="カラーテーマを切り替える"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="ナビゲーションを開く" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="atlas-workspace">
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="/ja/human-holonomic-atlas/">概要</a><a href="/ja/human-holonomic-atlas/body.html">全身の断面</a><a href="/ja/human-holonomic-atlas/conditions.html">水分状態と温度</a><a href="/ja/human-holonomic-atlas/motion.html">位相間の動き</a><span>研究ツール</span><a href="/ja/human-holonomic-atlas/interior.html">断面ごとの臓器の動き</a><a href="/ja/human-holonomic-atlas/validation.html" aria-current="page">動きと各位相のマスクの比較</a><a href="/ja/human-holonomic-atlas/cohort.html">スキャンペア別のランドマーク誤差</a><a href="/ja/human-holonomic-atlas/review.html">CT 表面の確認</a></nav>
+<p class="atlas-save"><a href="/human-holonomic-atlas/offline/validation.html.txt" download="validation.html">ビューアーをオフライン用に保存</a></p>
+<h1>動きと各位相のマスクの比較</h1>
+<p>予測境界と各対象マスクに見える境界面を比較します。距離が小さいほど一致度が高くなります。対象マスクはモデルの学習に使いません。</p>
+<div class="tools"><button type="button" id="load" disabled="">比較結果を開く</button><input hidden="" id="file" disabled="" type="file" accept=".json" aria-label="比較結果の JSON"><button type="button" hidden="" id="clear">消去してサンプルに戻す</button><span>ローカル JSON ファイル · 最大 256 KiB</span></div>
+<p id="message" role="alert"></p>
+<div id="review" hidden="">
+<p id="source"></p>
+<p class="warn" id="edge"></p>
+<div class="tools"><label>指標 <select id="metric"><option value="mean_mm">平均境界間距離</option><option value="hd95_mm">HD95 境界間距離</option><option value="held_out_mean_mm">検証用に除外した点の平均誤差</option></select></label>
+<label>対象位相 <select id="phase"></select></label></div>
+<dl id="stats"></dl>
+<section><h2 id="heading"></h2>
+<div id="chart"></div>
+<p id="sample"></p></section>
+<section><h2>対象位相別 · mm</h2><div class="scroll"><table><thead><tr><th>フェーズ</th><th>変更なし</th><th>剛体</th><th>剛体 + 局所</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="result" aria-live="polite"></p></section>
+</div>
+<details><summary>比較結果の解釈</summary>
+<p>レポートの生成に使用するツールは <code>scripts/validate_sensory_motion.py</code>。参照マスクと対象マスクで同じ構造を選び、同一の実空間格子とランドマーク座標系を使ってください。ビューアーはメモリー上でレポートの整合性を確認します。同一性やセグメンテーションの品質は検証できません。</p>
+<p>境界の各標本点は、選択したラベルに一方だけが属する隣接ボクセルの間にあります。画像端に人工的な表面は作りません。端の余白によって元の格子の端に近い照合点を除きます。各点は反対側の集合で観測された最も近い境界面に対応付けます。標本点の重みはボクセルの面の広さにかかわらず一定です。</p>
+<p>平均距離は両方向の平均です。HD95 には各方向の第 95 百分位数の大きい方を使います。検証用に除外した点は当てはめに使いません。集計では各対象位相を同じ重みで扱います。これらの測定では組織内部の対応やセンサーの精度を確定できません。</p></details>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/human-holonomic-atlas/validation.html" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/human-holonomic-atlas/validation.html" hreflang="de" lang="de">Deutsch</a> <a href="/sk/human-holonomic-atlas/validation.html" hreflang="sk" lang="sk">Slovenčina</a> <a href="/fr/human-holonomic-atlas/validation.html" hreflang="fr" lang="fr">Français</a> <a href="/it/human-holonomic-atlas/validation.html" hreflang="it" lang="it">Italiano</a> <a href="/cs/human-holonomic-atlas/validation.html" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/human-holonomic-atlas/validation.html" hreflang="pl" lang="pl">Polski</a> <a href="/ru/human-holonomic-atlas/validation.html" hreflang="ru" lang="ru">Русский</a> <a href="/zh-Hans/human-holonomic-atlas/validation.html" hreflang="zh-Hans" lang="zh-Hans">简体中文</a> <a href="/ja/human-holonomic-atlas/validation.html" hreflang="ja" lang="ja" aria-current="page">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>研究に基づく音声ソフトウェアです。根拠の範囲、安全上の制限、実験的な利用の境界を明示しています。</p></div>
+<div><h3>システム</h3><a href="/ja/explore/">システムを見る</a><a href="/ja/technology/">信号処理技術</a><a href="/ja/sessions/">セッションと制限</a><a href="/ja/sensory/">身体感覚マップ</a><a href="/ja/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/ja/visual/">視覚レイヤー</a><a href="/ja/developers/">開発者向け</a></div>
+<div><h3>カタログ</h3><a href="/ja/programmes/">プログラム</a><a href="/ja/pricing/">利用料金</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">購入履歴 (English)</a><a href="/ja/collections/">コレクション</a><a href="/ja/licence/">ファイルのライセンス</a><a href="https://app.fluctara.com/session" hreflang="en">アプリを開く (English)</a></div>
+<div><h3>信頼</h3><a href="/ja/evidence-architecture/">エビデンスの構成</a><a href="/ja/evidence/">Evidence Lens</a><a href="/ja/reliability/">信頼性</a><a href="/ja/safety/">安全性</a><a href="/ja/data-and-privacy/">データとプライバシー</a></div>
+<div><h3>ヘルプと法的情報</h3><a href="/ja/about/">私たちについて</a><a href="/ja/statistics/">統計データ</a><a href="/ja/faq/">よくある質問</a><a href="mailto:protoscience@anulum.li">サポートに問い合わせる</a><a href="/ja/accessibility.html">アクセシビリティ</a><a href="/ja/privacy-policy.html">プライバシーポリシー</a><a href="/ja/terms.html">サービス利用規約</a><a href="/ja/terms-of-sale/">販売条件</a><a href="/ja/statutory-rights/">法律で定められた権利</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">契約の撤回はこちら (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>スイスの技術</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>スイスで設計</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/ja/human-holonomic-atlas/validation.html">
+<span>Fluctara をすすめる</span>
+<button type="button" data-share-native="" hidden="">共有</button>
+<button type="button" data-share-copy="" hidden="">リンクをコピー</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fja%2Fhuman-holonomic-atlas%2Fvalidation.html">リンクをメールで送信</a>
+<input type="text" aria-label="共有用リンク" value="https://fluctara.com/ja/human-holonomic-atlas/validation.html" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/ja/js/share.js" defer=""></script>
+</body>
+</html>

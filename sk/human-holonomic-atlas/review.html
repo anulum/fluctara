@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-research-atlas-v1 -->
+<html lang="sk" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>Kontrola povrchov z CT · Human Holonomic Atlas · FLUCTARA</title>
+<meta name="description" content="Skontrolujte miestne vzdialenosti povrchov z CT medzi navrhnutou maskou orgánu a referenčnou maskou bez nahrávania osobného skenu na server.">
+<meta name="robots" content="noindex,follow">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kontrola povrchov z CT · Human Holonomic Atlas · FLUCTARA">
+<meta property="og:description" content="Skontrolujte miestne vzdialenosti povrchov z CT medzi navrhnutou maskou orgánu a referenčnou maskou bez nahrávania osobného skenu na server.">
+<meta property="og:url" content="https://fluctara.com/sk/human-holonomic-atlas/review.html">
+<meta property="og:image" content="https://fluctara.com/assets/cards/sk/human-holonomic-atlas--review-html.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Kontrola povrchov z CT. Skontrolujte miestne vzdialenosti povrchov z CT medzi navrhnutou maskou orgánu a referenčnou maskou bez nahrávania osobného skenu na server.">
+<meta property="og:locale" content="sk_SK">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Kontrola povrchov z CT · Human Holonomic Atlas · FLUCTARA">
+<meta name="twitter:description" content="Skontrolujte miestne vzdialenosti povrchov z CT medzi navrhnutou maskou orgánu a referenčnou maskou bez nahrávania osobného skenu na server.">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/sk/human-holonomic-atlas--review-html.png">
+<meta name="twitter:image:alt" content="Kontrola povrchov z CT. Skontrolujte miestne vzdialenosti povrchov z CT medzi navrhnutou maskou orgánu a referenčnou maskou bez nahrávania osobného skenu na server.">
+<link rel="alternate" type="application/atom+xml" title="Novinky o Fluctara" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/atlas-review.css">
+<script src="/sk/js/main.js" defer=""></script>
+<script src="/js/atlas-review.js" defer=""></script>
+<link rel="stylesheet" href="/css/atlas-theme.css">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="/css/editions.css"></head>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Offline segmentation surface review -->
+<body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">Preskočiť na obsah</a>
+<nav class="nav nav-scrolled" aria-label="Hlavná navigácia">
+<div class="container">
+<a href="/sk/" class="nav-brand" aria-label="Domovská stránka Fluctara">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/sk/technology/">Technológia</a></li>
+<li><a href="/sk/sessions/">Relácie</a></li>
+<li><a href="/sk/sensory/">Senzorika</a></li>
+<li><a href="/sk/human-holonomic-atlas/">Atlas</a></li>
+<li><a href="/sk/evidence-architecture/">Dôkazy</a></li>
+<li><a href="/sk/safety/">Bezpečnosť</a></li>
+<li><a href="/sk/programmes/">Programy</a></li>
+<li><a href="/sk/pricing/">Cenník</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">Otvoriť aplikáciu (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="Prepnúť na svetlý motív" title="Prepnúť farebný motív"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="Otvoriť navigáciu" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="atlas-workspace">
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="/sk/human-holonomic-atlas/">Prehľad</a><a href="/sk/human-holonomic-atlas/body.html">Rezy celým telom</a><a href="/sk/human-holonomic-atlas/conditions.html">Hydratácia a teplota</a><a href="/sk/human-holonomic-atlas/motion.html">Pohyb v jednotlivých fázach</a><span>Výskumné nástroje</span><a href="/sk/human-holonomic-atlas/interior.html">Pohyb orgánu podľa rezu</a><a href="/sk/human-holonomic-atlas/validation.html">Porovnanie pohybu s maskami jednotlivých fáz</a><a href="/sk/human-holonomic-atlas/cohort.html">Chyba orientačných bodov podľa dvojice skenov</a><a href="/sk/human-holonomic-atlas/review.html" aria-current="page">Kontrola povrchov z CT</a></nav>
+<p class="atlas-save"><a href="/human-holonomic-atlas/offline/review.html.txt" download="review.html">Uložiť prehliadač údajov na použitie offline</a></p>
+<h1>Kontrola povrchov z CT</h1>
+<section id="intro">
+<h2>Porovnať navrhnutú masku orgánu s referenčnou maskou</h2>
+<p>Otvorte správu HTML vytvorenú príkazom <code>compare_sensory_masks.py --surface-map</code>. Každý povrch môžete otáčať, skúmať jednotlivé body a nájsť najväčšiu medzeru v oboch smeroch.</p>
+<p lang="en" translate="no">Only map data is read. Files stay on this device. Use reports from a trusted source and confirm that both masks belong to the same scan. This view does not control sensors or stimulation.</p>
+</section>
+<div class="row">
+<button type="button" id="load" disabled="">Otvoriť mapu povrchu</button>
+<input hidden="" type="file" id="file" disabled="" aria-label="Mapa povrchu (HTML)" accept=".html,text/html">
+<button type="button" id="clear" hidden="">Vymazať a obnoviť príklad</button>
+<small>Miestny súbor HTML · do 48 MiB</small>
+</div>
+<p role="status" id="message"></p>
+<div id="review" hidden="">
+<nav id="organs" aria-label="Orgán"></nav>
+<div class="atlas-page">
+<article>
+<div class="row"><strong id="title"></strong><div class="views">
+<button type="button" id="front">Spredu</button><button type="button" id="back">Zozadu</button><button type="button" id="side">Sprava</button><button type="button" id="top">Zhora</button>
+</div></div>
+<canvas tabindex="0" aria-label="Otáčajte pomocou šípok na klávesnici. Bod vyberte kliknutím." id="map"></canvas>
+<div class="zoom"><button type="button" id="out" aria-label="Oddialiť">−</button><output id="ratio">1×</output><button type="button" id="in" aria-label="Priblížiť vybranú dvojicu">+</button><button type="button" id="reset">Prispôsobiť zobrazenie orgánu</button></div>
+<small>Otáčajte ťahaním alebo šípkami na klávesnici. Vyberte bod a pozrite si jeho najbližší náprotivok. Farba označuje vzdialenosť v mm.</small>
+<div class="scale"></div><div class="row" id="ticks"></div>
+</article>
+<aside>
+<label>Smer merania<select id="direction">
+<option value="candidate">Návrh → referencia</option><option value="reference">Referencia → návrh</option></select></label>
+<div id="point" aria-live="polite"><small id="status"></small><div id="distance"></div><div id="coordinates"></div></div>
+<button type="button" id="peak">Zobraziť najväčšiu medzeru v tomto smere</button>
+<div><label for="cutoff" class="row">Zvýrazniť od <output id="value"></output></label>
+<input id="cutoff" type="range" min="0" step="0.1" value="0">
+<small id="count"></small></div>
+<dl><dt>Prekrytie podľa Dicea</dt><dd id="dice"></dd><dt>Vzdialenosť ťažísk</dt><dd id="centroid"></dd><dt>HD95</dt><dd id="hd"></dd><dt>Maximum v oboch smeroch</dt><dd id="maximum"></dd></dl>
+</aside>
+</div>
+<p id="notice">Tieto vzdialenosti merajú rozdiely medzi dvoma maskami. Nepredpovedajú chybu nového skenu ani presnosť umiestnenia snímača.</p>
+<details><summary>Ako čítať mapu</summary>
+<p>Kruh označuje stred hraničného voxela. Krížik označuje jeho najbližší náprotivok na druhom povrchu podľa exportu. Značky môžu presvitať cez povrch. Do počtu sa zahŕňa aj odvrátená strana. Indexy voxelov I, J a K sa začínajú od nuly. R, A a S označujú anatomický smer doprava, dopredu a nahor.</p>
+<p>Diceov koeficient meria prekrytie objemov od 0 do 1. HD95 je väčšia z dvoch hodnôt 95. percentilu vypočítaných pre jednotlivé smery. Maximum z oboch smerov je Hausdorffova vzdialenosť. Farebná škála je pre všetky orgány spoločná. Zmena prahu zvýraznenia neovplyvní namerané hodnoty.</p>
+<p>Dvojicu bodov skontrolujte na pôvodnom skene. Správa obsahuje prepojenia, prekrytie a ťažiská. Prehliadač nedokáže overiť totožnosť zdroja ani kvalitu segmentácie.</p>
+</details>
+</div>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/human-holonomic-atlas/review.html" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/human-holonomic-atlas/review.html" hreflang="de" lang="de">Deutsch</a> <a href="/sk/human-holonomic-atlas/review.html" hreflang="sk" lang="sk" aria-current="page">Slovenčina</a> <a href="/fr/human-holonomic-atlas/review.html" hreflang="fr" lang="fr">Français</a> <a href="/it/human-holonomic-atlas/review.html" hreflang="it" lang="it">Italiano</a> <a href="/cs/human-holonomic-atlas/review.html" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/human-holonomic-atlas/review.html" hreflang="pl" lang="pl">Polski</a> <a href="/ru/human-holonomic-atlas/review.html" hreflang="ru" lang="ru">Русский</a> <a href="/zh-Hans/human-holonomic-atlas/review.html" hreflang="zh-Hans" lang="zh-Hans">简体中文</a> <a href="/ja/human-holonomic-atlas/review.html" hreflang="ja" lang="ja">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>Zvukový softvér vychádzajúci z výskumu s jasne vymedzenými hranicami dôkazov, bezpečnosti a experimentálneho použitia.</p></div>
+<div><h3>Systém</h3><a href="/sk/explore/">Preskúmať systém</a><a href="/sk/technology/">Technológia spracovania signálu</a><a href="/sk/sessions/">Relácie a limity</a><a href="/sk/sensory/">Senzorická mapa tela</a><a href="/sk/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/sk/visual/">Vizuálna vrstva</a><a href="/sk/developers/">Pre vývojárov</a></div>
+<div><h3>Katalóg</h3><a href="/sk/programmes/">Programy</a><a href="/sk/pricing/">Cenník</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">Moje nákupy (English)</a><a href="/sk/collections/">Zbierky</a><a href="/sk/licence/">Licencia na súbor</a><a href="https://app.fluctara.com/session" hreflang="en">Otvoriť aplikáciu (English)</a></div>
+<div><h3>Dôvera</h3><a href="/sk/evidence-architecture/">Štruktúra dôkazov</a><a href="/sk/evidence/">Evidence Lens</a><a href="/sk/reliability/">Spoľahlivosť</a><a href="/sk/safety/">Bezpečnosť</a><a href="/sk/data-and-privacy/">Údaje a súkromie</a></div>
+<div><h3>Pomoc a právne informácie</h3><a href="/sk/about/">O nás</a><a href="/sk/statistics/">Štatistika</a><a href="/sk/faq/">Časté otázky</a><a href="mailto:protoscience@anulum.li">Kontaktovať podporu</a><a href="/sk/accessibility.html">Prístupnosť</a><a href="/sk/privacy-policy.html">Zásady ochrany osobných údajov</a><a href="/sk/terms.html">Podmienky používania služby</a><a href="/sk/terms-of-sale/">Podmienky predaja</a><a href="/sk/statutory-rights/">Zákonné práva</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">Tu môžete odstúpiť od zmluvy (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>Švajčiarska technológia</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>Vyvinuté vo Švajčiarsku</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/sk/human-holonomic-atlas/review.html">
+<span>Odporučiť Fluctara</span>
+<button type="button" data-share-native="" hidden="">Zdieľať</button>
+<button type="button" data-share-copy="" hidden="">Kopírovať odkaz</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fsk%2Fhuman-holonomic-atlas%2Freview.html">Poslať odkaz e-mailom</a>
+<input type="text" aria-label="Odkaz na zdieľanie" value="https://fluctara.com/sk/human-holonomic-atlas/review.html" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/sk/js/share.js" defer=""></script>
+</body>
+</html>

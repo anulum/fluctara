@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-public-topic-v1 -->
+<html lang="pl" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>Sesje i określone ograniczenia – od protokołu do odtwarzanego dźwięku</title>
+<meta name="description" content="Jak przebiega sesja w aplikacji Fluctara – fazy protokołu, dostosowanie czasu, wstępna kontrola aktualnego toru sygnału, kompilacja i zapis transmisji.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sesje i określone ograniczenia – od protokołu do odtwarzanego dźwięku">
+<meta property="og:description" content="Jak przebiega sesja w aplikacji Fluctara – fazy protokołu, dostosowanie czasu, wstępna kontrola aktualnego toru sygnału, kompilacja i zapis transmisji.">
+<meta property="og:url" content="https://fluctara.com/pl/sessions/">
+<meta property="og:image" content="https://fluctara.com/assets/cards/pl/sessions.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Co dzieje się podczas sesji. Jak przebiega sesja w aplikacji Fluctara – fazy protokołu, dostosowanie czasu, wstępna kontrola aktualnego toru sygnału, kompilacja i zapis transmisji.">
+<meta property="og:locale" content="pl_PL">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Sesje i określone ograniczenia – od protokołu do odtwarzanego dźwięku">
+<meta name="twitter:description" content="Jak przebiega sesja w aplikacji Fluctara – fazy protokołu, dostosowanie czasu, wstępna kontrola aktualnego toru sygnału, kompilacja i zapis transmisji.">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/pl/sessions.png">
+<meta name="twitter:image:alt" content="Co dzieje się podczas sesji. Jak przebiega sesja w aplikacji Fluctara – fazy protokołu, dostosowanie czasu, wstępna kontrola aktualnego toru sygnału, kompilacja i zapis transmisji.">
+<link rel="canonical" href="https://fluctara.com/pl/sessions/">
+
+
+<link rel="alternate" type="application/atom+xml" title="Aktualności Fluctara" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/topic.css">
+<script src="/pl/js/main.js" defer=""></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://fluctara.com/pl/sessions/#webpage", "url": "https://fluctara.com/pl/sessions/", "name": "Sesje i określone ograniczenia – od protokołu do odtwarzanego dźwięku", "description": "Jak przebiega sesja w aplikacji Fluctara – fazy protokołu, dostosowanie czasu, wstępna kontrola aktualnego toru sygnału, kompilacja i zapis transmisji.", "inLanguage": "pl", "isPartOf": {"@id": "https://fluctara.com/#website"}}]}</script>
+<link rel="alternate" hreflang="en-GB" href="https://fluctara.com/sessions/"><link rel="alternate" hreflang="de" href="https://fluctara.com/de/sessions/"><link rel="alternate" hreflang="sk" href="https://fluctara.com/sk/sessions/"><link rel="alternate" hreflang="fr" href="https://fluctara.com/fr/sessions/"><link rel="alternate" hreflang="it" href="https://fluctara.com/it/sessions/"><link rel="alternate" hreflang="cs" href="https://fluctara.com/cs/sessions/"><link rel="alternate" hreflang="pl" href="https://fluctara.com/pl/sessions/"><link rel="alternate" hreflang="ru" href="https://fluctara.com/ru/sessions/"><link rel="alternate" hreflang="zh-Hans" href="https://fluctara.com/zh-Hans/sessions/"><link rel="alternate" hreflang="ja" href="https://fluctara.com/ja/sessions/"><link rel="alternate" hreflang="x-default" href="https://fluctara.com/sessions/"><link rel="stylesheet" href="/css/editions.css"></head><body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">Przejdź do treści</a>
+<nav class="nav nav-scrolled" aria-label="Nawigacja główna">
+<div class="container">
+<a href="/pl/" class="nav-brand" aria-label="Strona główna Fluctara">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/pl/technology/">Technologia</a></li>
+<li><a href="/pl/sessions/" aria-current="page">Sesje</a></li>
+<li><a href="/pl/sensory/">Sensoryka</a></li>
+<li><a href="/pl/human-holonomic-atlas/">Atlas</a></li>
+<li><a href="/pl/evidence-architecture/">Dowody naukowe</a></li>
+<li><a href="/pl/safety/">Bezpieczeństwo</a></li>
+<li><a href="/pl/programmes/">Programy</a></li>
+<li><a href="/pl/pricing/">Cennik</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">Otwórz aplikację (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="Przełącz na jasny motyw" title="Zmień motyw kolorystyczny"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="Otwórz menu nawigacji" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="topic-main">
+<div class="container">
+<nav class="breadcrumbs" aria-label="Ścieżka nawigacji"><ol itemscope="" itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><a itemprop="item" href="/pl/"><span itemprop="name">Strona główna</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><span itemprop="name">Co dzieje się podczas sesji</span><meta itemprop="position" content="2"></li></ol></nav>
+<header class="section-intro topic-header">
+<p class="eyebrow">sesje</p>
+<h1>Co dzieje się podczas sesji</h1>
+<p class="topic-lede">Sesja to więcej niż odtworzenie pliku. System dostosowuje protokół do wybranego czasu, sprawdza go w bieżących warunkach, kompiluje do postaci dźwięku i przesyła wraz z zapisem wyniku.</p>
+</header>
+</div>
+<div class="container">
+<div class="topic-container">
+<p class="eyebrow"><span>01</span></p>
+<h2>Protokół określa przebieg niezależnie od czasu trwania</h2>
+<p>Protokół opisuje fazy i sygnały wejściowe każdej z nich. Wybrany czas sesji zmienia długość faz bez przestawiania ani pomijania którejkolwiek z nich. Krótsza sesja zachowuje tę samą strukturę w krótszym czasie, dlatego czas trwania wybierasz z listy.</p>
+<p class="eyebrow"><span>02</span></p>
+<h2>Kontrola wstępna przed kompilacją</h2>
+<p>Przed przygotowaniem sesji system sprawdza, co jest w danej chwili możliwe. Celowo rozróżnia kilka stanów, ponieważ wspólny komunikat „Niedostępne” nie wyjaśniałby przyczyny.</p>
+<dl class="topic-rows"><div><dt>Gotowe</dt><dd>Sesję można skompilować i odtworzyć zgodnie z żądaniem.</dd></div><div><dt>Z ograniczeniami</dt><dd>Sesję można odtworzyć z częścią żądanych ustawień. System wyraźnie wskazuje ograniczenie.</dd></div><div><dt>Niedostępne</dt><dd>Ten tor sygnału nie pozwala na odtworzenie tej sesji.</dd></div><div><dt>Rozłączono</dt><dd>Ten tor sygnału jest obecnie nieosiągalny.</dd></div><div><dt lang="en" translate="no">Unsafe</dt><dd lang="en" translate="no">The combination is refused. This state fails closed: refusing is the default when the check cannot complete.</dd></div></dl>
+<p class="eyebrow"><span>03</span></p>
+<h2>Kompilacja i transmisja</h2>
+<p lang="en" translate="no">Compilation turns the scaled protocol into the exact output for the chosen route, including the supported visual layer where one applies. Stop controls remain available throughout; ending a session is a first-class action, not an interruption of one.</p>
+<p>Zapis transmisji może opisywać, co skompilowano i co zaobserwowano podczas przesyłania. Odpowiada na techniczne pytanie, czy wygenerowano i wysłano dokładnie ten sygnał. Nie mówi nic o słuchaczu.</p>
+<p class="eyebrow"><span>04</span></p>
+<h2>Pokoje wspólnego słuchania</h2>
+<p>Możesz też dołączyć do pokoju prowadzonego z innego konta i po wspólnym odliczaniu słuchać tego samego protokołu. Różnica wskazań zegarów ustalana przez WebSocket synchronizuje lokalne odtwarzanie. Opcjonalnie prowadzący może zmienić protokół lub intensywność odtwarzania (od 0,5 do 1,5 wartości początkowej, zawsze w granicach głośności każdego słuchacza i bez wyłączania wyciszenia).</p>
+<p lang="en" translate="no">Optional response sharing is private by default. Biometric EVS sharing requires an active biometric purpose decision; 1–5 calm and alert self-reports and short check-in notes (visible only to the writer and — when shared with the host or room — the room host) use a separate sharing control that works without biometric consent. Room-level bands (5-point EVS, 0.5-point calm and alert, and 0.1-step synchrony after about three to four minutes of shared scores) appear only when at least three consenting members contribute and remain protected against single-person subtraction.</p>
+<p class="eyebrow"><span>05</span></p>
+<h2>Gotowość funkcji i sprzętu</h2>
+<p>W wykazie funkcji aplikacja podaje etap rozwoju każdego elementu, aby odróżnić prace w toku od udostępnionych narzędzi. Sama obecność kodu źródłowego nie dowodzi wydania. Elementów Lab i funkcji niedostępnych nie sprzedaje się jako gotowych do użytku.</p>
+<dl class="topic-rows"><div><dt>Dostępne</dt><dd>Oddychanie w wyznaczonym rytmie, śledzenie sesji, harmonogram odtwarzania, zapisane ustawienia dźwięku, biblioteka zakupionych plików do pobrania oraz ustawienia bezpieczeństwa konta (uwierzytelnianie dwuskładnikowe TOTP) i prywatności.</dd></div><div><dt>Podgląd</dt><dd>Adaptacyjny odtwarzacz sesji, pokoje wspólnego słuchania (Listen together), studio tonów i mikser wielokanałowy, plany wieloetapowe, generator protokołów, sugestie ARSIS, dzienniki snu i nastroju, analiza ćwiczeń, pogoda kosmiczna NOAA SWPC, obserwatorium COSMIC i galeria nieruchomych obrazów.</dd></div><div><dt>Lab</dt><dd>Integracja czujników tętna Bluetooth LE (0x2A37) oraz urządzeń EEG lub symulowanych (Premium), biofeedback HRV w pętli zamkniętej (Premium), studio cymatyki w czasie rzeczywistym, paszport kalibracji słuchawek i każdego ucha osobno, rytm gamma 40 Hz i rytmy nerwu błędnego, wgląd w EVS, biometrię i zależność theta–gamma, model pojedynczego neuronu, silnik fizyczny SCPN (Pro) i laboratorium geometrii SSGF.</dd></div><div><dt>Niedostępne</dt><dd>Synchronizacja OAuth z dostawcami urządzeń ubieralnych (Oura, WHOOP, Apple Watch), obrazowanie mózgu fNIRS, kontekst ciągłego monitorowania glukozy (CGM), głosowy opis samopoczucia, konwersacyjny trener AI, prognozy samopoczucia, społeczność i platforma handlowa, VR / WebXR, dźwięk przestrzenny 3D, walidacja kliniczna (śledzenie wyników i raportowanie dowodów z rzeczywistej praktyki) oraz SDK dla partnerów.</dd></div></dl>
+<aside class="topic-boundary" aria-label="Podane ograniczenia">
+<h2>Czego nie twierdzimy na tej stronie</h2>
+<p lang="en" translate="no">A delivery record is proof that an exact technical object was produced. It is not proof of a perceptual, therapeutic, or personal outcome, and Fluctara does not present it as one.</p>
+</aside>
+<nav class="topic-related" aria-label="Powiązane strony">
+<h2>Kontynuuj</h2>
+<ul><li><a href="/pl/technology/">Jak powstaje sam sygnał</a></li><li><a href="/pl/evidence-architecture/">Pytania techniczne, badawcze i osobiste</a></li><li><a href="/pl/data-and-privacy/">Co jest zapisywane podczas sesji</a></li></ul>
+</nav>
+</div>
+</div>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/sessions/" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/sessions/" hreflang="de" lang="de">Deutsch</a> <a href="/sk/sessions/" hreflang="sk" lang="sk">Slovenčina</a> <a href="/fr/sessions/" hreflang="fr" lang="fr">Français</a> <a href="/it/sessions/" hreflang="it" lang="it">Italiano</a> <a href="/cs/sessions/" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/sessions/" hreflang="pl" lang="pl" aria-current="page">Polski</a> <a href="/ru/sessions/" hreflang="ru" lang="ru">Русский</a> <a href="/zh-Hans/sessions/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a> <a href="/ja/sessions/" hreflang="ja" lang="ja">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>Oprogramowanie dźwiękowe oparte na badaniach, z jasno określonym zakresem dowodów, zasadami bezpieczeństwa i granicami zastosowań eksperymentalnych.</p></div>
+<div><h3>System</h3><a href="/pl/explore/">Poznaj system</a><a href="/pl/technology/">Technologia przetwarzania sygnałów</a><a href="/pl/sessions/">Sesje i ograniczenia</a><a href="/pl/sensory/">Mapa sensoryczna ciała</a><a href="/pl/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/pl/visual/">Warstwa wizualna</a><a href="/pl/developers/">Dla programistów</a></div>
+<div><h3>Katalog</h3><a href="/pl/programmes/">Programy</a><a href="/pl/pricing/">Cennik</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">Moje zakupy (English)</a><a href="/pl/collections/">Kolekcje</a><a href="/pl/licence/">Licencja na plik</a><a href="https://app.fluctara.com/session" hreflang="en">Otwórz aplikację (English)</a></div>
+<div><h3>Zaufanie</h3><a href="/pl/evidence-architecture/">Struktura bazy dowodów</a><a href="/pl/evidence/">Evidence Lens</a><a href="/pl/reliability/">Niezawodność</a><a href="/pl/safety/">Bezpieczeństwo</a><a href="/pl/data-and-privacy/">Dane i prywatność</a></div>
+<div><h3>Pomoc i informacje prawne</h3><a href="/pl/about/">O nas</a><a href="/pl/statistics/">Statystyki</a><a href="/pl/faq/">Częste pytania</a><a href="mailto:protoscience@anulum.li">Skontaktuj się z pomocą techniczną</a><a href="/pl/accessibility.html">Dostępność</a><a href="/pl/privacy-policy.html">Polityka prywatności</a><a href="/pl/terms.html">Warunki świadczenia usług</a><a href="/pl/terms-of-sale/">Warunki sprzedaży</a><a href="/pl/statutory-rights/">Prawa ustawowe</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">Odstąp od umowy tutaj (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>Technologia szwajcarska</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>Opracowano w Szwajcarii</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/pl/sessions/">
+<span>Poleć Fluctara</span>
+<button type="button" data-share-native="" hidden="">Udostępnij</button>
+<button type="button" data-share-copy="" hidden="">Kopiuj link</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fpl%2Fsessions%2F">Wyślij link e-mailem</a>
+<input type="text" aria-label="Link do udostępnienia" value="https://fluctara.com/pl/sessions/" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/pl/js/share.js" defer=""></script>
+</body>
+</html>

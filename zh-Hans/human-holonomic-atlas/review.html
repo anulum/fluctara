@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-research-atlas-v1 -->
+<html lang="zh-Hans" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>CT 表面检查 · Human Holonomic Atlas · FLUCTARA</title>
+<meta name="description" content="查看候选器官掩膜与参考掩膜之间的 CT 局部表面距离，无须上传个人扫描图像。">
+<meta name="robots" content="noindex,follow">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CT 表面检查 · Human Holonomic Atlas · FLUCTARA">
+<meta property="og:description" content="查看候选器官掩膜与参考掩膜之间的 CT 局部表面距离，无须上传个人扫描图像。">
+<meta property="og:url" content="https://fluctara.com/zh-Hans/human-holonomic-atlas/review.html">
+<meta property="og:image" content="https://fluctara.com/assets/cards/zh-Hans/human-holonomic-atlas--review-html.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CT 表面检查. 查看候选器官掩膜与参考掩膜之间的 CT 局部表面距离，无须上传个人扫描图像。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="CT 表面检查 · Human Holonomic Atlas · FLUCTARA">
+<meta name="twitter:description" content="查看候选器官掩膜与参考掩膜之间的 CT 局部表面距离，无须上传个人扫描图像。">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/zh-Hans/human-holonomic-atlas--review-html.png">
+<meta name="twitter:image:alt" content="CT 表面检查. 查看候选器官掩膜与参考掩膜之间的 CT 局部表面距离，无须上传个人扫描图像。">
+<link rel="alternate" type="application/atom+xml" title="Fluctara 动态" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/atlas-review.css">
+<script src="/zh-Hans/js/main.js" defer=""></script>
+<script src="/js/atlas-review.js" defer=""></script>
+<link rel="stylesheet" href="/css/atlas-theme.css">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="/css/editions.css"></head>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Offline segmentation surface review -->
+<body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">跳转到内容</a>
+<nav class="nav nav-scrolled" aria-label="主导航">
+<div class="container">
+<a href="/zh-Hans/" class="nav-brand" aria-label="Fluctara 首页">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/zh-Hans/technology/">技术</a></li>
+<li><a href="/zh-Hans/sessions/">体验</a></li>
+<li><a href="/zh-Hans/sensory/">感官</a></li>
+<li><a href="/zh-Hans/human-holonomic-atlas/">图谱</a></li>
+<li><a href="/zh-Hans/evidence-architecture/">证据</a></li>
+<li><a href="/zh-Hans/safety/">安全性</a></li>
+<li><a href="/zh-Hans/programmes/">节目</a></li>
+<li><a href="/zh-Hans/pricing/">定价</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">打开应用 (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="切换到浅色主题" title="切换颜色主题"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="atlas-workspace">
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="/zh-Hans/human-holonomic-atlas/">概览</a><a href="/zh-Hans/human-holonomic-atlas/body.html">全身切面</a><a href="/zh-Hans/human-holonomic-atlas/conditions.html">水合状态与温度</a><a href="/zh-Hans/human-holonomic-atlas/motion.html">各相位间的运动</a><span>研究工具</span><a href="/zh-Hans/human-holonomic-atlas/interior.html">逐层查看器官运动</a><a href="/zh-Hans/human-holonomic-atlas/validation.html">运动与各相位掩膜的比较</a><a href="/zh-Hans/human-holonomic-atlas/cohort.html">按扫描对显示的标志点误差</a><a href="/zh-Hans/human-holonomic-atlas/review.html" aria-current="page">CT 表面检查</a></nav>
+<p class="atlas-save"><a href="/human-holonomic-atlas/offline/review.html.txt" download="review.html">保存查看器以供离线使用</a></p>
+<h1>CT 表面检查</h1>
+<section id="intro">
+<h2>比较候选器官掩膜与参考掩膜</h2>
+<p>打开 HTML 报告，生成命令为 <code>compare_sensory_masks.py --surface-map</code>。您可以旋转各个表面，查看单个点，并查找任一方向上的最大间距。</p>
+<p lang="en" translate="no">Only map data is read. Files stay on this device. Use reports from a trusted source and confirm that both masks belong to the same scan. This view does not control sensors or stimulation.</p>
+</section>
+<div class="row">
+<button type="button" id="load" disabled="">打开表面图</button>
+<input hidden="" type="file" id="file" disabled="" aria-label="表面图 HTML 文件" accept=".html,text/html">
+<button type="button" id="clear" hidden="">清空并恢复示例</button>
+<small>本地 HTML 文件 · 最大 48 MiB</small>
+</div>
+<p role="status" id="message"></p>
+<div id="review" hidden="">
+<nav id="organs" aria-label="器官"></nav>
+<div class="atlas-page">
+<article>
+<div class="row"><strong id="title"></strong><div class="views">
+<button type="button" id="front">前视</button><button type="button" id="back">后视</button><button type="button" id="side">右侧</button><button type="button" id="top">俯视</button>
+</div></div>
+<canvas tabindex="0" aria-label="使用方向键旋转。点击即可选中一个点。" id="map"></canvas>
+<div class="zoom"><button type="button" id="out" aria-label="缩小">−</button><output id="ratio">1×</output><button type="button" id="in" aria-label="放大所选点对">+</button><button type="button" id="reset">适配整个器官</button></div>
+<small>拖动或使用方向键旋转。选择一个点以查看最近的匹配点。颜色表示距离，单位为 mm。</small>
+<div class="scale"></div><div class="row" id="ticks"></div>
+</article>
+<aside>
+<label>测量方向<select id="direction">
+<option value="candidate">候选 → 参考</option><option value="reference">参考 → 候选</option></select></label>
+<div id="point" aria-live="polite"><small id="status"></small><div id="distance"></div><div id="coordinates"></div></div>
+<button type="button" id="peak">显示该方向的最大间距</button>
+<div><label for="cutoff" class="row">高亮阈值 <output id="value"></output></label>
+<input id="cutoff" type="range" min="0" step="0.1" value="0">
+<small id="count"></small></div>
+<dl><dt>Dice 重叠系数</dt><dd id="dice"></dd><dt>质心距离</dt><dd id="centroid"></dd><dt>HD95</dt><dd id="hd"></dd><dt>双向最大值</dt><dd id="maximum"></dd></dl>
+</aside>
+</div>
+<p id="notice">这些距离衡量两个掩膜之间的差异，无法预测新扫描的误差或传感器放置的准确度。</p>
+<details><summary>读图说明</summary>
+<p>圆圈标出边界体素的中心。十字标出导出文件所记录的另一表面上最近的匹配点。标记可能透过表面可见，计数也包含背面。I、J 和 K 为从零开始的体素索引。R、A 和 S 分别表示解剖学右方、前方和上方。</p>
+<p>Dice 系数衡量体积重叠程度，取值为 0 到 1。HD95 取两个方向各自第 95 百分位数中较大的一个。双向最大值即豪斯多夫距离。所有器官共用同一色标。更改高亮阈值不会改变测量结果。</p>
+<p>请用原始扫描图像核对点对。报告提供对应关系、重叠度和质心。查看器无法核实来源身份或分割质量。</p>
+</details>
+</div>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/human-holonomic-atlas/review.html" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/human-holonomic-atlas/review.html" hreflang="de" lang="de">Deutsch</a> <a href="/sk/human-holonomic-atlas/review.html" hreflang="sk" lang="sk">Slovenčina</a> <a href="/fr/human-holonomic-atlas/review.html" hreflang="fr" lang="fr">Français</a> <a href="/it/human-holonomic-atlas/review.html" hreflang="it" lang="it">Italiano</a> <a href="/cs/human-holonomic-atlas/review.html" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/human-holonomic-atlas/review.html" hreflang="pl" lang="pl">Polski</a> <a href="/ru/human-holonomic-atlas/review.html" hreflang="ru" lang="ru">Русский</a> <a href="/zh-Hans/human-holonomic-atlas/review.html" hreflang="zh-Hans" lang="zh-Hans" aria-current="page">简体中文</a> <a href="/ja/human-holonomic-atlas/review.html" hreflang="ja" lang="ja">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>以研究为基础的音频软件，明确说明证据适用范围、安全限制和实验性用途的边界。</p></div>
+<div><h3>系统</h3><a href="/zh-Hans/explore/">探索系统</a><a href="/zh-Hans/technology/">信号处理技术</a><a href="/zh-Hans/sessions/">体验与限制</a><a href="/zh-Hans/sensory/">身体感官图</a><a href="/zh-Hans/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/zh-Hans/visual/">视觉层</a><a href="/zh-Hans/developers/">开发者专区</a></div>
+<div><h3>目录</h3><a href="/zh-Hans/programmes/">节目</a><a href="/zh-Hans/pricing/">定价</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">我的购买记录 (English)</a><a href="/zh-Hans/collections/">合集</a><a href="/zh-Hans/licence/">文件许可协议</a><a href="https://app.fluctara.com/session" hreflang="en">打开应用 (English)</a></div>
+<div><h3>信任</h3><a href="/zh-Hans/evidence-architecture/">证据体系</a><a href="/zh-Hans/evidence/">Evidence Lens</a><a href="/zh-Hans/reliability/">可靠性</a><a href="/zh-Hans/safety/">安全性</a><a href="/zh-Hans/data-and-privacy/">数据与隐私</a></div>
+<div><h3>帮助与法律信息</h3><a href="/zh-Hans/about/">关于我们</a><a href="/zh-Hans/statistics/">统计</a><a href="/zh-Hans/faq/">常见问题</a><a href="mailto:protoscience@anulum.li">联系支持团队</a><a href="/zh-Hans/accessibility.html">无障碍</a><a href="/zh-Hans/privacy-policy.html">隐私政策</a><a href="/zh-Hans/terms.html">服务条款</a><a href="/zh-Hans/terms-of-sale/">销售条款</a><a href="/zh-Hans/statutory-rights/">法定权利</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">在此撤销合同 (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>瑞士技术</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>瑞士研发</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/zh-Hans/human-holonomic-atlas/review.html">
+<span>推荐 Fluctara</span>
+<button type="button" data-share-native="" hidden="">分享</button>
+<button type="button" data-share-copy="" hidden="">复制链接</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fzh-Hans%2Fhuman-holonomic-atlas%2Freview.html">通过电子邮件发送链接</a>
+<input type="text" aria-label="分享链接" value="https://fluctara.com/zh-Hans/human-holonomic-atlas/review.html" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/zh-Hans/js/share.js" defer=""></script>
+</body>
+</html>

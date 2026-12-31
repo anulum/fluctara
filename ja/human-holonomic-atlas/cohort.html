@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-research-atlas-v1 -->
+<html lang="ja" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>スキャンペア別のランドマーク誤差 — Human Holonomic Atlas</title>
+<meta name="description" content="複数のスキャンペアで検証用に除外したランドマークに対する剛体予測と局所予測を比較し、ペア比較から外れたケースを確認します。">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="スキャンペア別のランドマーク誤差 — Human Holonomic Atlas">
+<meta property="og:description" content="複数のスキャンペアで検証用に除外したランドマークに対する剛体予測と局所予測を比較し、ペア比較から外れたケースを確認します。">
+<meta property="og:url" content="https://fluctara.com/ja/human-holonomic-atlas/cohort.html">
+<meta property="og:image" content="https://fluctara.com/assets/cards/ja/human-holonomic-atlas--cohort-html.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="スキャンペア別のランドマーク誤差. 複数のスキャンペアで検証用に除外したランドマークに対する剛体予測と局所予測を比較し、ペア比較から外れたケースを確認します。">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="スキャンペア別のランドマーク誤差 — Human Holonomic Atlas">
+<meta name="twitter:description" content="複数のスキャンペアで検証用に除外したランドマークに対する剛体予測と局所予測を比較し、ペア比較から外れたケースを確認します。">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/ja/human-holonomic-atlas--cohort-html.png">
+<meta name="twitter:image:alt" content="スキャンペア別のランドマーク誤差. 複数のスキャンペアで検証用に除外したランドマークに対する剛体予測と局所予測を比較し、ペア比較から外れたケースを確認します。">
+<link rel="canonical" href="https://fluctara.com/ja/human-holonomic-atlas/cohort.html">
+
+
+<link rel="alternate" type="application/atom+xml" title="Fluctara の更新情報" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/atlas-cohort.css">
+<script src="/ja/js/main.js" defer=""></script>
+<script src="/js/atlas-cohort.js" defer=""></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://fluctara.com/ja/human-holonomic-atlas/cohort.html#webpage", "url": "https://fluctara.com/ja/human-holonomic-atlas/cohort.html", "name": "スキャンペア別のランドマーク誤差 — Human Holonomic Atlas", "description": "複数のスキャンペアで検証用に除外したランドマークに対する剛体予測と局所予測を比較し、ペア比較から外れたケースを確認します。", "inLanguage": "ja", "isPartOf": {"@id": "https://fluctara.com/#website"}}]}</script>
+<link rel="stylesheet" href="/css/atlas-theme.css">
+<link rel="alternate" hreflang="en-GB" href="https://fluctara.com/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="de" href="https://fluctara.com/de/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="sk" href="https://fluctara.com/sk/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="fr" href="https://fluctara.com/fr/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="it" href="https://fluctara.com/it/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="cs" href="https://fluctara.com/cs/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="pl" href="https://fluctara.com/pl/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="ru" href="https://fluctara.com/ru/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="zh-Hans" href="https://fluctara.com/zh-Hans/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="ja" href="https://fluctara.com/ja/human-holonomic-atlas/cohort.html"><link rel="alternate" hreflang="x-default" href="https://fluctara.com/human-holonomic-atlas/cohort.html"><link rel="stylesheet" href="/css/editions.css"></head>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Local landmark cohort validation. -->
+<body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">本文へ移動</a>
+<nav class="nav nav-scrolled" aria-label="メインナビゲーション">
+<div class="container">
+<a href="/ja/" class="nav-brand" aria-label="Fluctara ホーム">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/ja/technology/">テクノロジー</a></li>
+<li><a href="/ja/sessions/">セッション</a></li>
+<li><a href="/ja/sensory/">感覚</a></li>
+<li><a href="/ja/human-holonomic-atlas/">アトラス</a></li>
+<li><a href="/ja/evidence-architecture/">エビデンス</a></li>
+<li><a href="/ja/safety/">安全性</a></li>
+<li><a href="/ja/programmes/">プログラム</a></li>
+<li><a href="/ja/pricing/">利用料金</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">アプリを開く (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="ライトテーマに切り替える" title="カラーテーマを切り替える"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="ナビゲーションを開く" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="atlas-workspace">
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="/ja/human-holonomic-atlas/">概要</a><a href="/ja/human-holonomic-atlas/body.html">全身の断面</a><a href="/ja/human-holonomic-atlas/conditions.html">水分状態と温度</a><a href="/ja/human-holonomic-atlas/motion.html">位相間の動き</a><span>研究ツール</span><a href="/ja/human-holonomic-atlas/interior.html">断面ごとの臓器の動き</a><a href="/ja/human-holonomic-atlas/validation.html">動きと各位相のマスクの比較</a><a href="/ja/human-holonomic-atlas/cohort.html" aria-current="page">スキャンペア別のランドマーク誤差</a><a href="/ja/human-holonomic-atlas/review.html">CT 表面の確認</a></nav>
+<p class="atlas-save"><a href="/human-holonomic-atlas/offline/cohort.html.txt" download="cohort.html">ビューアーをオフライン用に保存</a></p>
+<h1>スキャンペア別のランドマーク誤差</h1>
+<p>予測は表面または内部で観測されたランドマークにどの程度一致しますか。各ペアで 32 個の参照点を当てはめに使い、残りの対応点で予測を検証します。誤差が小さいほど良い結果です。</p>
+<div class="tools cohort-tools"><button type="button" id="load" disabled="">コホートを開く</button><input hidden="" id="file" disabled="" type="file" accept=".json" aria-label="コホートの JSON"><button type="button" hidden="" id="clear">消去してサンプルに戻す</button><span>ローカル JSON ファイル · 最大 256 KiB</span></div>
+<p id="message" role="alert"></p>
+<p id="kind" role="status"></p>
+<div id="review" hidden="">
+<section><div class="tools"><h2>対応のある比較</h2>
+<label>エラー <select id="metric"><option value="mean">平均値</option><option value="p95">第 95 百分位数</option><option value="rms">RMS</option><option value="max">最大値</option></select></label></div>
+<p id="protocol"></p>
+<dl id="breakdown">
+<div><dt>比較したペア</dt><dd id="compared"></dd></div>
+<div><dt>使用した検証用の対応点ペア</dt><dd id="matches"></dd></div>
+<div><dt>位置・姿勢の推定を棄却</dt><dd id="poses"></dd></div>
+<div><dt>局所フィッティングを棄却</dt><dd id="bounds"></dd></div>
+</dl>
+<p id="source"></p>
+<div id="chart"></div><p id="result" aria-live="polite"></p>
+<p>各棒は同じペア集合に対する選択統計量の平均値で、各ペアの重みは同じです。百分位数の平均と、データをまとめて求めた百分位数は異なります。</p></section>
+<section><h2 id="pairTitle">すべてのスキャンペア</h2><p class="warn" id="blocked"></p>
+<p id="range"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="誤差（ミリメートル）">
+<table><thead><tr><th>ペア</th><th>検証用に除外</th><th>剛体（mm）</th><th>剛体 + 局所（mm）</th><th>変化量（mm）</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>変化量が負なら局所場を使った方が誤差は小さくなります。差が 0.000000001 mm 以下なら同値として扱います。棄却したペアの対応点は平均に含めません。「Bound」はモデルが折り返しを否定できなかったことを示します。「Pose」は幾何形状が曖昧か鏡像になっていることを示します。</p></section></div>
+<details><summary>方法と限界</summary><p>validate_sensory_cohort.py のレポートを開きます。v2 では各参加者が一つのペアと、事前に指定した 32 個の当てはめ用インデックスを提供します。レポートでは本人の確認もインデックスの選択時期の検証もできません。任意の --require-plan チェックは当てはめ前に実行されます。チェック結果は別に保管し、ここではレポートだけを開いてください。v1 では重心から最も遠い参照点から始め、選択済みの集合から最も遠い点を毎回加えて 32 点にします。各誤差は対応する対象点までの距離をミリメートルで表したものです。</p><p>ペアの対象の同一性、ランドマークの対応、間隔、向きを個別に確認してください。各ペア内での補間を評価します。別の人、神経、センサーの装着箇所に対する精度は確かめられません。研究専用です。</p></details>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/human-holonomic-atlas/cohort.html" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/human-holonomic-atlas/cohort.html" hreflang="de" lang="de">Deutsch</a> <a href="/sk/human-holonomic-atlas/cohort.html" hreflang="sk" lang="sk">Slovenčina</a> <a href="/fr/human-holonomic-atlas/cohort.html" hreflang="fr" lang="fr">Français</a> <a href="/it/human-holonomic-atlas/cohort.html" hreflang="it" lang="it">Italiano</a> <a href="/cs/human-holonomic-atlas/cohort.html" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/human-holonomic-atlas/cohort.html" hreflang="pl" lang="pl">Polski</a> <a href="/ru/human-holonomic-atlas/cohort.html" hreflang="ru" lang="ru">Русский</a> <a href="/zh-Hans/human-holonomic-atlas/cohort.html" hreflang="zh-Hans" lang="zh-Hans">简体中文</a> <a href="/ja/human-holonomic-atlas/cohort.html" hreflang="ja" lang="ja" aria-current="page">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>研究に基づく音声ソフトウェアです。根拠の範囲、安全上の制限、実験的な利用の境界を明示しています。</p></div>
+<div><h3>システム</h3><a href="/ja/explore/">システムを見る</a><a href="/ja/technology/">信号処理技術</a><a href="/ja/sessions/">セッションと制限</a><a href="/ja/sensory/">身体感覚マップ</a><a href="/ja/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/ja/visual/">視覚レイヤー</a><a href="/ja/developers/">開発者向け</a></div>
+<div><h3>カタログ</h3><a href="/ja/programmes/">プログラム</a><a href="/ja/pricing/">利用料金</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">購入履歴 (English)</a><a href="/ja/collections/">コレクション</a><a href="/ja/licence/">ファイルのライセンス</a><a href="https://app.fluctara.com/session" hreflang="en">アプリを開く (English)</a></div>
+<div><h3>信頼</h3><a href="/ja/evidence-architecture/">エビデンスの構成</a><a href="/ja/evidence/">Evidence Lens</a><a href="/ja/reliability/">信頼性</a><a href="/ja/safety/">安全性</a><a href="/ja/data-and-privacy/">データとプライバシー</a></div>
+<div><h3>ヘルプと法的情報</h3><a href="/ja/about/">私たちについて</a><a href="/ja/statistics/">統計データ</a><a href="/ja/faq/">よくある質問</a><a href="mailto:protoscience@anulum.li">サポートに問い合わせる</a><a href="/ja/accessibility.html">アクセシビリティ</a><a href="/ja/privacy-policy.html">プライバシーポリシー</a><a href="/ja/terms.html">サービス利用規約</a><a href="/ja/terms-of-sale/">販売条件</a><a href="/ja/statutory-rights/">法律で定められた権利</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">契約の撤回はこちら (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>スイスの技術</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>スイスで設計</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/ja/human-holonomic-atlas/cohort.html">
+<span>Fluctara をすすめる</span>
+<button type="button" data-share-native="" hidden="">共有</button>
+<button type="button" data-share-copy="" hidden="">リンクをコピー</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fja%2Fhuman-holonomic-atlas%2Fcohort.html">リンクをメールで送信</a>
+<input type="text" aria-label="共有用リンク" value="https://fluctara.com/ja/human-holonomic-atlas/cohort.html" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/ja/js/share.js" defer=""></script>
+</body>
+</html>

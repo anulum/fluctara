@@ -9,7 +9,6 @@
   'use strict';
 
   var reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var navHeight = 64;
 
   try {
     var savedTheme = localStorage.getItem('fluctara-theme');
@@ -123,6 +122,7 @@
       var target = document.querySelector(this.getAttribute('href'));
       if (target) {
         e.preventDefault();
+        var navHeight = nav ? nav.offsetHeight : 0;
         var top = target.getBoundingClientRect().top + window.scrollY - navHeight;
         window.scrollTo({ top: top, behavior: reducedMotionQuery.matches ? 'auto' : 'smooth' });
         if (this.classList.contains('skip-link')) {

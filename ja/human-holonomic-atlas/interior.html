@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-research-atlas-v1 -->
+<html lang="ja" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>断面ごとの臓器の動き — Human Holonomic Atlas</title>
+<meta name="description" content="ローカルの動きのビューアーで、セグメンテーション済みの臓器ボリュームの予測変化を断面ごとに調べます。">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="断面ごとの臓器の動き — Human Holonomic Atlas">
+<meta property="og:description" content="ローカルの動きのビューアーで、セグメンテーション済みの臓器ボリュームの予測変化を断面ごとに調べます。">
+<meta property="og:url" content="https://fluctara.com/ja/human-holonomic-atlas/interior.html">
+<meta property="og:image" content="https://fluctara.com/assets/cards/ja/human-holonomic-atlas--interior-html.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="断面ごとの臓器の動き. ローカルの動きのビューアーで、セグメンテーション済みの臓器ボリュームの予測変化を断面ごとに調べます。">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="断面ごとの臓器の動き — Human Holonomic Atlas">
+<meta name="twitter:description" content="ローカルの動きのビューアーで、セグメンテーション済みの臓器ボリュームの予測変化を断面ごとに調べます。">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/ja/human-holonomic-atlas--interior-html.png">
+<meta name="twitter:image:alt" content="断面ごとの臓器の動き. ローカルの動きのビューアーで、セグメンテーション済みの臓器ボリュームの予測変化を断面ごとに調べます。">
+<link rel="canonical" href="https://fluctara.com/ja/human-holonomic-atlas/interior.html">
+
+
+<link rel="alternate" type="application/atom+xml" title="Fluctara の更新情報" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/atlas-interior.css">
+<script src="/ja/js/main.js" defer=""></script>
+<script src="/js/atlas-interior.js" defer=""></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://fluctara.com/ja/human-holonomic-atlas/interior.html#webpage", "url": "https://fluctara.com/ja/human-holonomic-atlas/interior.html", "name": "断面ごとの臓器の動き — Human Holonomic Atlas", "description": "ローカルの動きのビューアーで、セグメンテーション済みの臓器ボリュームの予測変化を断面ごとに調べます。", "inLanguage": "ja", "isPartOf": {"@id": "https://fluctara.com/#website"}}]}</script>
+<link rel="stylesheet" href="/css/atlas-theme.css">
+<link rel="alternate" hreflang="en-GB" href="https://fluctara.com/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="de" href="https://fluctara.com/de/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="sk" href="https://fluctara.com/sk/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="fr" href="https://fluctara.com/fr/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="it" href="https://fluctara.com/it/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="cs" href="https://fluctara.com/cs/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="pl" href="https://fluctara.com/pl/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="ru" href="https://fluctara.com/ru/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="zh-Hans" href="https://fluctara.com/zh-Hans/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="ja" href="https://fluctara.com/ja/human-holonomic-atlas/interior.html"><link rel="alternate" hreflang="x-default" href="https://fluctara.com/human-holonomic-atlas/interior.html"><link rel="stylesheet" href="/css/editions.css"></head>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Local predicted organ motion review. -->
+<body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">本文へ移動</a>
+<nav class="nav nav-scrolled" aria-label="メインナビゲーション">
+<div class="container">
+<a href="/ja/" class="nav-brand" aria-label="Fluctara ホーム">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/ja/technology/">テクノロジー</a></li>
+<li><a href="/ja/sessions/">セッション</a></li>
+<li><a href="/ja/sensory/">感覚</a></li>
+<li><a href="/ja/human-holonomic-atlas/">アトラス</a></li>
+<li><a href="/ja/evidence-architecture/">エビデンス</a></li>
+<li><a href="/ja/safety/">安全性</a></li>
+<li><a href="/ja/programmes/">プログラム</a></li>
+<li><a href="/ja/pricing/">利用料金</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">アプリを開く (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="ライトテーマに切り替える" title="カラーテーマを切り替える"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="ナビゲーションを開く" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="atlas-workspace">
+<nav class="atlas-menu" aria-label="Human Holonomic Atlas"><a href="/ja/human-holonomic-atlas/">概要</a><a href="/ja/human-holonomic-atlas/body.html">全身の断面</a><a href="/ja/human-holonomic-atlas/conditions.html">水分状態と温度</a><a href="/ja/human-holonomic-atlas/motion.html">位相間の動き</a><span>研究ツール</span><a href="/ja/human-holonomic-atlas/interior.html" aria-current="page">断面ごとの臓器の動き</a><a href="/ja/human-holonomic-atlas/validation.html">動きと各位相のマスクの比較</a><a href="/ja/human-holonomic-atlas/cohort.html">スキャンペア別のランドマーク誤差</a><a href="/ja/human-holonomic-atlas/review.html">CT 表面の確認</a></nav>
+<p class="atlas-save"><a href="/human-holonomic-atlas/offline/interior.html.txt" download="interior.html">ビューアーをオフライン用に保存</a></p>
+<h1>断面ごとの臓器の動き</h1>
+<p>セグメンテーション済みのボリューム内部で予測される動きを調べます。各層の移動距離と、モデルの当てはめに用いたランドマークの範囲外にある部分の割合を比較します。</p>
+<div class="tools"><button type="button" id="load" disabled="">動きのレポートを開く</button><input hidden="" type="file" id="file" disabled="" aria-label="動きのレポート（JSON）" accept=".json"><button type="button" hidden="" id="clear">消去してサンプルに戻す</button><span>ローカル JSON ファイル · 最大 24 MiB</span></div>
+<p id="message" role="alert"></p>
+<div id="review" hidden="">
+<p id="source"></p>
+<div class="tools"><label>臓器 <select id="organ"></select></label><label>プロファイル <select id="metric"><option value="mean_shift_mm">平均移動量（mm）</option><option value="mean_jacobian">局所体積変化（%）</option><option value="outside_fit_hull">ランドマークの範囲外（%）</option></select></label></div>
+<dl id="stats"></dl>
+<section><h2 id="heading"></h2>
+<canvas id="plot" role="img" aria-label="断面ごとのプロファイルです。断面の操作部で個々の値を確認してください。"></canvas>
+<label>ラベル付きボクセルを含む断面 <input type="range" min="0" id="slice" step="1"></label>
+<div class="tools"><button type="button" id="peak">絶対値の最大値</button><span class="warn">琥珀色の線 · 選択中の断面</span></div>
+<p id="readout" aria-live="polite"></p></section>
+<p class="warn" id="coverage"></p>
+</div>
+<details><summary>このレポートの見方</summary>
+<p>ローカルの位置合わせ結果のエクスポートには、次を指定します。 <code>--motion-interior</code>、セグメンテーション済みのボリューム、動きの時系列データです。出力された JSON をローカルに保存してください。このページはメモリー上でレポートを読み込みます。元画像、対象者の同一性、対応関係は検証できません。</p>
+<p>ラベル格子上の断面番号はゼロから始まります。ラベル付きボクセルを含む断面のみを順番に表示します。体積変化は各ボクセルの中心における局所ヤコビ行列式の平均です。元画像の外に移動する中心も予測に含みます。重なるセグメントは別々に数えます。</p>
+<p>「ランドマークの範囲外」とは、当てはめに用いた点の凸包の外側です。内側の値も予測値です。この研究用プレビューでは組織のひずみを確定できません。センサーの配置、刺激、治療の指針にも使えません。</p></details>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/human-holonomic-atlas/interior.html" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/human-holonomic-atlas/interior.html" hreflang="de" lang="de">Deutsch</a> <a href="/sk/human-holonomic-atlas/interior.html" hreflang="sk" lang="sk">Slovenčina</a> <a href="/fr/human-holonomic-atlas/interior.html" hreflang="fr" lang="fr">Français</a> <a href="/it/human-holonomic-atlas/interior.html" hreflang="it" lang="it">Italiano</a> <a href="/cs/human-holonomic-atlas/interior.html" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/human-holonomic-atlas/interior.html" hreflang="pl" lang="pl">Polski</a> <a href="/ru/human-holonomic-atlas/interior.html" hreflang="ru" lang="ru">Русский</a> <a href="/zh-Hans/human-holonomic-atlas/interior.html" hreflang="zh-Hans" lang="zh-Hans">简体中文</a> <a href="/ja/human-holonomic-atlas/interior.html" hreflang="ja" lang="ja" aria-current="page">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>研究に基づく音声ソフトウェアです。根拠の範囲、安全上の制限、実験的な利用の境界を明示しています。</p></div>
+<div><h3>システム</h3><a href="/ja/explore/">システムを見る</a><a href="/ja/technology/">信号処理技術</a><a href="/ja/sessions/">セッションと制限</a><a href="/ja/sensory/">身体感覚マップ</a><a href="/ja/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/ja/visual/">視覚レイヤー</a><a href="/ja/developers/">開発者向け</a></div>
+<div><h3>カタログ</h3><a href="/ja/programmes/">プログラム</a><a href="/ja/pricing/">利用料金</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">購入履歴 (English)</a><a href="/ja/collections/">コレクション</a><a href="/ja/licence/">ファイルのライセンス</a><a href="https://app.fluctara.com/session" hreflang="en">アプリを開く (English)</a></div>
+<div><h3>信頼</h3><a href="/ja/evidence-architecture/">エビデンスの構成</a><a href="/ja/evidence/">Evidence Lens</a><a href="/ja/reliability/">信頼性</a><a href="/ja/safety/">安全性</a><a href="/ja/data-and-privacy/">データとプライバシー</a></div>
+<div><h3>ヘルプと法的情報</h3><a href="/ja/about/">私たちについて</a><a href="/ja/statistics/">統計データ</a><a href="/ja/faq/">よくある質問</a><a href="mailto:protoscience@anulum.li">サポートに問い合わせる</a><a href="/ja/accessibility.html">アクセシビリティ</a><a href="/ja/privacy-policy.html">プライバシーポリシー</a><a href="/ja/terms.html">サービス利用規約</a><a href="/ja/terms-of-sale/">販売条件</a><a href="/ja/statutory-rights/">法律で定められた権利</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">契約の撤回はこちら (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>スイスの技術</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>スイスで設計</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/ja/human-holonomic-atlas/interior.html">
+<span>Fluctara をすすめる</span>
+<button type="button" data-share-native="" hidden="">共有</button>
+<button type="button" data-share-copy="" hidden="">リンクをコピー</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fja%2Fhuman-holonomic-atlas%2Finterior.html">リンクをメールで送信</a>
+<input type="text" aria-label="共有用リンク" value="https://fluctara.com/ja/human-holonomic-atlas/interior.html" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/ja/js/share.js" defer=""></script>
+</body>
+</html>

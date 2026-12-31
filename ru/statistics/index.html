@@ -1,0 +1,141 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Public aggregate user statistics page
+-->
+<!DOCTYPE html>
+
+<!-- generated-by: fluctara-public-topic-v1 -->
+<html lang="ru" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src https://app.fluctara.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="/js/boot.js"></script>
+<title>Открытая статистика — Ежедневное общее число аккаунтов — Fluctara</title>
+<meta name="description" content="Ежедневное сводное число аккаунтов, зарегистрированных в Fluctara без учёта аккаунтов команды. Данные публикуются из доступного только для чтения снимка по UTC без отслеживания и файлов cookie.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="tdm-reservation" content="1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Открытая статистика — Ежедневное общее число аккаунтов — Fluctara">
+<meta property="og:description" content="Ежедневное сводное число аккаунтов, зарегистрированных в Fluctara без учёта аккаунтов команды. Данные публикуются из доступного только для чтения снимка по UTC без отслеживания и файлов cookie.">
+<meta property="og:url" content="https://fluctara.com/ru/statistics/">
+<meta property="og:image" content="https://fluctara.com/assets/cards/ru/statistics.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Открытая статистика. Ежедневное сводное число аккаунтов, зарегистрированных в Fluctara без учёта аккаунтов команды. Данные публикуются из доступного только для чтения снимка по UTC без отслеживания и файлов cookie.">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:site_name" content="Fluctara">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Открытая статистика — Ежедневное общее число аккаунтов — Fluctara">
+<meta name="twitter:description" content="Ежедневное сводное число аккаунтов, зарегистрированных в Fluctara без учёта аккаунтов команды. Данные публикуются из доступного только для чтения снимка по UTC без отслеживания и файлов cookie.">
+<meta name="twitter:image" content="https://fluctara.com/assets/cards/ru/statistics.png">
+<meta name="twitter:image:alt" content="Открытая статистика. Ежедневное сводное число аккаунтов, зарегистрированных в Fluctara без учёта аккаунтов команды. Данные публикуются из доступного только для чтения снимка по UTC без отслеживания и файлов cookie.">
+<link rel="canonical" href="https://fluctara.com/ru/statistics/">
+
+
+<link rel="alternate" type="application/atom+xml" title="Новости Fluctara" href="/feed.xml">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/main.css">
+<link rel="stylesheet" href="/css/topic.css">
+<script src="/ru/js/main.js" defer=""></script>
+<script src="/ru/js/statistics.js" defer=""></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://fluctara.com/ru/statistics/#webpage", "url": "https://fluctara.com/ru/statistics/", "name": "Открытая статистика — Ежедневное общее число аккаунтов — Fluctara", "description": "Ежедневное сводное число аккаунтов, зарегистрированных в Fluctara без учёта аккаунтов команды. Данные публикуются из доступного только для чтения снимка по UTC без отслеживания и файлов cookie.", "inLanguage": "ru", "isPartOf": {"@id": "https://fluctara.com/#website"}}]}</script>
+<link rel="alternate" hreflang="en-GB" href="https://fluctara.com/statistics/"><link rel="alternate" hreflang="de" href="https://fluctara.com/de/statistics/"><link rel="alternate" hreflang="sk" href="https://fluctara.com/sk/statistics/"><link rel="alternate" hreflang="fr" href="https://fluctara.com/fr/statistics/"><link rel="alternate" hreflang="it" href="https://fluctara.com/it/statistics/"><link rel="alternate" hreflang="cs" href="https://fluctara.com/cs/statistics/"><link rel="alternate" hreflang="pl" href="https://fluctara.com/pl/statistics/"><link rel="alternate" hreflang="ru" href="https://fluctara.com/ru/statistics/"><link rel="alternate" hreflang="zh-Hans" href="https://fluctara.com/zh-Hans/statistics/"><link rel="alternate" hreflang="ja" href="https://fluctara.com/ja/statistics/"><link rel="alternate" hreflang="x-default" href="https://fluctara.com/statistics/"><link rel="stylesheet" href="/css/editions.css"></head><body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">Перейти к содержимому</a>
+<nav class="nav nav-scrolled" aria-label="Основная навигация">
+<div class="container">
+<a href="/ru/" class="nav-brand" aria-label="Главная страница Fluctara">Fluctara</a>
+<ul class="nav-links" id="primary-navigation">
+<li><a href="/ru/technology/">Технология</a></li>
+<li><a href="/ru/sessions/">Сеансы</a></li>
+<li><a href="/ru/sensory/">Сенсорика</a></li>
+<li><a href="/ru/human-holonomic-atlas/">Атлас</a></li>
+<li><a href="/ru/evidence-architecture/">Научные данные</a></li>
+<li><a href="/ru/safety/">Безопасность</a></li>
+<li><a href="/ru/programmes/">Программы</a></li>
+<li><a href="/ru/pricing/">Цены</a></li>
+<li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app" hreflang="en">Открыть приложение (English)</a></li>
+<li><button class="theme-toggle" type="button" aria-label="Переключиться на светлую тему" title="Сменить цветовую тему"><span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span></button></li>
+</ul>
+<button class="hamburger" type="button" aria-label="Открыть меню навигации" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+</div>
+</nav>
+<main id="main-content" class="topic-main">
+<div class="container">
+<nav class="breadcrumbs" aria-label="Навигационная цепочка"><ol itemscope="" itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><a itemprop="item" href="/ru/"><span itemprop="name">Главная</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem"><span itemprop="name">Открытая статистика</span><meta itemprop="position" content="2"></li></ol></nav>
+<header class="section-intro topic-header">
+<p class="eyebrow">Статистика</p>
+<h1>Открытая статистика</h1>
+<p class="topic-lede">Значение берётся из сводного снимка на app.fluctara.com, который создаётся раз в сутки и доступен только для чтения. Это число зарегистрированных аккаунтов на указанную дату по UTC без учёта аккаунтов команды.</p>
+</header>
+</div>
+<div class="container">
+<div class="topic-container">
+<section id="public-statistics-card" class="statistics-card" data-statistics-state="unavailable" aria-labelledby="public-statistics-heading">
+<div class="statistics-card-header">
+<h2 id="public-statistics-heading">Последние опубликованные данные</h2>
+<p id="public-statistics-status" class="statistics-status" role="status" aria-live="polite">Статистика недоступна</p>
+</div>
+<dl class="statistics-metrics">
+<div class="statistics-metric">
+<dt>Зарегистрированные пользователи</dt>
+<dd id="public-statistics-users">—</dd>
+</div>
+<div class="statistics-metric">
+<dt>Дата данных (UTC)</dt>
+<dd id="public-statistics-date">—</dd>
+</div>
+</dl>
+</section>
+<p class="eyebrow"><span>01</span></p>
+<h2>Что учитывается</h2>
+<p>На этой странице показано число зарегистрированных аккаунтов в Fluctara без учёта аккаунтов команды по последнему суточному снимку в UTC. Аккаунты с постоянными правами владельца, администратора, автора или участника команды исключены, чтобы внутренние аккаунты оператора не учитывались как внешние пользователи.</p>
+<p>Сервис не пересчитывает аккаунты в момент запроса и не выдаёт оценочных значений. До первого суточного снимка, при отключённом JavaScript или недоступности сервиса страница показывает «Статистика недоступна».</p>
+<dl class="topic-rows"><div><dt>Зарегистрированные пользователи</dt><dd>Зарегистрированные аккаунты в Fluctara без учёта аккаунтов команды (аккаунтов с постоянными правами владельца, администратора, автора или участника команды).</dd></div><div><dt>Дата данных (UTC)</dt><dd>Дата по UTC (YYYY-MM-DD), когда был записан ежедневный снимок.</dd></div><div><dt>Данные недоступны</dt><dd>До первого снимка, при отключённом JavaScript или при ошибке сети либо схемы выводится сообщение «Статистика недоступна».</dd></div></dl>
+<p class="eyebrow"><span>02</span></p>
+<h2>Конфиденциальность и границы сетевого обмена</h2>
+<p>Снимок хранит только сводные целочисленные значения. В нём нет адресов электронной почты, идентификаторов аккаунтов, IP-адресов и записей сеансов. Публичный ответ содержит только число зарегистрированных внешних аккаунтов, дату снимка по UTC и версию схемы.</p>
+<p>Это единственная страница на fluctara.com, для которой политика безопасности содержимого разрешает через директиву connect-src подключения к https://app.fluctara.com. Скрипт выполняет GET /api/v1/public/statistics без учётных данных с параметром no-referrer. Он не передаёт данные для входа в аккаунт, файлы cookie или заголовок с адресом исходной страницы и ничего не записывает в хранилище браузера. На всех остальных страницах fluctara.com действует директива connect-src 'none'.</p>
+<aside class="topic-boundary" aria-label="Указанные ограничения">
+<h2>Чего мы не утверждаем на этой странице</h2>
+<p lang="en" translate="no">An account count is an operational aggregate only. It does not measure active listening, personal benefit, clinical validation, or product efficacy, and Fluctara makes no marketing claim from this figure. Fluctara is not a medical device and does not diagnose, treat, or replace professional care.</p>
+</aside>
+<nav class="topic-related" aria-label="Связанные страницы">
+<h2>Продолжить</h2>
+<ul><li><a href="/ru/data-and-privacy/">Как обеспечиваются ограничения для данных и браузера</a></li><li><a href="/ru/reliability/">Проверенные публичные сообщения о надёжности</a></li><li><a href="/ru/about/">Авторство, лицензии и история проекта</a></li></ul>
+</nav>
+</div>
+</div>
+</main>
+<footer id="support" class="footer"><nav aria-label="Languages" class="language-editions" lang="en"><a href="/statistics/" hreflang="en-GB" lang="en-GB">English</a> <a href="/de/statistics/" hreflang="de" lang="de">Deutsch</a> <a href="/sk/statistics/" hreflang="sk" lang="sk">Slovenčina</a> <a href="/fr/statistics/" hreflang="fr" lang="fr">Français</a> <a href="/it/statistics/" hreflang="it" lang="it">Italiano</a> <a href="/cs/statistics/" hreflang="cs" lang="cs">Čeština</a> <a href="/pl/statistics/" hreflang="pl" lang="pl">Polski</a> <a href="/ru/statistics/" hreflang="ru" lang="ru" aria-current="page">Русский</a> <a href="/zh-Hans/statistics/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a> <a href="/ja/statistics/" hreflang="ja" lang="ja">日本語</a> <span translate="no">English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.</span></nav>
+<div class="container">
+<div class="footer-grid footer-grid-expanded">
+<div><h2 class="footer-brand">Fluctara</h2><p>Аудиопрограмма на основе исследований с чётко обозначенными пределами доказательности, условиями безопасности и границами экспериментального применения.</p></div>
+<div><h3>Система</h3><a href="/ru/explore/">Исследуйте систему</a><a href="/ru/technology/">Технология обработки сигналов</a><a href="/ru/sessions/">Сеансы и ограничения</a><a href="/ru/sensory/">Сенсорная карта тела</a><a href="/ru/human-holonomic-atlas/">Human Holonomic Atlas</a><a href="/ru/visual/">Визуальный слой</a><a href="/ru/developers/">Для разработчиков</a></div>
+<div><h3>Каталог</h3><a href="/ru/programmes/">Программы</a><a href="/ru/pricing/">Цены</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover" hreflang="en">Мои покупки (English)</a><a href="/ru/collections/">Подборки</a><a href="/ru/licence/">Лицензия на файл</a><a href="https://app.fluctara.com/session" hreflang="en">Открыть приложение (English)</a></div>
+<div><h3>Доверие</h3><a href="/ru/evidence-architecture/">Структура доказательной базы</a><a href="/ru/evidence/">Evidence Lens</a><a href="/ru/reliability/">Надёжность</a><a href="/ru/safety/">Безопасность</a><a href="/ru/data-and-privacy/">Данные и конфиденциальность</a></div>
+<div><h3>Помощь и правовая информация</h3><a href="/ru/about/">О нас</a><a href="/ru/statistics/">Статистика</a><a href="/ru/faq/">Частые вопросы</a><a href="mailto:protoscience@anulum.li">Связаться с поддержкой</a><a href="/ru/accessibility.html">Доступность</a><a href="/ru/privacy-policy.html">Политика конфиденциальности</a><a href="/ru/terms.html">Условия использования сервиса</a><a href="/ru/terms-of-sale/">Условия продажи</a><a href="/ru/statutory-rights/">Права по закону</a><a href="https://api.fluctara.com/api/v1/public-purchases/withdraw" hreflang="en">Отказаться от договора здесь (English)</a></div>
+</div>
+<div class="footer-bottom"><span>Fluctara · Miroslav Šotek, Anulum Institute / ANULUM / Fortis Studio · 2026</span></div>
+<p class="footer-signature"><span>Швейцарские технологии</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewbox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"></path><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"></path></svg> <span>Разработано в Швейцарии</span></p>
+<div class="footer-share" data-share-url="https://fluctara.com/ru/statistics/">
+<span>Рекомендовать Fluctara</span>
+<button type="button" data-share-native="" hidden="">Поделиться</button>
+<button type="button" data-share-copy="" hidden="">Скопировать ссылку</button>
+<a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fru%2Fstatistics%2F">Отправить ссылку по электронной почте</a>
+<input type="text" aria-label="Ссылка для отправки" value="https://fluctara.com/ru/statistics/" readonly="" hidden="">
+<span role="status" aria-live="polite"></span>
+</div>
+</div>
+</footer>
+<script src="/ru/js/share.js" defer=""></script>
+</body>
+</html>
