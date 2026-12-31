@@ -10,8 +10,7 @@ Fluctara — Website language drafts and interactive views
 
 # Fixed (2026-12-30 — website language drafts)
 
-- All nine private language previews now include the device guides,
+- All nine language editions now include the device guides,
   programme descriptions and purchase terms. The 3D atlas opens in
-  each preview and links back to the same language. The coherence
+  each edition and links back to the same language. The coherence
   slider announces its value in that language as it changes.
-  The public website remains in English.

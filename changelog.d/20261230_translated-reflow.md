@@ -10,7 +10,7 @@ Fluctara — Localised headings and anatomy links
 
 # Fixed (2026-12-30 — translated headings and body map links)
 
-- Long headings in language previews now wrap within their columns,
+- Long headings in the language editions now wrap within their columns,
   including Japanese and Simplified Chinese lines without spaces.
   The anatomical atlas keeps long structure names next to their icons
   without covering the neighbouring column.

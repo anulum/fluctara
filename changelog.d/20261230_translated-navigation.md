@@ -8,9 +8,8 @@ Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Navigation in the language previews
 -->
 
-# Fixed (2026-12-30 — navigation in the language previews)
+# Fixed (2026-12-30 — navigation in the language editions)
 
-- The nine translated previews give longer menu labels a second row
+- The nine translated editions give longer menu labels a second row
   at tablet widths. Links within a page now scroll to the lower edge
-  of the menu, even after a window resize. The public site stays in
-  English.
+  of the menu, even after a window resize.
