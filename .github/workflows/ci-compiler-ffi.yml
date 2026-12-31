@@ -200,6 +200,7 @@ jobs:
             tests/integration/test_ws_cymatics.py \
             tests/integration/test_ws_orchestrator.py \
             tests/integration/test_cgm_tick_boundary.py \
+            tests/integration/test_raw_packet_surfaces.py \
             tests/unit/test_session_subsystem_init.py \
             tests/integration/test_tick_and_evs_socket_biometric_choice.py \
             tests/integration/test_ws_vibrana.py \
@@ -227,6 +228,7 @@ jobs:
             tests/unit/test_evs_scorer.py \
             tests/integration/test_evs_websocket_runtime.py \
             tests/integration/test_ws_evs_sample_rate.py \
+            tests/integration/test_ws_evs_limits.py \
             tests/integration/test_scpn_bridge_runtime.py \
             tests/integration/test_ws_scpn.py \
             tests/integration/test_scpn_consent.py \
