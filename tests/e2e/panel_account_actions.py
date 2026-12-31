@@ -40,13 +40,13 @@ def tenant_selection(page: Page) -> None:
     detail = panel.locator("#mt-detail")
     expect(detail).to_contain_text("No members")
     expect(detail).to_contain_text("No entries")
-    assert page.request.patch(url, data={"plan": "starter", "custom_domain": "lab.invalid"}).ok
+    assert page.request.patch(url, data={"custom_domain": "lab.invalid"}).ok
     assert page.request.post(url + "/members", data={"user_id": "sample-member"}).ok
     assert page.request.post(url + "/usage?metric=reports").ok
     page.get_by_role("button", name="Tenants", exact=True).click()
     expect(choice).to_contain_text("lab.invalid")
     choice.press("Space")
-    expect(detail).to_contain_text("Plan: starter")
+    expect(detail).not_to_contain_text("Plan:")
     expect(detail).to_contain_text(name)
     expect(detail).to_contain_text(tenant)
     expect(detail).to_contain_text("sample-member")
