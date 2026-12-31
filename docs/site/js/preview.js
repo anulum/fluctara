@@ -31,7 +31,10 @@
   var ctx = canvas.getContext('2d');
   var rmQ = window.matchMedia('(prefers-reduced-motion: reduce)');
   var reduced = rmQ.matches;
-  if (rmQ.addEventListener) rmQ.addEventListener('change', function (e) { reduced = !!e.matches; if (reduced && armed) { disarm(); showArmPanel(); } });
+  if (rmQ.addEventListener) rmQ.addEventListener('change', function (e) {
+    reduced = !!e.matches;
+    if (dialog.open && mode === 'entrainment') showArmPanel();
+  });
   var audioCtx = null, splitter = null, left = null, right = null;
   var timeL = null, timeR = null, freqData = null;
   var mode = 'lissajous';
@@ -622,11 +625,22 @@
     start();
   }
 
+  // Each live message keeps its own review status when the player changes mode.
+  function messageLanguage(el, state) {
+    if (el.getAttribute('data-english-' + state)) {
+      el.setAttribute('lang', 'en');
+      el.setAttribute('translate', 'no');
+    } else {
+      el.removeAttribute('lang');
+      el.removeAttribute('translate');
+    }
+  }
   function showArmPanel() {
     if (!armPanel) return;
     disarm();
     armPanel.hidden = false;
     if (armWarning) {
+      messageLanguage(armWarning, reduced ? 'reduced' : 'warning');
       armWarning.textContent = reduced
         ? 'Your system asks for reduced motion, so the flashing views stay off.'
         : 'These views pulse a centred 44% by 44% aperture (under 20% of the canvas; '
@@ -664,6 +678,7 @@
           : 'Computed plate figure. Not measured from this audio, and it does not follow the carrier.';
       /* Disclose figures excluded from delivered video files. */
       if (GATED_FIGURES[next]) kind += ' Plays here only; not included in a delivered video.';
+      messageLanguage(kindEl, next);
       kindEl.textContent = kind;
     }
     if (mediaUnavailable && derived[next]) {

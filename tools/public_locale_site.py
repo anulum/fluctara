@@ -16,7 +16,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Collection, Iterator
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -29,7 +29,8 @@ from bs4.element import NavigableString, Tag
 from bs4.formatter import HTMLFormatter
 from PIL import Image
 
-from tools.public_atlas_addresses import ATLAS_VALUES, atlas_edits
+from tools.public_locale_passages import PassagePolicy, mark_player
+from tools.public_locale_runtime import compile_runtime
 from tools.public_seo_site import INDEX_ROBOTS, NOINDEX_PAGES, NOINDEX_ROBOTS, VERIFICATION_FILE
 from tools.public_share_cards import attach_card, card_path
 from tools.public_site_gate import SiteParser, validate_csp_declarations
@@ -208,6 +209,9 @@ def source_receipt(site: Path, pages: dict[str, Path], terms_path: Path, runtime
         + [
             ("offers", terms_path),
             ("runtime", runtime_path),
+            ("passages", runtime_path.with_name("passages.json")),
+            ("passage-policy", Path(__file__).with_name("public_locale_passages.py")),
+            ("script-labels", Path(__file__).with_name("public_locale_runtime.py")),
             ("phase-plans", terms_path.with_name("offer_phase_plans.json")),
             ("assembler", Path(__file__)),
             ("atlas-titles", Path(__file__).with_name("public_atlas_addresses.py")),
@@ -372,14 +376,24 @@ def translate_page(
     pages: Collection[str],
     translations: dict[str, str],
     terms: re.Pattern[str],
+    policy: PassagePolicy,
+    english: set[str],
 ) -> None:
     """Apply a reviewed dictionary and rewrite the language-specific links and metadata."""
-    for node, attr, text in list(slots(doc)):
-        value = translated(text, translations, terms)
-        if attr is None:
-            node.replace_with(value)
-        elif isinstance(node, Tag):
-            node[attr] = value
+    policy.translate(
+        route, lang, slots(doc), partial(translated, translations=translations, terms=terms)
+    )
+    mark_player(doc, english)
+    # These panels display the shared English catalogue without translating its data.
+    for panel in doc.select("#insp-note, #insp-desc"):
+        panel["lang"] = "en"
+        panel["translate"] = "no"
+    # The card builder replaces both image descriptions with the page
+    # heading and this summary. Carry the summary's language to those fields.
+    if doc.select_one('meta[property="og:description"][lang="en"][translate="no"]'):
+        for field in doc.select('meta[property="og:image:alt"],meta[name="twitter:image:alt"]'):
+            field["lang"] = "en"
+            field["translate"] = "no"
     if doc.html is None:
         raise ValueError("Missing HTML element")
     doc.html["lang"] = lang
@@ -454,6 +468,8 @@ def disable_review_actions(doc: BeautifulSoup) -> None:
         notice.string = "Private review copy. Checkout is disabled."
         host = doc.select_one("footer") or doc.body
         host.append(notice)
+    for script in doc.select('script[src$="/js/statistics.js"]'):
+        script.decompose()
     for form in doc.find_all("form"):
         for control in form.select("button, input, select, textarea"):
             control["disabled"] = ""
@@ -462,67 +478,9 @@ def disable_review_actions(doc: BeautifulSoup) -> None:
         directives = [
             part.strip()
             for part in str(policy["content"]).split(";")
-            if part.strip() and not part.strip().startswith("form-action ")
+            if part.strip() and not part.strip().startswith(("form-action ", "connect-src "))
         ]
-        policy["content"] = "; ".join([*directives, "form-action 'none'"])
-
-
-# Catalogues supply text and placeholder order. Only these script expressions
-# may supply the matching values.
-RUNTIME_VALUES = {
-    "main.js": {
-        "visible": "visible",
-        "total": "evidenceCards.length",
-        "value": "coherence.toFixed(2)",
-        "level": "label.toLowerCase()",
-    },
-    **ATLAS_VALUES,
-}
-
-
-def runtime_label(filename: str, source: str, target: str) -> str:
-    """Quote a translated label and bind its values in the owning script."""
-    bindings = RUNTIME_VALUES.get(filename, {})
-    names = re.findall(r"\{([a-z]+)\}", source)
-    fields = re.findall(r"\{([^{}]*)\}", target)
-    if sorted(names) != sorted(fields) or not set(names).issubset(bindings):
-        raise ValueError(f"Invalid counter placeholders in {filename}: {source}")
-    code = json.dumps(target, ensure_ascii=False)
-    for name in names:
-        code += f'.replace("{{{name}}}", {bindings[name]})'
-    return code
-
-
-def rewrite_runtime(filename: str, script: str, replacements: dict[str, str]) -> str:
-    """Substitute reviewed expressions once, without changing inserted text."""
-    # Some labels are suffixes of longer expressions. Match the longest first
-    # and never reprocess text inserted by a translation.
-    pattern = re.compile("|".join(map(re.escape, sorted(replacements, key=len, reverse=True))))
-    missing = replacements.keys() - set(pattern.findall(script))
-    if missing:
-        raise ValueError(f"Runtime source changed: {filename}: {min(missing)}")
-    return pattern.sub(lambda match: replacements[match.group()], script)
-
-
-def compile_runtime(
-    site: Path,
-    out: Path,
-    runtime: dict[str, dict[str, str]],
-    translate: Callable[[str], str],
-) -> None:
-    """Write each script once with local labels, shared imports and links to its edition."""
-    (out / "js").mkdir(parents=True, exist_ok=True)
-    lang = out.name
-    for filename, expressions in runtime.items():
-        script = (site / "js" / filename).read_text(encoding="utf-8")
-        atlas, constants = atlas_edits(site, filename, lang, translate)
-        replacements = {
-            expression: runtime_label(filename, source, translate(source))
-            for expression, source in expressions.items()
-        }
-        replacements.update(atlas)
-        output = rewrite_runtime(filename, script, replacements) + constants
-        (out / "js" / filename).write_text(output, encoding="utf-8")
+        policy["content"] = "; ".join([*directives, "connect-src 'none'", "form-action 'none'"])
 
 
 def verify_artifact(
@@ -609,6 +567,7 @@ def assemble(site: Path, catalogues: Path, offers: Path, out: Path, *, draft: bo
     phases = read_json(offers.with_name("offer_phase_plans.json"))["plans"]
     terms = protected(offers)
     runtime = read_json(catalogues / "runtime.json")
+    policy = PassagePolicy.read(read_json(catalogues / "passages.json"))
     destinations = pages.keys() | {f"/js/{name}" for name in runtime}
     receipt = source_receipt(site, pages, offers, catalogues / "runtime.json")
     approvals = read_json(catalogues / "publication.json")["approved"]
@@ -630,10 +589,16 @@ def assemble(site: Path, catalogues: Path, offers: Path, out: Path, *, draft: bo
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "site"
         shutil.copytree(site, stage)
-        for lang, values in tables.items():
-            compile_runtime(
-                site, stage / lang, runtime, partial(translated, translations=values, terms=terms)
+        english = {
+            lang: compile_runtime(
+                site,
+                stage / lang,
+                runtime,
+                partial(translated, translations=values, terms=terms),
+                policy,
             )
+            for lang, values in tables.items()
+        }
         for route, path in pages.items():
             source = (site / path).read_text()
             for lang in ["", *selected]:
@@ -645,7 +610,9 @@ def assemble(site: Path, catalogues: Path, offers: Path, out: Path, *, draft: bo
                         elif node.parent and node.parent.name == "span":
                             node.parent.decompose()
                 if lang:
-                    translate_page(doc, route, lang, destinations, tables[lang], terms)
+                    translate_page(
+                        doc, route, lang, destinations, tables[lang], terms, policy, english[lang]
+                    )
                 if selected:
                     navigation(doc, route, selected, lang or "en-GB")
                 if draft:

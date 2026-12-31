@@ -61,6 +61,8 @@ class LanguagePublicationTest(unittest.TestCase):
         copytree(ROOT / "operations/locales", self.tables)
         self.offers = ROOT / "operations/catalogue/build_offers.json"
         self.out = root / "artifact"
+        # Full-site receipts never apply to the reduced test site.
+        self.approve()
 
     def approve(self, *languages: str) -> None:
         receipt = source_receipt(

@@ -1001,7 +1001,10 @@
         );
       } else {
         result.warnings.forEach(function (w) {
-          rigEls.warningsOut.appendChild(el('li', 'rig-warn-item', w));
+          var item = el('li', 'rig-warn-item', w);
+          item.lang = 'en';
+          item.translate = false;
+          rigEls.warningsOut.appendChild(item);
         });
       }
     }
@@ -1270,6 +1273,8 @@
     );
     var grid = el('div', 'safety-supervisor-grid');
     grid.id = 'safety-supervisor-grid';
+    grid.lang = 'en';
+    grid.translate = false;
     safetyCfg.safety_boundaries.forEach(function (rule) {
       var card = el('article', 'safety-rule-card');
       card.setAttribute('data-safety-rule', rule.id);

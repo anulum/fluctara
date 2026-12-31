@@ -407,6 +407,37 @@ def test_public_preview_plays_visualises_and_closes(
     assert trigger.evaluate("e => document.activeElement === e")
 
 
+def test_public_preview_rechecks_motion_before_a_profile_is_chosen(
+    public_origin_page: Page,
+) -> None:
+    """Changing motion preference refreshes the warning and clears earlier consent."""
+    page = public_origin_page
+    page.emulate_media(reduced_motion="reduce")
+    page.goto("https://fluctara.com/")
+    page.get_by_role("button", name="Hear a 30-second preview", exact=True).click()
+    page.locator("[data-preview-mode=entrainment]").click()
+    consent = page.locator("#preview-consent")
+    warning = page.locator("#preview-arm-warning")
+    enabled = page.locator("[data-preview-profile]:enabled")
+    try:
+        assert "reduced motion" in warning.inner_text()
+        assert consent.is_disabled() and enabled.count() == 0
+        page.emulate_media(reduced_motion="no-preference")
+        page.wait_for_function("() => !document.querySelector('#preview-consent').disabled")
+        assert "Pulsing light" in warning.inner_text()
+        assert not consent.is_checked() and enabled.count() == 0
+        consent.check()
+        assert enabled.count() == 8
+        page.emulate_media(reduced_motion="reduce")
+        page.wait_for_function("() => document.querySelector('#preview-consent').disabled")
+        assert "reduced motion" in warning.inner_text()
+        assert not consent.is_checked() and enabled.count() == 0
+        assert not page.locator("#preview-stop").is_visible()
+    finally:
+        page.emulate_media(reduced_motion="reduce")
+        page.keyboard.press("Escape")
+
+
 @pytest.fixture
 def public_origin_page(
     public_page: Page, public_site_url: str, public_preview_url: str
