@@ -10,11 +10,15 @@
 from __future__ import annotations
 
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 
-from fluctara.scpn.solver_adapter import SCPNSolverAdapter, load_scpn_solver_adapter
+from fluctara.scpn.solver_adapter import (
+    SCPNSolverAdapter,
+    load_scpn_solver_adapter,
+)
 
 
 def _write_fake_scpn_codebase(
@@ -23,12 +27,13 @@ def _write_fake_scpn_codebase(
     beat_hz: float = 12.5,
     omega_count: int = 16,
     knm_size: int = 16,
+    params_preamble: str = "",
 ) -> None:
     optimizations = root / "optimizations"
     optimizations.mkdir(parents=True)
     (optimizations / "__init__.py").write_text("", encoding="utf-8")
     (optimizations / "scpn_params.py").write_text(
-        "def load_omega_n():\n"
+        params_preamble + "def load_omega_n():\n"
         f"    return {[float(i + 1) for i in range(omega_count)]!r}\n"
         "def build_knm_matrix(n_layers=16):\n"
         f"    return [[0.0 for _ in range({knm_size})] for _ in range({knm_size})]\n",
@@ -293,3 +298,73 @@ def test_solver_adapter_converts_numpy_audio_params_and_guards_uninitialised_sta
 
     with pytest.raises(RuntimeError, match="not initialised"):
         engine.evolve(n_steps=1, method="euler")
+
+
+def test_load_scpn_solver_adapter_restores_import_state_on_success(
+    tmp_path: Path,
+) -> None:
+    """Successful external solver loads leave process import state untouched."""
+    _write_fake_scpn_codebase(tmp_path, beat_hz=17.5)
+    before_path = list(sys.path)
+    before_modules = dict(sys.modules)
+
+    engine = load_scpn_solver_adapter(tmp_path)
+    pkg = engine.solver_class.__module__.partition(".")[0]
+
+    assert engine.get_state()["audio_params"]["beat_hz"] == 17.5
+    assert sys.path == before_path
+    assert str(tmp_path.resolve()) not in sys.path
+    assert {
+        key: value for key, value in sys.modules.items() if key == pkg or key.startswith(f"{pkg}.")
+    } == {
+        key: value
+        for key, value in before_modules.items()
+        if key == pkg or key.startswith(f"{pkg}.")
+    }
+
+
+def test_load_scpn_solver_adapter_serialises_concurrent_codebase_loads(tmp_path: Path) -> None:
+    """Concurrent loads from distinct codebases never cross-contaminate modules."""
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    marker = tmp_path / "first_entered"
+    pause_preamble = (
+        "import time\n"
+        "from pathlib import Path\n"
+        f"Path({str(marker)!r}).write_text('entered', encoding='utf-8')\n"
+        "time.sleep(0.15)\n"
+    )
+    _write_fake_scpn_codebase(first, beat_hz=12.5, params_preamble=pause_preamble)
+    _write_fake_scpn_codebase(second, beat_hz=33.0)
+
+    results: dict[str, float] = {}
+    errors: list[BaseException] = []
+
+    def load_first() -> None:
+        try:
+            engine = load_scpn_solver_adapter(first)
+            results["first"] = float(engine.get_state()["audio_params"]["beat_hz"])
+        except BaseException as exc:
+            errors.append(exc)
+
+    def load_second() -> None:
+        try:
+            waiter = threading.Event()
+            while not marker.exists():
+                waiter.wait(0.005)
+            engine = load_scpn_solver_adapter(second)
+            results["second"] = float(engine.get_state()["audio_params"]["beat_hz"])
+        except BaseException as exc:
+            errors.append(exc)
+
+    first_thread = threading.Thread(target=load_first)
+    second_thread = threading.Thread(target=load_second)
+    first_thread.start()
+    second_thread.start()
+    first_thread.join(timeout=120.0)
+    second_thread.join(timeout=120.0)
+
+    assert not first_thread.is_alive()
+    assert not second_thread.is_alive()
+    assert errors == []
+    assert results == {"first": 12.5, "second": 33.0}

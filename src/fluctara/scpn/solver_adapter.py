@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from fluctara.first_use import made_once
 from fluctara.scpn.refusals import SCPNParameterRefusal
 
 N_LAYERS = 16
@@ -116,6 +117,7 @@ SCPN_ENGINE_UNAVAILABLE = "The SCPN engine is unavailable right now. Please try 
 """Caller text when no SCPN engine can serve; the cause (build step, codebase path) is logged."""
 
 
+@made_once
 def load_scpn_solver_adapter(codebase_path: str | Path) -> SCPNSolverAdapter:
     """Load the external Python SCPN solver from ``codebase_path``."""
     root = Path(codebase_path).expanduser().resolve()
@@ -136,9 +138,10 @@ def load_scpn_solver_adapter(codebase_path: str | Path) -> SCPNSolverAdapter:
         _validate_parameters(omega_n=omega_n, knm_matrix=knm_matrix)
         solver_class = upde.VectorizedUPDESolver
     except Exception as exc:
+        raise RuntimeError(f"SCPN live engine unavailable: {exc}") from exc
+    finally:
         sys.path[:] = previous_sys_path
         _restore_external_optimizations_modules(previous_modules)
-        raise RuntimeError(f"SCPN live engine unavailable: {exc}") from exc
 
     return SCPNSolverAdapter(
         solver_class=solver_class,
