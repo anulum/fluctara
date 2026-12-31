@@ -39,6 +39,7 @@ async function request(method, path, body, { intent, signal } = {}) {
             : detail?.message || explanations[res.status] || res.statusText;
         const failure = new Error(`${res.status}: ${reason}`);
         failure.status = res.status;
+        failure.code = detail?.code;
         failure.released = res.headers.get('X-Fluctara-Operation-State') === 'released';
         throw failure;
     }

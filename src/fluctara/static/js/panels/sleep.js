@@ -66,7 +66,7 @@ window.sleepPanel = {
             await action(current);
         } catch (error) {
             if (!current()) return;
-            if (journal && /privacy_choice_required|consent_cleanup_pending/.test(error.message)) {
+            if (journal && ['privacy_choice_required', 'consent_cleanup_pending'].includes(error.code)) {
                 this.clearJournal('Sleep and dream records are unavailable. Check your choice in Privacy.');
             } else {
                 toast(error.message, 'error');
