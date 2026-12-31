@@ -141,6 +141,11 @@ class TestRequestValidation:
         r = client.post(f"{_BASE}/mapping", json={"frequencies": []})
         assert r.status_code == 422
 
+    def test_more_frequencies_than_the_mapping_takes_are_422(self, client: TestClient) -> None:
+        r = client.post(f"{_BASE}/mapping", json={"frequencies": [40.0] * 1025})
+        assert r.status_code == 422
+        assert r.json()["detail"][0]["type"] == "too_long"
+
     @pytest.mark.parametrize(
         "payload",
         [

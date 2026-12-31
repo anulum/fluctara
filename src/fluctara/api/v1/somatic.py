@@ -52,7 +52,7 @@ class NodeMappingRequest(BaseModel):
     """
 
     model_config = ConfigDict(allow_inf_nan=False)
-    frequencies: list[float] = Field(..., min_length=1)
+    frequencies: list[float] = Field(..., min_length=1, max_length=1024)
 
 
 @router.post("/pattern")

@@ -207,7 +207,7 @@ The breath-pacer sessions and resonance tests under `/api/v2/breath-pacer` (and 
 
 | Method | Path | Body | Description |
 |--------|------|------|-------------|
-| POST | `/api/v2/breath-pacer/session/{session_id}/hrv` | `{"rr_intervals": [ms, …]}` | Adds beats to the session's window; returns `coherence`, `coherence_avg` (last ten scores), `coherence_level` and `sample_count` (HRV updates so far). |
+| POST | `/api/v2/breath-pacer/session/{session_id}/hrv` | `{"rr_intervals": [ms, …]}` | Adds beats (2 to 4 096 in a request) to the session's window; returns `coherence`, `coherence_avg` (last ten scores), `coherence_level` and `sample_count` (HRV updates so far). |
 | POST | `/api/v2/breath-pacer/resonance/test/{test_id}/hrv` | `{"rr_intervals": [ms, …]}` | Adds beats to the current phase's window; returns `phase`, `current_coherence`, `current_frequency_idx` and `optimal_frequency`. |
 
 - **Input.** At least two finite values (422 otherwise), each a positive number of milliseconds; anything else is refused with 400 `RR intervals must be finite positive milliseconds` and does not enter the window. On the native socket the `hrv` action answers coherence 0 and `resonance_hrv` answers that message as `error`.

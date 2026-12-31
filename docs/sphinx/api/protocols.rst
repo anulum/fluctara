@@ -490,7 +490,7 @@ while the user breathes, and answer with coherence from 0 to 1. The measure is
 described under :doc:`../theory/clinical-protocols`.
 
 ``POST /api/v2/breath-pacer/session/{session_id}/hrv`` with
-``{"rr_intervals": [ms, …]}`` adds beats to the session's window and returns
+``{"rr_intervals": [ms, …]}`` adds 2 to 4 096 beats to the session's window and returns
 ``coherence``, ``coherence_avg`` (last ten scores), ``coherence_level`` and
 ``sample_count`` (HRV updates so far).
 ``POST /api/v2/breath-pacer/resonance/test/{test_id}/hrv`` adds beats to the

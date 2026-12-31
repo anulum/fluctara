@@ -138,6 +138,21 @@ def test_breath_pacer_session_lifecycle_and_personalised_resonance(client: TestC
     assert resonance.json()["resonance_frequency_hz"] == 0.08
 
 
+def test_breath_pacer_refuses_lists_longer_than_it_reads(client: TestClient) -> None:
+    """The longest list that is allowed passes the model; one value more is a 422."""
+    base = "/api/v2/breath-pacer"
+    start = f"{base}/resonance/test/start"
+    rates = {"test_duration_per_frequency_seconds": 1.0, "frequencies_to_test": [0.1] * 32}
+    assert client.post(start, json=rates).status_code == 200
+    rates["frequencies_to_test"] = [0.1] * 33
+    refused = client.post(start, json=rates)
+    assert (refused.status_code, refused.json()["detail"][0]["type"]) == (422, "too_long")
+    beats = f"{base}/session/unknown/hrv"
+    assert client.post(beats, json={"rr_intervals": [800.0] * 4096}).status_code != 422
+    refused = client.post(beats, json={"rr_intervals": [800.0] * 4097})
+    assert (refused.status_code, refused.json()["detail"][0]["type"]) == (422, "too_long")
+
+
 def test_breath_pacer_custom_pattern_resonance_test_and_ws(
     app: FastAPI, client: TestClient
 ) -> None:

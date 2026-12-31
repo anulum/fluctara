@@ -67,7 +67,7 @@ class HRVUpdate(BaseModel):
     """Finite heart-beat interval readings submitted to a pacer or resonance sweep."""
 
     model_config = ConfigDict(allow_inf_nan=False)
-    rr_intervals: list[float] = Field(..., min_length=2)
+    rr_intervals: list[float] = Field(..., min_length=2, max_length=4096)
     heart_rate: float | None = None
     timestamp: float | None = None
 
@@ -92,7 +92,7 @@ class ResonanceTestConfig(BaseModel):
 
     model_config = ConfigDict(allow_inf_nan=False)
     test_duration_per_frequency_seconds: float = Field(120.0, gt=0.0)
-    frequencies_to_test: list[float] | None = None
+    frequencies_to_test: list[float] | None = Field(None, max_length=32)
     baseline_duration_seconds: float = Field(60.0, gt=0.0)
 
 
