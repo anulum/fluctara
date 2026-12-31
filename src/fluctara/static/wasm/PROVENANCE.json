@@ -33,7 +33,7 @@
       "fluctara-wasm",
       "fluctara-worklet-wasm"
     ],
-    "sha256": "d8ec65bbf2e72dd872b309800eb15a5c47ca2faa249ff91051748fef81c85e28"
+    "sha256": "921292dfaecc3fffc6783612fe3486f047424019f4fc9681691310ea4d4b10b8"
   },
   "recipe": "docs/manual/api/closedloop.md#reproducible-webassembly-build",
   "schema": "fluctara.wasm-provenance.v1",
