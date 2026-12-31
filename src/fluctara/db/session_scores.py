@@ -19,23 +19,26 @@ from fluctara.session_time import as_utc, session_instant
 
 # SessionStore writes UTC ISO text with zero or six fractional digits. Pad whole
 # seconds to keep equal instants together. Convert other offsets before limiting.
-_UTC_KEY = """
-CASE WHEN created_at GLOB '????-??-??T??:??:??+00:00'
-     THEN substr(created_at, 1, 19) || '.000000+00:00'
-     WHEN created_at GLOB '????-??-??T??:??:??.??????+00:00' THEN created_at
-END
-"""
-
-CREATE_SCORE_INDEX = f"""
-CREATE INDEX IF NOT EXISTS idx_session_owner_score_utc ON sessions(user_id, {_UTC_KEY})
-WHERE evs_avg IS NOT NULL AND protocol_id IS NOT NULL
+# SQLite uses the index only for the same expression, so the query repeats it.
+CREATE_SCORE_INDEX = """
+CREATE INDEX IF NOT EXISTS idx_session_owner_score_utc ON sessions(
+    user_id,
+    CASE WHEN created_at GLOB '????-??-??T??:??:??+00:00'
+         THEN substr(created_at, 1, 19) || '.000000+00:00'
+         WHEN created_at GLOB '????-??-??T??:??:??.??????+00:00' THEN created_at
+    END
+) WHERE evs_avg IS NOT NULL AND protocol_id IS NOT NULL
 """
 
 # Two indexed ranges in one read snapshot. Inspect the exceptional rows first,
 # then stream the writer's usual timestamps from the cutoff backwards.
-_SCORES = f"""
+_SCORES = """
 WITH scores AS (
-    SELECT rowid AS seq, protocol_id, created_at, duration_s, evs_avg, {_UTC_KEY} AS utc_key
+    SELECT rowid AS seq, protocol_id, created_at, duration_s, evs_avg,
+    CASE WHEN created_at GLOB '????-??-??T??:??:??+00:00'
+         THEN substr(created_at, 1, 19) || '.000000+00:00'
+         WHEN created_at GLOB '????-??-??T??:??:??.??????+00:00' THEN created_at
+    END AS utc_key
     FROM sessions
     WHERE user_id = ? AND protocol_id IS NOT NULL AND trim(protocol_id) <> ''
       AND evs_avg BETWEEN 0 AND 100 AND duration_s BETWEEN ? AND ?

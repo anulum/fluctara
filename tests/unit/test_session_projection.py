@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from fluctara.db.session_scores import recent_scores
 from fluctara.db.sessions import SessionStore
 from fluctara.intelligence.session_features import SessionHistory
 from fluctara.intelligence.session_predictor import SessionFeatures, SessionPredictor
@@ -235,3 +236,20 @@ def test_local_hour_at_the_utc_calendar_bounds() -> None:
     last = east.features("focus", datetime.max.replace(tzinfo=UTC), 15)
     assert first.hour_of_day == 17 and not first.is_evening
     assert last.hour_of_day == 5 and last.is_morning
+
+
+def test_the_score_window_is_read_through_its_index(tmp_path: Path) -> None:
+    """Both halves of the query name the expression that the index holds."""
+    path = tmp_path / "sessions.db"
+    SessionStore(str(path))
+    statements: list[str] = []
+    with closing(sqlite3.connect(path)) as conn:
+        conn.set_trace_callback(statements.append)
+        assert (
+            recent_scores(conn, "owner", 5, (300.0, 3600.0), datetime(2026, 3, 8, tzinfo=UTC)) == []
+        )
+        conn.set_trace_callback(None)
+        plan = conn.execute(f"EXPLAIN QUERY PLAN {statements[0]}").fetchall()
+    searches = [str(row[3]) for row in plan if "sessions" in str(row[3])]
+    assert len(searches) == 2
+    assert all("USING INDEX idx_session_owner_score_utc" in search for search in searches)
