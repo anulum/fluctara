@@ -322,6 +322,67 @@ def _signup_passkey_only(
     return str(payload["user"]["id"]), private_key, credential_id
 
 
+def _with_extensions(authenticator_data: bytes, extensions: bytes) -> bytes:
+    """Append extension data and set its flag."""
+    flags = bytes([authenticator_data[32] | 0x80])
+    return authenticator_data[:32] + flags + authenticator_data[33:] + extensions
+
+
+def test_an_answer_that_refers_to_its_own_parts_is_refused(tmp_path: Path) -> None:
+    """Neither a sign-up nor a sign-in takes CBOR in which a value names another one."""
+    levels = [cbor2.CBORTag(28, [1, 2])]
+    levels += [cbor2.CBORTag(28, [cbor2.CBORTag(29, level)] * 2) for level in range(3)]
+    client = TestClient(create_app(), base_url="https://localhost")
+    honest, twice = cbor2.dumps({"credProtect": 2}), cbor2.dumps({"credProtect": levels})
+
+    def sign_up(email: str, extensions: bytes) -> int:
+        started = client.post(
+            "/api/v1/auth/passkeys/signup/options", json={"email": email, "display_name": "Nova"}
+        ).json()
+        credential = _registration_credential(
+            started["options"], ec.generate_private_key(ec.SECP256R1()), email.encode()
+        )
+        sent = credential["response"]["attestationObject"]
+        statement = cbor2.loads(base64.urlsafe_b64decode(sent + "=" * (-len(sent) % 4)))
+        statement["authData"] = _with_extensions(statement["authData"], extensions)
+        credential["response"]["attestationObject"] = _b64(cbor2.dumps(statement))
+        return client.post(
+            "/api/v1/auth/passkeys/signup/verify",
+            json={
+                "ceremony_token": started["ceremony_token"],
+                "credential": credential,
+                "label": "Primary passkey",
+            },
+        ).status_code
+
+    assert sign_up("twice@fluctara.test", twice) == 400
+    assert sign_up("honest@fluctara.test", honest) == 201
+
+    _, private_key, credential_id = _signup_passkey_only(client, tmp_path / "mail.db")
+
+    def sign_in(extensions: bytes, sign_count: int) -> int:
+        started = client.post(
+            "/api/v1/auth/passkeys/authentication/options", json={"email": "nova@fluctara.test"}
+        ).json()
+        credential = _authentication_credential(
+            started["options"], private_key, credential_id, sign_count=sign_count
+        )
+        plain = hashlib.sha256(_RP_ID.encode()).digest() + b"\x05" + sign_count.to_bytes(4, "big")
+        data = _with_extensions(plain, extensions)
+        client_data = _client_data("webauthn.get", started["options"]["challenge"])
+        credential["response"]["authenticatorData"] = _b64(data)
+        credential["response"]["signature"] = _b64(
+            private_key.sign(data + hashlib.sha256(client_data).digest(), ec.ECDSA(hashes.SHA256()))
+        )
+        return client.post(
+            "/api/v1/auth/passkeys/authentication/verify",
+            json={"ceremony_token": started["ceremony_token"], "credential": credential},
+        ).status_code
+
+    assert sign_in(twice, 1) == 401
+    assert sign_in(honest, 2) == 200
+
+
 def test_passkey_only_signup_discoverable_signin_backup_passkey_and_delete_guard(
     tmp_path: Path,
 ) -> None:

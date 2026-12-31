@@ -82,6 +82,7 @@ from fluctara.platform.auth_tx import enqueue_security_notice_in_tx
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
 from fluctara.platform.passkey_aaguid import PasskeyAttestationPolicyError
+from fluctara.platform.passkey_cbor import refuse_shared_values
 from fluctara.platform.passkey_mds3 import (
     MDS3AuthenticatorEntry,
     MDS3PolicyEvaluation,
@@ -321,6 +322,7 @@ def _verify_registration_with_policy(
         tenant_profiles, ceremony_enforced=ceremony_enforced
     )
     try:
+        refuse_shared_values(credential)
         verified = verify_registration_response(
             credential=credential,
             expected_challenge=challenge,
@@ -463,6 +465,7 @@ def _verify_reauthentication_proof(
         )
         raise HTTPException(401, "Passkey reauthentication failed") from None
     try:
+        refuse_shared_values(credential)
         verified = verify_authentication_response(
             credential=credential,
             expected_challenge=ceremony.challenge,
@@ -857,6 +860,7 @@ def authentication_verify(
         )
 
     try:
+        refuse_shared_values(req.credential)
         verified = verify_authentication_response(
             credential=req.credential,
             expected_challenge=ceremony.challenge,
