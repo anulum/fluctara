@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.evs as evs_module
 from fluctara.api.v1.evs import MAX_HISTORY, MAX_VOLTAGES_PER_REQUEST
-from fluctara.evs.scorer import _HAS_RUST, EVSScorer
+from fluctara.evs.scorer import _HAS_RUST, MAX_BASELINE_SECONDS, EVSScorer
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET
 
@@ -307,3 +307,28 @@ def test_default_factory_builds_a_real_scorer_or_reports_the_missing_engine() ->
     else:
         with pytest.raises(RuntimeError, match="compiled Rust extension"):
             evs_module._new_account()
+
+
+def test_a_baseline_over_ten_minutes_is_refused_whole(
+    app_client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    """The batch that would make it too long is a conflict and adds nothing."""
+    pytest.importorskip("fluctara_engine")
+    alice = _headers(_ALICE)
+    grant_biometrics(_ALICE)
+    assert app_client.post("/api/v1/evs/baseline/start", headers=alice).is_success
+    longest = MAX_BASELINE_SECONDS * 64
+    replies = [
+        app_client.post(
+            "/api/v1/evs/baseline/sample",
+            headers=alice,
+            json={"voltages": [0.5] * count, "sample_rate": 64.0},
+        )
+        for count in (longest, 1)
+    ]
+    assert replies[0].json() == {"samples_added": longest}
+    assert (replies[1].status_code, replies[1].json()["detail"]) == (
+        409,
+        "A baseline holds at most 600 s; finalise it or start it again",
+    )
+    assert evs_module.accounts.get(_ALICE).scorer.samples_added == longest

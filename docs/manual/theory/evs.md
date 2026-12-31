@@ -16,6 +16,8 @@ Default parameters (`EVSConfig`):
 | `min_samples_for_score` | 3       | Rolling scores needed before confidence stops being discounted                           |
 | `artifact_threshold_uv` | 150 µV  | A window whose peak-to-peak amplitude exceeds this is rejected; a heuristic, no source recorded |
 
+The Python facade and the socket accept a window of 0.5–30 s, an interval of 100–60 000 ms and a threshold of 1–10 000 µV. The window may hold 131 072 samples and a baseline 600 s of signal.
+
 ## Spectrum and bands
 
 Each window is Hann-windowed and transformed with one FFT; the power of a bin is `|X|² / n²`. No averaging across segments is applied (Welch's method exists in `fluctara-signal` as `welch_psd`, but the scorer does not use it).

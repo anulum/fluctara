@@ -7,8 +7,8 @@
 # Fluctara — Sign-in and number of the sensor sockets
 """Sign in a sensor socket and limit how many of them an account holds open.
 
-``/ws/devices`` and ``/ws/closedloop`` count together. The number is that of one server
-process.
+``/ws/devices``, ``/ws/closedloop`` and ``/ws/evs`` count together. The number is that of one
+server process.
 """
 
 from __future__ import annotations

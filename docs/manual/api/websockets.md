@@ -50,8 +50,8 @@ later.
 
 ## Number of sensor sockets
 
-An account may hold 20 sockets of `/ws/devices` and `/ws/closedloop` open at a
-time, counted together. The web client opens at most two in a tab, and one
+An account may hold 20 sockets of `/ws/devices`, `/ws/closedloop` and
+`/ws/evs` open at a time, counted together. The web client opens at most two in a tab, and one
 socket carries all sensors of its tab. One more socket receives this frame and
 closes with 1013:
 
@@ -211,6 +211,8 @@ Real-time Entrainment Verification Scoring. The client streams EEG voltage sampl
 For the theory behind EVS, see [EVS — Entrainment Verification Score](../theory/evs.md).
 
 The voltages of `baseline_data` and `samples` are EEG readings, so both need the explicit `PUR-BIOMETRIC` choice (since 2026-11-21). Without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "<reason>"}` (carrying the `ProcessingGate` denial code: `missing_grant`, `withdrawn`, `expired`, `restricted`, or `objected`), drops the connection's scorer with every voltage it already holds, and stays open. Withdrawing the choice drops the scorer of every open `/ws/evs` socket of the account at once, so a following `baseline_finalize` or `stop` answers `not configured`.
+
+Every number of a frame has a range, and a frame outside it is answered with an error that names the field; see [the ranges](evs.md#websocket).
 
 ### Actions
 

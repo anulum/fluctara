@@ -82,8 +82,8 @@ be confirmed; try again later.
 Number of sensor sockets
 ------------------------
 
-An account may hold 20 sockets of ``/ws/devices`` and ``/ws/closedloop`` open
-at a time, counted together. The web client opens at most two in a tab, and
+An account may hold 20 sockets of ``/ws/devices``, ``/ws/closedloop`` and
+``/ws/evs`` open at a time, counted together. The web client opens at most two in a tab, and
 one socket carries all sensors of its tab. One more socket receives this frame
 and closes with 1013:
 
@@ -410,6 +410,9 @@ connection's scorer with every voltage it already holds, and stays open.
 Withdrawing the choice drops the scorer of every open ``/ws/evs`` socket of the
 account at once, so a following ``baseline_finalize`` or ``stop`` answers
 ``not configured``.
+
+Every number of a frame has a range, and a frame outside it is answered with an
+error that names the field; see :doc:`evs`.
 
 Actions
 ~~~~~~~

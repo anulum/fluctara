@@ -78,7 +78,7 @@ The WebSocket interface is designed for high-throughput, low-latency EVS scoring
 
 | Action              | Payload                                                                                       | Description                                                                                                                                       |
 |---------------------|-----------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
-| `configure`         | `{"sample_rate": 256.0, "window_seconds": 5.0, "update_interval_ms": 500, "artifact_threshold_uv": 150.0, "target_hz": 10.0}` | Create and configure the EVS engine. `sample_rate` is **required** (finite 64–4 096 Hz); omitting it or calling `baseline_start`/`start` before `configure` returns `{"type": "error", "code": "sample_rate_required", ...}`, and an out-of-range or non-numeric value returns `{"type": "error", "code": "invalid_sample_rate", ...}`. Other fields are optional. |
+| `configure`         | `{"sample_rate": 256.0, "window_seconds": 5.0, "update_interval_ms": 500, "artifact_threshold_uv": 150.0, "target_hz": 10.0}` | Create and configure the EVS engine. `sample_rate` is **required** (finite 64–4 096 Hz); omitting it or calling `baseline_start`/`start` before `configure` returns `{"type": "error", "code": "sample_rate_required", ...}`, and an out-of-range or non-numeric value returns `{"type": "error", "code": "invalid_sample_rate", ...}`. Other fields are optional and have the ranges below. |
 | `baseline_start`    | —                                                                                             | Begin baseline collection.                                                                                                                        |
 | `baseline_data`     | `{"voltages": [...]}`                                                                         | Feed voltage samples into the baseline accumulator.                                                                                               |
 | `baseline_finalize` | —                                                                                             | Finalise baseline with window-level artefact rejection, returning `baseline` (or `null` if refused) and `baseline_report`.                       |
@@ -86,6 +86,18 @@ The WebSocket interface is designed for high-throughput, low-latency EVS scoring
 | `samples`           | `{"voltages": [...]}`                                                                         | Stream voltage samples. The server responds with individual `evs_snapshot` messages as they are produced, followed by a `batch_complete` summary. |
 | `stop`              | —                                                                                             | Stop the session and receive a full session summary.                                                                                              |
 | `reset`             | —                                                                                             | Reset the engine to its initial state.                                                                                                            |
+
+**Ranges.** A value outside its range is answered with `{"type": "error", "code": "invalid_<name>", "msg": "..."}`, where `<name>` is the field. The socket and the scorer that was configured before stay as they are.
+
+| Field                   | Range           | Default  |
+|-------------------------|-----------------|----------|
+| `sample_rate`           | 64–4 096 Hz     | required |
+| `window_seconds`        | 0.5–30 s        | 5 s      |
+| `update_interval_ms`    | 100–60 000 ms   | 500 ms   |
+| `artifact_threshold_uv` | 1–10 000 µV     | 150 µV   |
+| `target_hz`             | 0.1–200 Hz      | unset    |
+
+`voltages` is a list of at most 65 536 finite numbers; anything else is answered with the code `invalid_voltages`. A baseline holds at most 600 s of signal: a batch that would make it longer is refused whole with the code `baseline_full`. The sockets count towards the [number of sensor sockets](websockets.md#number-of-sensor-sockets) of the account.
 
 **Server responses:**
 

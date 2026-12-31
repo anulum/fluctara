@@ -29,10 +29,35 @@ else:
 
 _HAS_RUST = RustEVSScorer is not None
 
+WINDOW_SECONDS_RANGE = (0.5, 30.0)
+"""Shortest and longest scoring window, in seconds."""
+UPDATE_INTERVAL_MS_RANGE = (100, 60_000)
+"""Shortest and longest time between two scores, in milliseconds."""
+ARTIFACT_THRESHOLD_UV_RANGE = (1.0, 10_000.0)
+"""Lowest and highest amplitude that can mark a window as an artefact, in microvolts."""
+MAX_WINDOW_SAMPLES = 131_072
+"""Longest window in samples: 30 s at 4096 Hz, rounded up to the power of two of the FFT."""
+MAX_BATCH_SAMPLES = 65_536
+"""Most voltages that one request or one socket message may carry."""
+MAX_BASELINE_SECONDS = 600
+"""Longest resting baseline; it is kept whole in memory until it is finalised."""
+
 
 def _require_rust(name: str) -> None:
     if not _HAS_RUST:
         raise RuntimeError(f"{name} requires the compiled Rust extension")
+
+
+def _within(name: str, value: object, limits: tuple[float, float], unit: str) -> None:
+    """Refuse a setting that is no number or lies outside ``limits``.
+
+    The engine reserves memory for the whole window when it is built, and a request it cannot
+    serve ends the process, so the limits are checked before it is called.
+    """
+    low, high = limits
+    # The comparison refuses NaN too, and a whole number that no float can hold.
+    if isinstance(value, bool) or not isinstance(value, int | float) or not low <= value <= high:
+        raise ValueError(f"{name} must be a number from {low:g} to {high:g} {unit}")
 
 
 class EVSScorer:
@@ -62,17 +87,23 @@ class EVSScorer:
         sample_rate : float
             Sampling frequency in hertz.
         window_seconds : float
-            Length of the scoring window in seconds.
+            Length of the scoring window in seconds, within :data:`WINDOW_SECONDS_RANGE`.
         update_interval_ms : int
-            Time between score updates in milliseconds.
+            Time between score updates in milliseconds, within :data:`UPDATE_INTERVAL_MS_RANGE`.
         artifact_threshold_uv : float
-            Amplitude threshold for artefact detection in microvolts.
+            Amplitude threshold for artefact detection in microvolts, within
+            :data:`ARTIFACT_THRESHOLD_UV_RANGE`.
 
         Notes
         -----
         ``RuntimeError`` — If the compiled Rust extension is not installed.
+        ``ValueError`` — If a setting lies outside its range, or the window would hold more
+        than :data:`MAX_WINDOW_SAMPLES` samples at this rate.
         """
         _require_rust("EVSScorer")
+        _within("window_seconds", window_seconds, WINDOW_SECONDS_RANGE, "s")
+        _within("update_interval_ms", update_interval_ms, UPDATE_INTERVAL_MS_RANGE, "ms")
+        _within("artifact_threshold_uv", artifact_threshold_uv, ARTIFACT_THRESHOLD_UV_RANGE, "µV")
         # One account's scorer is shared across request threads, and batch scoring
         # releases the GIL in Rust, so every engine call is serialised here.
         self._lock = threading.RLock()
@@ -82,10 +113,16 @@ class EVSScorer:
         self._sample_rate = float(sample_rate)
         self._samples_added = 0
         self._collecting_baseline = False
+        self._baseline_samples = 0
         self._engine = self._build_engine(sample_rate)
 
     def _build_engine(self, sample_rate: float) -> RustEVSScorer:
         """Build a compiled scorer at ``sample_rate`` with this scorer's settings."""
+        if sample_rate * self._window_seconds > MAX_WINDOW_SAMPLES:
+            raise ValueError(
+                f"a window of {self._window_seconds:g} s holds more than {MAX_WINDOW_SAMPLES} "
+                "samples at this sample rate"
+            )
         return RustEVSScorer(
             sample_rate=sample_rate,
             window_seconds=self._window_seconds,
@@ -193,12 +230,39 @@ class EVSScorer:
         with self._lock:
             self._engine.start_baseline()
             self._collecting_baseline = True
+            self._baseline_samples = 0
 
     def add_baseline_sample(self, voltage: float) -> None:
-        """Add one sample to the baseline buffer; ignored unless collection is running."""
+        """Add one sample to the baseline buffer.
+
+        It is ignored unless collection is running, and once the baseline holds
+        :data:`MAX_BASELINE_SECONDS`; :meth:`add_baseline_samples` tells the two apart.
+        """
+        self.add_baseline_samples([voltage])
+
+    def add_baseline_samples(self, voltages: list[float]) -> bool:
+        """Add a batch to the baseline buffer, the whole of it or nothing.
+
+        Parameters
+        ----------
+        voltages : list[float]
+            EEG voltages in arrival order; ignored unless collection is running.
+
+        Returns
+        -------
+        bool
+            False when the baseline would become longer than :data:`MAX_BASELINE_SECONDS`.
+        """
         with self._lock:
-            self._engine.add_baseline_sample(voltage)
-            self._samples_added += 1
+            if self._collecting_baseline:
+                total = self._baseline_samples + len(voltages)
+                if total > MAX_BASELINE_SECONDS * self._sample_rate:
+                    return False
+                self._baseline_samples = total
+            for voltage in voltages:
+                self._engine.add_baseline_sample(voltage)
+            self._samples_added += len(voltages)
+        return True
 
     def finalize_baseline(self) -> _EVSBaseline | None:
         """End baseline collection and return its band powers on a session window's scale.
@@ -235,13 +299,23 @@ class EVSScorer:
         a missing target and an artifact; only an artifact raises :attr:`artifact_count`.
         """
         with self._lock:
+            if self._collecting_baseline:
+                self.add_baseline_samples([voltage])
+                return None
             result: _EVSSnapshot | None = self._engine.add_sample(voltage)
             self._samples_added += 1
         return result
 
     def add_samples(self, voltages: list[float]) -> list[_EVSSnapshot]:
-        """Feed a batch of samples and return every snapshot it produced."""
+        """Feed a batch of samples and return every snapshot it produced.
+
+        While a baseline is being collected the batch belongs to it, as in
+        :meth:`add_baseline_samples`, and there is no snapshot.
+        """
         with self._lock:
+            if self._collecting_baseline:
+                self.add_baseline_samples(voltages)
+                return []
             result: list[_EVSSnapshot] = self._engine.add_samples(voltages)
             self._samples_added += len(voltages)
         return result
@@ -287,3 +361,4 @@ class EVSScorer:
             self._engine.reset()
             self._samples_added = 0
             self._collecting_baseline = False
+            self._baseline_samples = 0

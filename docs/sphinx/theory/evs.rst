@@ -41,6 +41,10 @@ Default parameters (``EVSConfig``):
      - A window whose peak-to-peak amplitude exceeds this is rejected; a
        heuristic, no source recorded
 
+The Python facade and the socket accept a window of 0.5–30 s, an interval of
+100–60 000 ms and a threshold of 1–10 000 µV. The window may hold 131 072
+samples and a baseline 600 s of signal.
+
 Spectrum and bands
 ------------------
 

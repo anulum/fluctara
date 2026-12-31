@@ -30,7 +30,7 @@ from fluctara.biometrics.processing import (
     EEG_SAMPLE_RATE_RANGE_HZ,
     LEGACY_EEG_SAMPLE_RATE_HZ,
 )
-from fluctara.evs.scorer import EVSScorer
+from fluctara.evs.scorer import MAX_BASELINE_SECONDS, MAX_BATCH_SAMPLES, EVSScorer
 from fluctara.platform.account_state import AccountState
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/evs", tags=["evs"])
 
-MAX_VOLTAGES_PER_REQUEST = 65536
+MAX_VOLTAGES_PER_REQUEST = MAX_BATCH_SAMPLES
 MAX_HISTORY = 10000
 
 
@@ -277,8 +277,11 @@ def add_baseline_samples(req: SamplesRequest, user_id: str = Depends(get_current
     require_biometric_choice(user_id)
     account = _account(user_id)
     _ensure_sample_rate(account, req.sample_rate)
-    for voltage in req.voltages:
-        account.scorer.add_baseline_sample(voltage)
+    if not account.scorer.add_baseline_samples(req.voltages):
+        raise HTTPException(
+            409,
+            f"A baseline holds at most {MAX_BASELINE_SECONDS} s; finalise it or start it again",
+        )
     return {"samples_added": len(req.voltages)}
 
 
