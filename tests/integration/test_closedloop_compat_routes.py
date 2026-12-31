@@ -38,6 +38,8 @@ def test_closedloop_routes_support_control_state_and_histories(
     assert isinstance(rules_data, list)
     assert len(rules_data) >= 5
     assert {"rule_id", "trigger_metric", "threshold"} <= set(rules_data[0])
+    # Playback never gets louder on its own.
+    assert "amplitude" not in {rule["parameter"] for rule in rules_data}
 
     denied = client.post("/api/v2/closedloop/start", json={"aggressiveness": 0.6})
     assert denied.status_code == 403

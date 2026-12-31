@@ -373,17 +373,6 @@ class ClosedLoopCompatibilityOrchestrator:
             cooldown_sec=45.0,
             expected_effect="Boost alpha production",
         ),
-        AdaptationRule(
-            rule_id="no_response_boost",
-            name="No Response -> Increase Amplitude",
-            trigger_metric="avg_effectiveness",
-            condition="below",
-            threshold=0.3,
-            parameter="amplitude",
-            adjustment=0.1,
-            cooldown_sec=120.0,
-            expected_effect="Increase stimulus intensity",
-        ),
     )
 
     def __init__(
