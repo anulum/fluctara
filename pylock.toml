@@ -757,6 +757,14 @@ wheels = [
 ]
 
 [[packages]]
+name = "scpn-phase-orchestrator"
+version = "2.0.0"
+sdist = { url = "https://files.pythonhosted.org/packages/f6/46/5372be8f1d816f06b902534494eee21d797236eeece0a91be7bd708c719c/scpn_phase_orchestrator-2.0.0.tar.gz", upload-time = 2026-12-31T00:23:59Z, size = 4139022, hashes = { sha256 = "2d59ea6506edda59dd6ce80dc981aa1cca97bbe160ffaf44a9a60673ac89939f" } }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e0/a8/e935f15d7cac995d091f0f2a26e5708c64c494d7790279981784339b50aa/scpn_phase_orchestrator-2.0.0-py3-none-any.whl", upload-time = 2026-12-31T00:23:57Z, size = 2434902, hashes = { sha256 = "d181091f24741ec49f9cf3f3e8e8e9bde26f7c2be25a9b820425fbc9a6969bff" } },
+]
+
+[[packages]]
 name = "sentry-sdk"
 version = "3.1.0"
 sdist = { url = "https://files.pythonhosted.org/packages/0c/35/9e197be685a532adcb86a4cf7f791b2a590e072b9b65389429e5fdec9c47/sentry_sdk-3.1.0.tar.gz", upload-time = 2026-12-10T09:07:44Z, size = 901765, hashes = { sha256 = "f1c58b825e0399a75b79b624011ad68df74569c4da6b7095d938d5b04639668b" } }

@@ -667,7 +667,9 @@ charset-normalizer==3.5.3 \
 click==8.5.1 \
     --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37 \
     --hash=sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4
-    # via uvicorn
+    # via
+    #   scpn-phase-orchestrator
+    #   uvicorn
 coverage==7.18.1 \
     --hash=sha256:00abe4ac02b12a9abda2ebd1cbdf1d769ceabf1b5e5c8a8722d5deaf8d1ef28c \
     --hash=sha256:029b52de8535158512edc9d7a3b2f866135f85ac6f07d5f242d75d31ddf1e43b \
@@ -1306,7 +1308,9 @@ jplephem==2.24 \
 jsonschema==4.26.0 \
     --hash=sha256:0c26707e2efad8aa1bfc5b7ce170f3fccc2e4918ff85989ba9ffa9facb2be326 \
     --hash=sha256:d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce
-    # via fluctara (pyproject.toml)
+    # via
+    #   fluctara (pyproject.toml)
+    #   scpn-phase-orchestrator
 jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
@@ -1916,6 +1920,7 @@ numpy==2.5.5 \
     #   nibabel
     #   pylsl
     #   scipy
+    #   scpn-phase-orchestrator
     #   skyfield
     #   soundfile
 opentelemetry-api==1.46.2 \
@@ -2145,6 +2150,7 @@ protobuf==7.37.1 \
     # via
     #   googleapis-common-protos
     #   opentelemetry-proto
+    #   scpn-phase-orchestrator
 psycopg==3.3.11 \
     --hash=sha256:4def5804265c295cf4ceb25687864f9e1dcb10960d2aa3696f00976e8c4583c4 \
     --hash=sha256:df7bcaeacddfe33dd05bf8d83b1ea575af3a1f79346f6a675f5f78d32eccc94e
@@ -2559,6 +2565,7 @@ pyyaml==6.0.5 \
     --hash=sha256:ffdb7956c5bca882b520fa9c5a1e48393211028b32bd2220b10f26d001d7ae03
     # via
     #   bandit
+    #   scpn-phase-orchestrator
     #   uvicorn
 redis==8.2.1 \
     --hash=sha256:5006c60d5f9d2e907cd8e6c6c86353cac4e98373a3325f12bbfca8d160c5f9c7 \
@@ -2775,6 +2782,12 @@ scipy==1.18.1 \
     --hash=sha256:f29633129f9fa7e88a3f0fca835de2d030bfc9643f7799e1a0c46cee24d38fc7 \
     --hash=sha256:f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218 \
     --hash=sha256:fdaf5ea890a6183d0565f51a61799d67081bd5b1cf03c5f4b3fd3732108625c9
+    # via
+    #   fluctara (pyproject.toml)
+    #   scpn-phase-orchestrator
+scpn-phase-orchestrator==2.0.0 \
+    --hash=sha256:2d59ea6506edda59dd6ce80dc981aa1cca97bbe160ffaf44a9a60673ac89939f \
+    --hash=sha256:d181091f24741ec49f9cf3f3e8e8e9bde26f7c2be25a9b820425fbc9a6969bff
     # via fluctara (pyproject.toml)
 sentry-sdk==3.1.0 \
     --hash=sha256:9fb72ef170a4f59c82e7f4ff01232beefc0160c1cd0eca713c4dac4e0d2a0687 \
@@ -2964,6 +2977,7 @@ urllib3==2.8.1 \
     #   fluctara (pyproject.toml)
     #   botocore
     #   requests
+    #   scpn-phase-orchestrator
     #   sentry-sdk
 uvicorn==0.58.0 \
     --hash=sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e \

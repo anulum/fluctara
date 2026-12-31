@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import math
 import sys
-import types
 from collections.abc import Sequence
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -235,7 +235,7 @@ def test_short_window_skipped_but_others_scored(tmp_path: Path) -> None:
 
 
 def test_requires_extra_when_no_auditor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Missing validation extra fails closed, and present extra wires the default adapter."""
+    """Without the validation extra the audit names it and stops."""
     monkeypatch.setattr(coherence, "_HAS_SPO", False)
     path = _edf(tmp_path / "eeg.edf")
     with (
@@ -249,57 +249,11 @@ def test_requires_extra_when_no_auditor(tmp_path: Path, monkeypatch: pytest.Monk
             epoch_seconds=_EPOCH_S,
         )
 
-    spo_pkg = types.ModuleType("scpn_phase_orchestrator")
-    monitor_mod = types.ModuleType("scpn_phase_orchestrator.monitor")
-    eval_mod = types.ModuleType("scpn_phase_orchestrator.evaluation")
 
-    def _compute_weighted_kuramoto_r(
-        phases: np.ndarray,
-        weights: np.ndarray,
-        *,
-        epoch_seconds: float,
-        fs: float,
-    ) -> list[float]:
-        assert phases.flags["C_CONTIGUOUS"]
-        assert weights.flags["C_CONTIGUOUS"]
-        assert epoch_seconds > 0.0 and fs > 0.0
-        epochs = np.split(phases, weights.shape[1], axis=1)
-        return [
-            float(
-                np.abs(np.sum(weights[:, idx] * np.exp(1j * np.mean(epoch, axis=1))))
-                / np.sum(weights[:, idx])
-            )
-            for idx, epoch in enumerate(epochs)
-        ]
-
-    def _surrogate_rank_pvalue(observed: float, surrogates: list[float]) -> float:
-        exceeding = sum(1 for sample in surrogates if sample >= observed)
-        return (1.0 + exceeding) / (len(surrogates) + 1.0)
-
-    monkeypatch.setattr(
-        monitor_mod, "compute_weighted_kuramoto_r", _compute_weighted_kuramoto_r, raising=False
-    )
-    monkeypatch.setattr(eval_mod, "surrogate_rank_pvalue", _surrogate_rank_pvalue, raising=False)
-    monkeypatch.setattr(spo_pkg, "monitor", monitor_mod, raising=False)
-    monkeypatch.setattr(spo_pkg, "evaluation", eval_mod, raising=False)
-    monkeypatch.setitem(sys.modules, "scpn_phase_orchestrator", spo_pkg)
-    monkeypatch.setitem(sys.modules, "scpn_phase_orchestrator.monitor", monitor_mod)
-    monkeypatch.setitem(sys.modules, "scpn_phase_orchestrator.evaluation", eval_mod)
-    monkeypatch.setattr(coherence, "_HAS_SPO", True)
-
-    with EdfReader(path) as reader:
-        report = validate_coherence(
-            reader,
-            [Annotation(0.0, _WINDOW_S, "W")],
-            channels=(0, 1),
-            window_seconds=_WINDOW_S,
-            epoch_seconds=_EPOCH_S,
-            n_surrogates=4,
-        )
-    assert report.all_finite is True
-    assert report.within_bounds is True
-    assert 0.0 < report.windows[0].coherence_r <= 1.0
-    assert 0.0 < report.windows[0].surrogate_p <= 1.0
+def test_the_auditor_is_installed_where_it_supports_python() -> None:
+    """The checks of the real auditor may be left out on Python 3.15 only."""
+    present = find_spec("scpn_phase_orchestrator") is not None
+    assert present is (sys.version_info < (3, 15))
 
 
 def test_out_of_bounds_r_flags_within_bounds_false(tmp_path: Path) -> None:
