@@ -24,7 +24,11 @@ All endpoints return ``{"type": "error", "msg": "..."}`` for unknown
 actions.
 A frame that is no JSON text, or whose JSON is not an object, is answered the same
 way (``expected a JSON text message``, ``message must be an object``), and the socket
-stays open.
+stays open. ``/ws/breath-pacer``, ``/ws/closedloop``, ``/ws/devices``,
+``/ws/entrainment``, ``/ws/evs``, ``/ws/group``, ``/ws/lazarus``,
+``/ws/notifications``, ``/ws/orchestrator`` and ``/ws/scpn`` also answer a command
+longer than 2 097 152 characters that way
+(``message is longer than 2097152 characters``).
 
 **Module directory:** ``src/fluctara/ws/``
 

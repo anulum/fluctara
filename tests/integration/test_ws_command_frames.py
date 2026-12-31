@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
-from fluctara.ws.command_frames import NOT_AN_OBJECT, NOT_JSON
+from fluctara.ws.command_frames import MAX_FRAME_CHARACTERS, NOT_AN_OBJECT, NOT_JSON, TOO_LONG
 
 SOCKETS = [
     "/ws/breath-pacer/one",
@@ -39,10 +39,19 @@ def client() -> TestClient:
     return TestClient(create_app())
 
 
+def _command_of(characters: int) -> str:
+    """Write a command that no socket knows, filled up to a length."""
+    command = '{"action": "no-such-action"'
+    return command + " " * (characters - len(command) - 1) + "}"
+
+
 @pytest.mark.usefixtures("pro_members")
 @pytest.mark.parametrize("path", SOCKETS)
 def test_a_frame_that_is_no_command_leaves_the_socket_open(client: TestClient, path: str) -> None:
-    """Broken text, a binary frame and a list each get their reason; then a command is read."""
+    """Broken text, a binary frame, a list and a text too long each get their reason.
+
+    The longest command that is allowed is read after them.
+    """
     token = create_token(f"frames-{uuid4().hex}", get_auth_secret())
     with client.websocket_connect(f"{path}?token={token}") as socket:
         socket.send_text('{"action": ')
@@ -51,7 +60,9 @@ def test_a_frame_that_is_no_command_leaves_the_socket_open(client: TestClient, p
         assert socket.receive_json() == {"type": "error", "msg": NOT_JSON}
         socket.send_text('["status"]')
         assert socket.receive_json() == {"type": "error", "msg": NOT_AN_OBJECT}
-        socket.send_json({"action": "no-such-action"})
+        socket.send_text(_command_of(MAX_FRAME_CHARACTERS + 1))
+        assert socket.receive_json() == {"type": "error", "msg": TOO_LONG}
+        socket.send_text(_command_of(MAX_FRAME_CHARACTERS))
         answer = socket.receive_json()
         assert answer["type"] == "error"
         assert "action" in answer["msg"]

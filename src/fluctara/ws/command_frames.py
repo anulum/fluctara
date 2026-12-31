@@ -25,6 +25,9 @@ from starlette.websockets import WebSocketState
 
 NOT_JSON = "expected a JSON text message"
 NOT_AN_OBJECT = "message must be an object"
+MAX_FRAME_CHARACTERS = 2 * 1024 * 1024
+"""Longest command: 65,536 EEG voltages with all their digits take about 1.5 million characters."""
+TOO_LONG = f"message is longer than {MAX_FRAME_CHARACTERS} characters"
 
 
 async def read_command(ws: WebSocket) -> dict[str, Any] | str:
@@ -38,7 +41,7 @@ async def read_command(ws: WebSocket) -> dict[str, Any] | str:
     Returns
     -------
     dict[str, Any] | str
-        The decoded JSON object, or :data:`NOT_JSON` or :data:`NOT_AN_OBJECT`.
+        The decoded JSON object, or :data:`NOT_JSON`, :data:`NOT_AN_OBJECT` or :data:`TOO_LONG`.
 
     Raises
     ------
@@ -54,6 +57,9 @@ async def read_command(ws: WebSocket) -> dict[str, Any] | str:
     text = event.get("text")
     if text is None:
         return NOT_JSON
+    if len(text) > MAX_FRAME_CHARACTERS:
+        # Decoded, a list of short numbers takes many times the memory of its text.
+        return TOO_LONG
     try:
         command = json.loads(text)
         if "\\u" in text:
