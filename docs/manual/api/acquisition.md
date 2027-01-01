@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — acquisition documentation
@@ -27,6 +27,8 @@ Call `observe(frame, stream_key=..., arrival_ns=..., arrival_epoch_id=..., reten
 | `missing`, `quality`, `state` | Explicit source missing spans/quality plus transport-continuity classification. None is a physiological diagnosis. |
 
 The states are `contiguous`, `new_epoch`, `explicit_missing`, `sequence_gap`, `duplicate`, `duplicate_conflict`, `out_of_order`, `clock_regression`, `unsequenced`, `invalid_quality`, and `invalid_frame`. Duplicate/conflict/reordered/bad frames do not advance the ordering cursor. A sequence gap is not reconstructed or filled. The first ordered frame is `contiguous` only relative to an empty monitor, not proof of upstream completeness. An epoch change is explicit; a return to an earlier observed epoch is out of order. Valid producer-side timestamps are checked for regression *within an epoch*, but continuity alone never certifies a physical clock. The monitor remembers at most `max_streams` streams and refuses a further one. It remembers 16 epochs of each stream: a device starts an epoch each time it is paired, and the seventeenth replaces the oldest, which would then count as new if it returned. It does not buffer signal samples. It is process-local; restart loses its cursor, so a new process cannot certify cross-restart continuity.
+
+A frame is `invalid_quality` when the producer marks the whole frame or any of its channels as invalid. A caller that does without some channels names them in `spare_channels`; an invalid mark on one of those leaves the state alone, unless every channel is invalid. The mark stays in `quality`. The closed-loop coordinator spares the channels that its loop does not read: not one bound to the oscillator model, not a beat interval, not the first EEG channel while a scorer is attached, and none at all while an artefact pipeline cleans the channels together.
 
 The canonical frame contract is the owner of timestamp, channel, calibration, consent and quality fields. `SignalFrameFactory` owns adapter production. `AcquisitionMonitor` adds only a value-free assessment; no parallel frame schema, database migration or Rust mirror is introduced. The existing `DeviceOrchestrator` still projects frames to legacy latest-data/biometrics/closed-loop consumers and must not be represented as quality-gated by this sidecar. Qualification and active-sensing policies remain separate authorities.
 

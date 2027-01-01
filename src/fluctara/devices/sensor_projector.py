@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Universal Sensor Projector and Live Sensor Bus Router
@@ -804,6 +804,7 @@ class SensorBusRouter:
     projector: SensorProjectorBridge = field(default_factory=SensorProjectorBridge)
     _kuramoto: CompiledKuramotoBridge | None = field(default=None, init=False)
     _stream_obs_slots: dict[str, set[int]] = field(default_factory=dict, init=False)
+    _bound_channels: dict[str, set[int]] = field(default_factory=dict, init=False)
     _latest_by_stream: dict[str, list[dict[str, Any]]] = field(default_factory=dict, init=False)
 
     def attach_kuramoto(self, bridge: CompiledKuramotoBridge | None) -> None:
@@ -823,8 +824,15 @@ class SensorBusRouter:
     ) -> None:
         """Configure channel projection parameters and record bound Kuramoto observation slots."""
         self.projector.configure_channel(stream_id, channel_index, config)
+        bound = self._bound_channels.setdefault(stream_id, set())
+        bound.discard(channel_index)
         if config.kuramoto_obs_idx is not None:
+            bound.add(channel_index)
             self._stream_obs_slots.setdefault(stream_id, set()).add(config.kuramoto_obs_idx)
+
+    def bound_channels(self, stream_id: str) -> frozenset[int]:
+        """Return the channels of a stream that feed a Kuramoto observation slot."""
+        return frozenset(self._bound_channels.get(stream_id, ()))
 
     def project_admitted_frame(self, frame: SignalFrame) -> dict[str, Any]:
         """Project an admitted :class:`SignalFrame` and forward Tier-1 updates to Kuramoto."""

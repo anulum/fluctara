@@ -12,6 +12,8 @@ Two surfaces, one question: may the closed loop act on what arrived, and does th
 | `hold` | Any other acquisition state: `explicit_missing`, `sequence_gap`, `invalid_quality`, `clock_regression`, `duplicate`, `duplicate_conflict`, `out_of_order`, `unsequenced`, `invalid_frame`, or `new_epoch`. No command is emitted. | Yes. The next contiguous frame resumes control with no operator action. |
 | `off` | Untrusted frames persist past `TrustPolicy.max_consecutive_untrusted`, or nothing has been admitted for `TrustPolicy.max_stale_ns`. | No. Latched until `reset()`. |
 
+One bad channel switches off only itself. The coordinator admits the frame when the loop does not read the channel that the sensor marks as invalid (see [acquisition](acquisition.md)); the channel then has quality `0`, leaves the combined EEG estimate at once and returns when its window holds valid samples only. A mark on a channel that the loop reads, on every channel or on the whole frame holds the loop.
+
 A producer restart arrives as `new_epoch` and holds, because the loop must re-establish a baseline before commanding again. A producer that stops sending yields no frame at all, so a caller polls `evaluate_silence(now_ns)` with its own host-monotonic reading; that is the only path that distinguishes a stopped producer from a degraded one. Silence never admits.
 
 Both bounds must be positive. `TrustPolicy` refuses a policy that could never refuse: a tolerance of zero or a staleness bound of zero would disable that path silently.

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Closed-loop shadow qualification
@@ -206,10 +206,9 @@ class ShadowQualificationReport:
 def _apply_fault(frame: SignalFrame, fault: InjectedFault, *, index: int) -> SignalFrame:
     """Introduce one fault into a replayed frame before it is observed."""
     if fault is InjectedFault.ARTEFACT:
+        # Without a channel index: a fault of one channel would stop only a loop that reads it.
         frame.quality.append(
-            QualityAnnotation(
-                channel_index=0, code="injected.artefact", severity=QualitySeverity.INVALID
-            )
+            QualityAnnotation(code="injected.artefact", severity=QualitySeverity.INVALID)
         )
     elif fault is InjectedFault.DEVICE_LOSS:
         # A lost device shows up as frames whose place in the stream skipped, which

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Canonical Device Frames
@@ -29,6 +29,7 @@ from fluctara.contracts.frames import (
     MissingSpan,
     PrivacyClass,
     QualityAnnotation,
+    QualitySeverity,
     SampleLayout,
     SamplePayload,
     SamplingRate,
@@ -237,6 +238,46 @@ def signal_frame_channels(frame: SignalFrame) -> list[list[int | float]]:
     return [list(values[index::channel_count]) for index in range(channel_count)]
 
 
+def invalid_channels(frame: SignalFrame) -> frozenset[int]:
+    """Return the indices of the channels whose samples the producer marks as invalid.
+
+    A mark without a channel, or with an index that no channel has, covers the whole frame.
+    """
+    every = frozenset(channel.index for channel in frame.channels)
+    marked = {
+        item.channel_index for item in frame.quality if item.severity is QualitySeverity.INVALID
+    }
+    return frozenset(index for index in every if index in marked) if marked <= every else every
+
+
+def loop_channels(frame: SignalFrame, *, scored: bool) -> frozenset[int]:
+    """Return the indices of the channels that a running loop reads one by one.
+
+    Every beat interval feeds the heart-rate variability of the session. The entrainment
+    scorer reads the first EEG channel of a frame, when one is attached (``scored``).
+    """
+    beats = {c.index for c in frame.channels if _is_ibi_channel(c.measure_id, c.unit_ucum)}
+    return frozenset(beats.union(_eeg_indices(frame)[:1] if scored else ()))
+
+
+def _eeg_indices(frame: SignalFrame) -> list[int]:
+    """Return the indices of the channels that are projected as EEG, in their order."""
+    return [
+        c.index
+        for c in frame.channels
+        if c.measure_id.lower() not in _NON_EEG_EXG_KEYS
+        and not _is_ibi_channel(c.measure_id, c.unit_ucum)
+        and _is_eeg_channel(c.measure_id, c.unit_ucum)
+    ]
+
+
+def _invalid_eeg_places(frame: SignalFrame) -> dict[str, list[int]]:
+    """Name the places of invalid channels among the projected EEG, or return nothing."""
+    invalid = invalid_channels(frame)
+    places = [place for place, index in enumerate(_eeg_indices(frame)) if index in invalid]
+    return {"invalid_eeg_channels": places} if places else {}
+
+
 def _is_ibi_channel(measure_id: str, unit_ucum: str) -> bool:
     """Recognise interbeat interval measures expressed in seconds or milliseconds."""
     m = measure_id.lower()
@@ -315,17 +356,26 @@ def _auxiliary_values(key: str, unit: str, values: list[int | float]) -> list[in
 def _projectable_channels(
     frame: SignalFrame,
 ) -> Iterator[tuple[ChannelDescriptor, list[int | float]]]:
-    """Exclude unavailable motion blocks from the view without shortening their timeline."""
+    """Exclude unavailable motion blocks from the view without shortening their timeline.
+
+    A channel that the producer marks as invalid stays in the view without its values.
+    """
+    invalid = invalid_channels(frame)
     unavailable = {q.channel_index for q in frame.quality if q.code == "not_reported"}
     channels = signal_frame_channels(frame)
     for index, (desc, values) in enumerate(zip(frame.channels, channels, strict=True)):
         if index in unavailable and desc.measure_id.startswith("imu."):
             continue
-        yield desc, values
+        yield desc, [] if desc.index in invalid else values
 
 
 def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
-    """Project a canonical frame for modality-aware coordinator and HTTP consumers."""
+    """Project a canonical frame for modality-aware coordinator and HTTP consumers.
+
+    A channel that the producer marks as invalid keeps its place but gives no values, and its
+    beat intervals are left out. ``invalid_eeg_channels`` names the places of such EEG channels
+    when there are any. The values as sent stay in ``frame``.
+    """
     rate = frame.sampling_rate.numerator_hz / frame.sampling_rate.denominator
     eeg_channels: list[list[int | float]] = []
     rr_intervals_ms: list[float] = []
@@ -357,7 +407,7 @@ def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
     if rr_intervals_ms:
         projected["hr_rr_ms"] = rr_intervals_ms[-1]
         projected["rr_intervals_ms"] = rr_intervals_ms
-    projected.update(auxiliary)
+    projected.update(auxiliary, **_invalid_eeg_places(frame))
     if frame.source_timestamp_ns is not None:
         projected["source_timestamp_ns"] = frame.source_timestamp_ns
     if frame.clock_drift_ns is not None:
@@ -369,6 +419,8 @@ __all__ = [
     "SignalChannel",
     "SignalFrameFactory",
     "exact_sampling_rate",
+    "invalid_channels",
+    "loop_channels",
     "signal_frame_channels",
     "signal_frame_to_device_data",
 ]

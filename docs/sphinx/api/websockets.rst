@@ -1,7 +1,7 @@
 .. SPDX-License-Identifier: AGPL-3.0-or-later
 .. Commercial license available
-.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
 .. ORCID: 0009-0009-3560-0851
 .. Contact: www.anulum.li | protoscience@anulum.li
 .. Fluctara — WebSocket endpoints
@@ -274,7 +274,8 @@ Actions
      - ``{"action": "ingest_frame", "frame": {...}}``
      - Validates a canonical ``fluctara.frame.v1`` ``SignalFrame``
        (``1–4000 Hz``), runs ``AcquisitionMonitor`` + ``ControlTrustGate``
-       + ``SensorBusRouter``, and responds with
+       + ``SensorBusRouter`` (an invalid channel that the loop does not read
+       switches off only itself), and responds with
        ``{"type": "frame_ingested", "admitted": ..., "projection": ..., "adaptation": ...}``.
    * - ``configure_sensor_bus``
      - ``{"action": "configure_sensor_bus", "stream_id": "...", "channel_index": 0, ...}``

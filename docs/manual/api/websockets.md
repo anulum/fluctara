@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — websockets documentation
@@ -157,7 +157,7 @@ endpoint, including a JSON boolean for `allow_unqualified_device`.
 | `connect` | ``` text<br>{<br>  "action": "connect",<br>  "device_type": "synthetic_eeg",<br>  "serial_port": null,<br>  "mac_address": null,<br>  "eeg_frequency_hz": 10.0,<br>  "hr_bpm": 72<br>} | `{"type": "connected", ...}` with device ID and adapter info. After connection, the server begins pushing `{"type": "eeg_data", ...}` frames automatically. Returns `{"type": "error", "msg": "..."}` if the device type is unknown or connection fails. |
 | `disconnect` | `{"action": "disconnect", "device_id": "dev_abc"}` | `{"type": "disconnected", "device_id": "dev_abc"}`. Returns `{"type": "error", "msg": "Not found: dev_abc"}` if the device is not connected. |
 | `status` | `{"action": "status"}` | `{"type": "status", ...}` with connected device list, adapter states, and queue depth. |
-| `ingest_frame` | `{"action": "ingest_frame", "frame": {...}}` | Validates a canonical `fluctara.frame.v1` `SignalFrame` (`1–4000 Hz`), runs `AcquisitionMonitor` + `ControlTrustGate` + `SensorBusRouter`, and responds with `{"type": "frame_ingested", "admitted": ..., "projection": ..., "adaptation": ...}`. |
+| `ingest_frame` | `{"action": "ingest_frame", "frame": {...}}` | Validates a canonical `fluctara.frame.v1` `SignalFrame` (`1–4000 Hz`), runs `AcquisitionMonitor` + `ControlTrustGate` + `SensorBusRouter` (an invalid channel that the loop does not read switches off only itself), and responds with `{"type": "frame_ingested", "admitted": ..., "projection": ..., "adaptation": ...}`. |
 | `configure_sensor_bus` | `{"action": "configure_sensor_bus", "stream_id": "...", "channel_index": 0, ...}` | Configures per-channel phase-estimator mode, centre frequency, transport latency/jitter, and optional Kuramoto `obs_idx` (`{"type": "sensor_bus_configured", ...}`). |
 | `unplug_sensor_stream` | `{"action": "unplug_sensor_stream", "stream_id": "..."}` | Hot-unplugs `stream_id` and zeroes bound Kuramoto observation slots (`{"type": "sensor_stream_unplugged", ...}`). |
 | `sensor_bus_summary` | `{"action": "sensor_bus_summary"}` | Returns `{"type": "sensor_bus_summary", "data": {...}}` with active streams and Tier-3 empirical shrinkage pairs. |

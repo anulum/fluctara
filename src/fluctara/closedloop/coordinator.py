@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Coordinator
@@ -29,7 +29,11 @@ from fluctara.closedloop.state_metrics import RULE_METRICS, rule_metrics
 from fluctara.closedloop.trust import ControlTrustGate, TrustDecision
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.acquisition import AcquisitionMonitor, AcquisitionObservation
-from fluctara.devices.frames import signal_frame_to_device_data
+from fluctara.devices.frames import (
+    invalid_channels,
+    loop_channels,
+    signal_frame_to_device_data,
+)
 from fluctara.devices.sensor_projector import (
     ChannelProjectionConfig,
     KuramotoObsTuple,
@@ -40,7 +44,7 @@ from fluctara.devices.sensor_projector import (
 from fluctara.protocols.breath_pacer import extend_rr_window, valid_rr_chunk, window_coherence
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
     from fluctara.closedloop.state_mirror import (
         ClosedLoopBarrier,
@@ -106,6 +110,19 @@ class _EegStreamRings:
     #: pure data-time tick).
     simulated: bool = False
     source_kind: str | None = None
+
+    def extend(self, eeg: list[list[float]], invalid: Iterable[int], size: int) -> None:
+        """Add a packet's samples to the windows, each of at most ``size`` samples.
+
+        The window of an ``invalid`` channel starts again, so that no window spans samples that
+        the sensor calls invalid.
+        """
+        while len(self.rings) < len(eeg):
+            self.rings.append(deque(maxlen=size))
+        for place in invalid:
+            self.rings[place].clear()
+        for ring, samples in zip(self.rings, eeg, strict=False):
+            ring.extend(samples)
 
 
 def eeg_stream_key(device_data: dict[str, Any]) -> _EegStreamKey:
@@ -1284,10 +1301,7 @@ class ClosedLoopCoordinator:
                 evicted, _ = self._eeg_rings.popitem(last=False)
                 self._log_eeg_unlocked(_evs_stream_label(evicted), "excluded", "evicted")
                 self._eeg_membership.pop(_evs_stream_label(evicted), None)
-            while len(entry.rings) < len(eeg):
-                entry.rings.append(deque(maxlen=size))
-            for ring, samples in zip(entry.rings, eeg, strict=False):
-                ring.extend(samples)
+            entry.extend(eeg, device_data.get("invalid_eeg_channels", ()), size)
             entry.samples += n
             if len(channel_ids) >= len(entry.rings):
                 entry.channel_ids = channel_ids[: len(entry.rings)]
@@ -1540,10 +1554,14 @@ class ClosedLoopCoordinator:
         The latched refusal protects the commands of a session until a person starts the
         next one. Without a session there is no command to protect, so a refusal ends with
         its frame: a sensor that was paired again is shown from its next contiguous frame.
+
+        A channel that the sensor marks as invalid refuses the whole frame only when the loop
+        needs it or when no valid channel is left.
         """
         with self._lock:
             if not self._running:
                 self._trust.reset()
+            spare = self._spare_channels_unlocked(frame)
         try:
             observation = self._acquisition.observe(
                 frame,
@@ -1551,6 +1569,7 @@ class ClosedLoopCoordinator:
                 arrival_ns=time.monotonic_ns(),
                 arrival_epoch_id="host.monotonic",
                 retention_policy_ref=None,
+                spare_channels=spare,
             )
         except ValueError as exc:
             # A valid frame names its stream within the bounds, so the names are used up.
@@ -1560,6 +1579,21 @@ class ClosedLoopCoordinator:
         decision = self._trust.evaluate(observation)
         self._record_trust(decision, observation)
         return decision.admits_command, decision
+
+    def _spare_channels_unlocked(self, frame: SignalFrame) -> frozenset[int]:
+        """Return the invalid channels of a frame that the loop does without.
+
+        It needs a channel that drives the oscillator model, a beat interval, the EEG channel
+        of the attached scorer, and every channel once an artefact pipeline cleans them
+        together.
+        """
+        invalid = invalid_channels(frame)
+        if not invalid or self._artifact_pipeline is not None:
+            return frozenset()
+        needed = loop_channels(frame, scored=self._evs is not None)
+        if self._sensor_bus is not None:
+            needed |= self._sensor_bus.bound_channels(frame.stream_id)
+        return invalid - needed
 
     def _record_trust(
         self, decision: TrustDecision, observation: AcquisitionObservation | None = None

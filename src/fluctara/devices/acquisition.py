@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Acquisition provenance and continuity assessment
@@ -27,12 +27,12 @@ from fluctara.contracts.frames import (
     MissingSpan,
     PrivacyClass,
     QualityAnnotation,
-    QualitySeverity,
     SignalFrame,
     TimeOrigin,
     TimePoint,
     TimeRole,
 )
+from fluctara.devices.frames import invalid_channels
 
 
 class AcquisitionState(StrEnum):
@@ -135,6 +135,7 @@ class AcquisitionMonitor:
         arrival_ns: int,
         arrival_epoch_id: str,
         retention_policy_ref: str | None,
+        spare_channels: frozenset[int] = frozenset(),
     ) -> AcquisitionObservation:
         """Classify a canonical frame and retain only a bounded ordering cursor.
 
@@ -142,6 +143,10 @@ class AcquisitionMonitor:
         mutation of the prior cursor. Duplicate/reordered frames likewise do
         not advance it. ``arrival_ns`` is a host monotonic observation, not a
         device timestamp; its uncertainty remains unknown.
+
+        ``spare_channels`` are the indices of channels that the caller does without. An invalid
+        mark on one of them does not make the frame ``invalid_quality``, unless every channel
+        of the frame is invalid. The mark stays in the observation's ``quality``.
         """
         if not stream_key or len(stream_key) > 128:
             raise ValueError("stream_key must contain 1 to 128 characters")
@@ -169,7 +174,9 @@ class AcquisitionMonitor:
         cursor = self._cursors.get(stream_key)
         sequence = parsed.time.sequence
         digest = hashlib.sha256(parsed.model_dump_json(by_alias=True).encode("utf-8")).hexdigest()
-        state = self._classify(parsed, cursor, self._seen_epochs.get(stream_key, {}), digest)
+        state = self._classify(
+            parsed, cursor, self._seen_epochs.get(stream_key, {}), digest, spare_channels
+        )
         if (
             state
             in {
@@ -204,6 +211,7 @@ class AcquisitionMonitor:
         cursor: _Cursor | None,
         seen_epochs: dict[str, None],
         digest: str,
+        spare_channels: frozenset[int],
     ) -> AcquisitionState:
         """Classify frame continuity against the cursor and previously observed epochs."""
         sequence = frame.time.sequence
@@ -226,7 +234,8 @@ class AcquisitionMonitor:
                 return AcquisitionState.CLOCK_REGRESSION
             if sequence > cursor.sequence + 1:
                 return AcquisitionState.SEQUENCE_GAP
-        if any(item.severity is QualitySeverity.INVALID for item in frame.quality):
+        invalid = invalid_channels(frame)
+        if invalid and (len(invalid) == len(frame.channels) or not invalid <= spare_channels):
             return AcquisitionState.INVALID_QUALITY
         if frame.missing:
             return AcquisitionState.EXPLICIT_MISSING
