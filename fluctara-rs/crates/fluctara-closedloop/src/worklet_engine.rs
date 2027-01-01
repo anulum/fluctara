@@ -882,6 +882,21 @@ impl ClosedLoopAudioEngine {
         }
     }
 
+    /// Begin the sleep entry again once slot `0` has been silent for too long at `now_ms`.
+    ///
+    /// The trust gate takes a packet of any slot for a sign of life, so it does not notice that
+    /// only the slow-wave recording has stopped.
+    fn watch_sleep_recording(&mut self, now_ms: f64) {
+        let paused = self.sleep_gate_packet_ms.is_some_and(|last_ms| {
+            let gap_ms = now_ms - last_ms;
+            !gap_ms.is_finite() || gap_ms > SLEEP_GATE_MAX_GAP_MS
+        });
+        if paused {
+            self.sleep_gate_packet_ms = None;
+            self.interrupt_sleep_gate();
+        }
+    }
+
     /// Hot-unplug real-time sensor slot `slot_idx` and zero its bound Kuramoto observation weight.
     ///
     /// Unplugging slot `0` also begins the sleep gate's N2/N3 entry again.
@@ -1004,16 +1019,8 @@ impl ClosedLoopAudioEngine {
         quality_flag: RealtimeQualityFlag,
         host_enqueue_ms: f64,
     ) {
-        let paused = self
-            .sleep_gate_packet_ms
-            .replace(host_enqueue_ms)
-            .is_some_and(|last_ms| {
-                let gap_ms = host_enqueue_ms - last_ms;
-                !gap_ms.is_finite() || gap_ms > SLEEP_GATE_MAX_GAP_MS
-            });
-        if paused {
-            self.interrupt_sleep_gate();
-        }
+        self.watch_sleep_recording(host_enqueue_ms);
+        self.sleep_gate_packet_ms = Some(host_enqueue_ms);
         if self.sleep_gate_is_default && !self.sleep_gate_runs_at(sample_rate_hz) {
             let wanted = self.mode == ClosedLoopActuationMode::SwsPlas
                 && SleepCueGateConfig::accepts_rate(sample_rate_hz);
@@ -1139,6 +1146,7 @@ impl ClosedLoopAudioEngine {
         let dt_sample = 1.0 / sr;
         let quantum_ms = (frames as f64) * 1_000.0 / sr;
 
+        self.watch_sleep_recording(host_now_ms);
         let view = self.quantum_sensor_view();
         let trust = self.trust_gate.evaluate_quantum(host_now_ms);
         let refusal = self.route_refusal(&view);
@@ -1902,7 +1910,29 @@ mod tests {
     #[test]
     fn an_interrupted_recording_begins_the_sleep_entry_again() {
         type Interruption = fn(&mut ClosedLoopAudioEngine);
-        let interruptions: [(&str, Interruption); 3] = [
+        let interruptions: [(&str, Interruption); 4] = [
+            ("only another sensor goes on", |engine| {
+                let bursts = engine.telemetry()[11];
+                for packet in 80..110 {
+                    let now_ms = f64::from(packet) * 100.0;
+                    engine
+                        .ingest_samples(
+                            1,
+                            &[1.0; 25],
+                            250.0,
+                            500_000,
+                            RealtimeQualityFlag::Normal,
+                            now_ms,
+                        )
+                        .expect("theta packet");
+                    engine.render_quantum(128, now_ms).expect("quantum");
+                }
+                assert_eq!(
+                    refusal_code(engine),
+                    RouteRefusalCode::SleepGateVetoed as u32
+                );
+                assert!(engine.telemetry()[11] <= bursts + 2.0);
+            }),
             ("sensor unplugged", |engine| engine.unplug_sensor_slot(0)),
             ("packets lost", |engine| {
                 engine.report_ring_overflow(1, 8_000.0);
