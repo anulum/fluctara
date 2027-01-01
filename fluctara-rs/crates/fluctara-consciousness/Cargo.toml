@@ -4,13 +4,12 @@ name = "fluctara-consciousness"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 license.workspace = true
 description = "Consciousness gate — TCBO observer, PGBO engine"
 
 [dependencies]
-fluctara-types = { workspace = true }
 serde = { workspace = true }
-log = "0.4"
 
 [dev-dependencies]
 criterion = { workspace = true }

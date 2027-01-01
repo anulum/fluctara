@@ -4,6 +4,7 @@ name = "fluctara-python"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 license.workspace = true
 description = "PyO3 bindings — exposes all Fluctara Rust crates to Python"
 
@@ -20,7 +21,6 @@ fluctara-ssgf = { workspace = true }
 fluctara-sc = { workspace = true }
 fluctara-llm = { path = "../fluctara-llm" }
 fluctara-onnx = { workspace = true }
-fluctara-dsp-core = { workspace = true }
 fluctara-audio = { workspace = true }
 fluctara-signal = { workspace = true }
 fluctara-closedloop = { workspace = true }

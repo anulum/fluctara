@@ -4,11 +4,11 @@ name = "fluctara-ssgf"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 license.workspace = true
 description = "SSGF geometry engine — decoder, micro-cycle, spectral, costs, audio mapping"
 
 [dependencies]
-fluctara-types = { workspace = true }
 fluctara-physics = { workspace = true }
 fluctara-consciousness = { workspace = true }
 serde = { workspace = true }

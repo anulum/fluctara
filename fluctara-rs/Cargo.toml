@@ -28,7 +28,6 @@ publish = false
 version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
-authors = ["Miroslav Sotek <miroslav@fluctara.com>"]
 repository = "https://github.com/anulum/fluctara"
 rust-version = "1.98"
 
@@ -48,7 +47,6 @@ fluctara-ssgf = { path = "crates/fluctara-ssgf" }
 fluctara-signal = { path = "crates/fluctara-signal" }
 fluctara-sc = { path = "crates/fluctara-sc" }
 fluctara-entrainment = { path = "crates/fluctara-entrainment" }
-fluctara-core = { path = "crates/fluctara-core" }
 fluctara-closedloop = { path = "crates/fluctara-closedloop" }
 fluctara-evs = { path = "crates/fluctara-evs" }
 fluctara-protocols = { path = "crates/fluctara-protocols" }
