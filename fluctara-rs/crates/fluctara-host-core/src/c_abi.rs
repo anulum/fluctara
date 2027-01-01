@@ -188,6 +188,13 @@ fn is_aligned<T>(p: *const T) -> bool {
     (p as usize).is_multiple_of(align_of::<T>())
 }
 
+/// Move `value` into caller storage without reading what was there.
+///
+/// Null and misaligned pointers are refused with a status; they are no breach of the contract.
+///
+/// # Safety
+/// A non-null, aligned `dst` must point to storage for one `T` that is valid for writes and that
+/// no other thread reads or writes during the call. The storage may be uninitialised.
 #[inline]
 unsafe fn write_out_pod<T>(dst: *mut T, value: T) -> FluctaraHostStatus {
     if dst.is_null() {
@@ -202,6 +209,15 @@ unsafe fn write_out_pod<T>(dst: *mut T, value: T) -> FluctaraHostStatus {
     FluctaraHostStatus::Ok
 }
 
+/// Copy `src` into caller storage without reading what was there.
+///
+/// An empty `src` writes nothing and accepts any `dst`. Null and misaligned pointers are refused
+/// with a status; they are no breach of the contract.
+///
+/// # Safety
+/// For a non-empty `src`, a non-null, aligned `dst` must point to storage for `src.len()` values
+/// of `T` that is valid for writes, does not overlap `src`, and that no other thread reads or
+/// writes during the call. The storage may be uninitialised.
 #[inline]
 unsafe fn write_out_slice<T: Copy>(dst: *mut T, src: &[T]) -> FluctaraHostStatus {
     if src.is_empty() {
