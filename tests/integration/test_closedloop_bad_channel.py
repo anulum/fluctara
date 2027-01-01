@@ -29,6 +29,8 @@ from fluctara.devices.frames import (
 )
 from fluctara.devices.sensor_projector import ChannelProjectionConfig, SensorProjectorBridge
 from fluctara.evs.scorer import EVSScorer
+from fluctara.scpn.bridge import CompiledKuramotoBridge
+from fluctara.scpn.kuramoto_compiler import KuramotoProtocolCompiler
 from tests.closedloop_clock_support import PacedClock
 
 fluctara_engine = pytest.importorskip("fluctara_engine")
@@ -149,6 +151,25 @@ def test_invalid_samples_leave_no_trace_in_the_projection(rust: bool) -> None:
         later.append((good["phase_rad"], good["amplitude"], good["quality"]))
     assert later[0] == later[1]
     assert later[0][2] > 0.5
+
+
+@pytest.mark.parametrize("slot", [None, 1], ids=["unbound", "moved"])
+def test_a_slot_that_no_channel_feeds_stops_driving_the_model(slot: int | None) -> None:
+    """The last observation of a channel ends with its binding, not with the next session."""
+    model = CompiledKuramotoBridge(KuramotoProtocolCompiler.compile(seed=11))
+    coordinator = _session()
+    coordinator.attach_kuramoto(model)
+    bound = ChannelProjectionConfig(center_hz=10.0, kuramoto_obs_idx=0)
+    coordinator.configure_sensor_channel(STREAM, 1, bound)
+    coordinator.configure_sensor_channel(STREAM, 2, bound)
+    assert coordinator.ingest_sensor_frame(_frame(sequence=1))["admitted"]
+    assert model.snapshot()["active_observations"] == 1
+
+    other = ChannelProjectionConfig(center_hz=10.0, kuramoto_obs_idx=slot)
+    coordinator.configure_sensor_channel(STREAM, 1, other)
+    assert model.snapshot()["active_observations"] == 1
+    coordinator.configure_sensor_channel(STREAM, 2, other)
+    assert model.snapshot()["active_observations"] == 0
 
 
 def test_an_invalid_beat_interval_stops_the_loop() -> None:

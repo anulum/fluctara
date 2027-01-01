@@ -17,3 +17,5 @@ Fluctara — Invalid samples in sessions
   so they cannot colour the readings of the valid samples after them.
 - The combined EEG estimate names the right channels when a device sends other
   signals before its EEG.
+- A channel that is released from the oscillator model stops driving it at once.
+  Its last observation stayed active until the next session.

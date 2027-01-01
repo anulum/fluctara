@@ -806,8 +806,8 @@ class SensorBusRouter:
 
     projector: SensorProjectorBridge = field(default_factory=SensorProjectorBridge)
     _kuramoto: CompiledKuramotoBridge | None = field(default=None, init=False)
-    _stream_obs_slots: dict[str, set[int]] = field(default_factory=dict, init=False)
-    _bound_channels: dict[str, set[int]] = field(default_factory=dict, init=False)
+    #: The Kuramoto observation slot of each bound channel, by stream.
+    _bindings: dict[str, dict[int, int]] = field(default_factory=dict, init=False)
     _latest_by_stream: dict[str, list[dict[str, Any]]] = field(default_factory=dict, init=False)
 
     def attach_kuramoto(self, bridge: CompiledKuramotoBridge | None) -> None:
@@ -825,17 +825,33 @@ class SensorBusRouter:
         channel_index: int,
         config: ChannelProjectionConfig,
     ) -> None:
-        """Configure channel projection parameters and record bound Kuramoto observation slots."""
+        """Configure channel projection parameters and record bound Kuramoto observation slots.
+
+        A slot that no channel feeds any more is zeroed, so that the last observation of a
+        channel does not go on driving the oscillators.
+        """
         self.projector.configure_channel(stream_id, channel_index, config)
-        bound = self._bound_channels.setdefault(stream_id, set())
-        bound.discard(channel_index)
+        bound = self._bindings.setdefault(stream_id, {})
+        released = bound.pop(channel_index, None)
         if config.kuramoto_obs_idx is not None:
-            bound.add(channel_index)
-            self._stream_obs_slots.setdefault(stream_id, set()).add(config.kuramoto_obs_idx)
+            bound[channel_index] = config.kuramoto_obs_idx
+        if released is not None and released not in self._fed_slots():
+            self._zero_slots([released])
+
+    def _fed_slots(self) -> set[int]:
+        """Return every observation slot that a channel of any stream feeds."""
+        return {slot for bound in self._bindings.values() for slot in bound.values()}
+
+    def _zero_slots(self, slots: list[int]) -> list[KuramotoObsTuple]:
+        """Give observation slots the quality 0 and return the updates."""
+        updates = [(slot, 0.0, 0.0, 0.0, 0.0) for slot in slots]
+        if updates and self._kuramoto is not None:
+            self._apply_kuramoto_updates(updates)
+        return updates
 
     def bound_channels(self, stream_id: str) -> frozenset[int]:
         """Return the channels of a stream that feed a Kuramoto observation slot."""
-        return frozenset(self._bound_channels.get(stream_id, ()))
+        return frozenset(self._bindings.get(stream_id, ()))
 
     def project_admitted_frame(self, frame: SignalFrame) -> dict[str, Any]:
         """Project an admitted :class:`SignalFrame` and forward Tier-1 updates to Kuramoto."""
@@ -848,11 +864,7 @@ class SensorBusRouter:
 
     def hold_stream(self, stream_id: str) -> list[KuramotoObsTuple]:
         """Zero bound Kuramoto slots when a stream's trust gate enters ``HOLD`` or ``OFF``."""
-        slots = sorted(self._stream_obs_slots.get(stream_id, set()))
-        updates = [(obs_idx, 0.0, 0.0, 0.0, 0.0) for obs_idx in slots]
-        if updates and self._kuramoto is not None:
-            self._apply_kuramoto_updates(updates)
-        return updates
+        return self._zero_slots(sorted(set(self._bindings.get(stream_id, {}).values())))
 
     def unplug_stream(self, stream_id: str) -> list[KuramotoObsTuple]:
         """Hot-unplug ``stream_id`` mid-session without phase discontinuities."""
@@ -866,10 +878,7 @@ class SensorBusRouter:
         """Reset all active stream states and clear cached summaries."""
         self._latest_by_stream.clear()
         self.projector.reset()
-        if self._kuramoto is not None:
-            all_slots = sorted({idx for slots in self._stream_obs_slots.values() for idx in slots})
-            if all_slots:
-                self._apply_kuramoto_updates([(idx, 0.0, 0.0, 0.0, 0.0) for idx in all_slots])
+        self._zero_slots(sorted(self._fed_slots()))
 
     def summary(self) -> dict[str, Any]:
         """Return active streams, latest per-channel Tier 1/2 states, and Tier-3 shrinkage pairs."""
