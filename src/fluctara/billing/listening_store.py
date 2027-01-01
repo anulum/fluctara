@@ -60,8 +60,8 @@ def _week(now: datetime) -> tuple[str, str]:
     return start.isoformat(), (start + timedelta(days=7)).isoformat()
 
 
-REFUND_SHARE = 0.5
-"""A preparation gives its place back only while less than this share of its audio was served."""
+REFUND_PARTS = 2
+"""A preparation gives its place back while less than one of two parts of it was served."""
 
 
 class ListeningStore:
@@ -96,7 +96,8 @@ class ListeningStore:
                 created_at TEXT NOT NULL,
                 week_start TEXT NOT NULL,
                 ambient_seconds_used REAL NOT NULL DEFAULT 0.0,
-                served_share REAL NOT NULL DEFAULT 0.0,
+                served_bytes INTEGER NOT NULL DEFAULT 0,
+                file_bytes INTEGER NOT NULL DEFAULT 0,
                 UNIQUE(user_id, intent_id)
             );
             CREATE INDEX IF NOT EXISTS listening_admissions_week
@@ -107,11 +108,14 @@ class ListeningStore:
             str(row["name"])
             for row in self._connection.execute("PRAGMA table_info(listening_admissions)")
         }
-        for column in ("ambient_seconds_used", "served_share"):
+        for column, kind in (
+            ("ambient_seconds_used", "REAL NOT NULL DEFAULT 0.0"),
+            ("served_bytes", "INTEGER NOT NULL DEFAULT 0"),
+            ("file_bytes", "INTEGER NOT NULL DEFAULT 0"),
+        ):
             if column not in columns:
                 self._connection.execute(
-                    "ALTER TABLE listening_admissions "
-                    f"ADD COLUMN {column} REAL NOT NULL DEFAULT 0.0"
+                    f"ALTER TABLE listening_admissions ADD COLUMN {column} {kind}"
                 )
                 self._connection.commit()
 
@@ -260,20 +264,21 @@ class ListeningStore:
     def cancel(self, admission_id: str, user_id: str) -> bool:
         """Release a failed start idempotently without deleting its audit record.
 
-        A preparation of which :data:`REFUND_SHARE` or more was served keeps its place, whether
-        or not the client has confirmed the start.
+        A preparation of which half or more was served (:data:`REFUND_PARTS`) keeps its place,
+        whether or not the client has confirmed the start.
         """
         with self._lock, self._connection:
             cursor = self._connection.execute(
                 "UPDATE listening_admissions SET status='cancelled' "
                 "WHERE admission_id=? AND user_id=? AND status='reserved' "
-                "AND served_share < ? AND ambient_seconds_used < ? * duration_s",
-                (admission_id, user_id, REFUND_SHARE, REFUND_SHARE),
+                "AND (served_bytes = 0 OR served_bytes * ? < file_bytes) "
+                "AND ambient_seconds_used * ? < duration_s",
+                (admission_id, user_id, REFUND_PARTS, REFUND_PARTS),
             )
             return cursor.rowcount == 1
 
-    def serve(self, admission_id: str, user_id: str, share: float) -> float | None:
-        """Record a share of the audio just before it is served.
+    def serve(self, admission_id: str, user_id: str, count: int, size: int) -> bool | None:
+        """Record bytes of the audio just before they are served.
 
         Parameters
         ----------
@@ -281,23 +286,25 @@ class ListeningStore:
             Admission that the audio belongs to.
         user_id : str
             Account that owns the admission.
-        share : float
-            Part of the whole file that is served next, from 0 to 1.
+        count : int
+            Number of bytes that are served next.
+        size : int
+            Number of bytes in the whole file.
 
         Returns
         -------
-        float | None
-            The share served so far with this one, or ``None`` when the admission was
-            cancelled, so that nothing more may be served.
+        bool | None
+            Whether the place is used up by now, or ``None`` when the admission was cancelled,
+            so that nothing more may be served.
         """
         with self._lock, self._connection:
             row = self._connection.execute(
-                "UPDATE listening_admissions SET served_share = MIN(1.0, served_share + ?) "
+                "UPDATE listening_admissions SET served_bytes = served_bytes + ?, file_bytes = ? "
                 "WHERE admission_id=? AND user_id=? AND status!='cancelled' "
-                "RETURNING served_share",
-                (share, admission_id, user_id),
+                "RETURNING served_bytes * ? >= file_bytes AS used",
+                (count, size, admission_id, user_id, REFUND_PARTS),
             ).fetchone()
-            return float(row["served_share"]) if row is not None else None
+            return bool(row["used"]) if row is not None else None
 
     def meter_ambient_chunk(
         self,

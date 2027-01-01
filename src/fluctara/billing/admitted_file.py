@@ -22,10 +22,12 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from starlette.types import Message, Receive, Scope, Send
 
-from fluctara.billing.listening_store import REFUND_SHARE
-
 STEPS = 20
-"""A file is recorded in steps of at least a twentieth, each before its bytes are sent."""
+"""A file is recorded in steps of at least a twentieth, each before its bytes are sent.
+
+A step may run ahead of a transfer that breaks off. Recorded afterwards, parallel requests
+could together fetch a file before the first of them was counted.
+"""
 DISCONNECT_GRACE_S = 5.0
 """How long a cancelled response waits for its client to leave before the server closes it."""
 
@@ -38,7 +40,7 @@ class AdmittedFileResponse(FileResponse):
     """A file response, with Range support, that records each part before it is sent."""
 
     def __init__(
-        self, path: Path, *, serve: Callable[[float], float | None], media_type: str
+        self, path: Path, *, serve: Callable[[int, int], bool | None], media_type: str
     ) -> None:
         """Prepare the file at ``path``.
 
@@ -46,9 +48,9 @@ class AdmittedFileResponse(FileResponse):
         ----------
         path : Path
             Complete file to serve.
-        serve : Callable[[float], float | None]
-            Records the next share of the file (0 to 1) and returns the share served in all
-            responses so far, or ``None`` when nothing more may be served.
+        serve : Callable[[int, int], bool | None]
+            Records the next bytes of a file of the given size. Returns whether the record
+            needs no more, or ``None`` when nothing more may be served.
         media_type : str
             Content type of the file.
         """
@@ -65,14 +67,16 @@ class AdmittedFileResponse(FileResponse):
         async def recording(message: Message) -> None:
             nonlocal recorded, left, settled
             if message["type"] == "http.response.start":
-                left = int(dict(message["headers"]).get(b"content-length", self._size))
+                left = int(dict(message["headers"])[b"content-length"])
+                # A refusal, such as a range beyond the end, carries words and no audio.
+                settled = message["status"] >= 400
             size = len(message.get("body", b""))
             if size > recorded and not settled:
                 step = min(max(size, self._size // STEPS), left)
-                served = await run_in_threadpool(self._serve, step / self._size)
-                if served is None:
+                used = await run_in_threadpool(self._serve, step, self._size)
+                if used is None:
                     raise _CancelledError
-                settled = served >= REFUND_SHARE
+                settled = used
                 recorded += step
             recorded -= size
             left -= size

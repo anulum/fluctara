@@ -102,6 +102,9 @@ def test_a_session_that_did_not_start_gives_its_place_back(client: TestClient) -
     size = int(head.headers["content-range"].rpartition("/")[2])
     ahead = client.get(url, headers={"Range": f"bytes=0-{size * 2 // 5}"})
     assert ahead.status_code == 206
+    for _ in range(20):
+        # Words of a refusal are no audio, however often they are sent.
+        assert client.get(url, headers={"Range": f"bytes={size}-"}).status_code == 416
     assert _cancel(client, admission)
     assert client.get(url).status_code == 403
 
@@ -157,4 +160,14 @@ def test_ambient_audio_that_was_served_keeps_its_place(tmp_path: Path) -> None:
             assert store.meter_listening_chunk(admission.admission_id, USER, chunk_seconds=10.0)
         assert not store.cancel(admission.admission_id, USER)
         assert store.usage(USER, Tier.FREE, datetime.now(UTC)).used == 1
-        assert store.serve("unknown", USER, 0.1) is None
+        assert store.serve("unknown", USER, 1, 10) is None
+
+
+def test_exactly_half_of_a_file_uses_the_place(tmp_path: Path) -> None:
+    """Ten blocks of 64 KiB are half of twenty; added up as fractions they are a little less."""
+    block = 64 * 1024
+    with closing(ListeningStore(str(tmp_path / "billing.db"))) as store:
+        admission = _admitted(store)
+        used = [store.serve(admission.admission_id, USER, block, 20 * block) for _ in range(10)]
+        assert used == [False] * 9 + [True]
+        assert not store.cancel(admission.admission_id, USER)
