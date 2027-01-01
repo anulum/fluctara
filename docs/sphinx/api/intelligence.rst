@@ -908,11 +908,28 @@ place. A seventeenth distinct session retires the oldest score.
 Statistics use the retained scores. A baseline or score over 64 KiB
 of UTF-8 JSON returns 422 before replacement.
 
-**Biometric choice.** ``POST /baseline`` and ``POST /calculate`` need the
-explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403
-``privacy_choice_required`` (reason ``missing_grant``). Withdrawing
-``PUR-BIOMETRIC`` drops the caller's baseline and scores. Until 2026-11-19
-both routes took the readings without checking the choice.
+**Biometric choice.** Saving a baseline and calculating a score require
+the account's ``PUR-BIOMETRIC`` permission. Reading saved values and statistics
+requires permission to use them. Without a grant, the two writes return
+403 ``privacy_choice_required`` with reason ``missing_grant``. A pause
+(``restricted``) or an expired grant (``expired``) also returns 403 for
+requests that use retained measurements. Resuming or renewing permission
+makes them available again.
+
+A request that loses permission before it completes cannot replace a
+baseline, change the order of scores or retire an older result. If you
+withdraw consent and grant it again during the request, the server may
+return 403 with reason ``choice_changed``. Withdrawal removes the account's
+baseline and scores. A new grant starts with an empty history.
+
+With no retained data you can still check that the baseline is absent
+(``has_baseline`` is false), that a session score is missing (404) and that
+the statistics have a ``session_count`` of zero. Metric, level and goal
+definitions remain available. Responses containing measurements carry
+``Cache-Control: private, no-store``.
+
+Before 19 November 2026, both write operations accepted measurements
+without checking the biometric choice.
 
 ``/api/v2/adaptive`` — Adaptive session compatibility
 -----------------------------------------------------

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Objective Effectiveness Compatibility
@@ -27,6 +27,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from fluctara.api.retention import RECORDS_PER_ACCOUNT, checked
+from fluctara.intelligence.continuous_monitor_compat import MonitorSessions
 from fluctara.intelligence.effectiveness import (
     DEFAULT_WEIGHTS,
     GOAL_WEIGHTS,
@@ -207,12 +208,12 @@ class StoredEffectivenessScore:
         }
 
 
-class EffectivenessCompatibilityService:
+class EffectivenessCompatibilityService(MonitorSessions):
     """Thread-safe in-process service for baselines, session scores and user trends."""
 
     def __init__(self) -> None:
-        """Initialise account baselines and session scores under a shared lock."""
-        self._lock = RLock()
+        """Guard each account with the same lock for scoring, consent checks and erasure."""
+        super().__init__()
         self._user_baselines: dict[str, StoredBaseline] = {}
         # Keyed by (owner, session_id): session_id is client-supplied, so a flat
         # session_id key let one tenant read or overwrite another user's score by
@@ -222,24 +223,32 @@ class EffectivenessCompatibilityService:
 
     def set_baseline(self, user_id: str, baseline: StoredBaseline) -> None:
         """Store or replace ``user_id``'s biometric baseline."""
-        with self._lock:
+        with self._owner_lock(user_id):
             if baseline.timestamp is None:
                 baseline.timestamp = _now()
             checked(baseline.to_dict())
-            self._user_baselines[user_id] = baseline
 
-    def forget(self, user_id: str) -> int:
-        """Drop ``user_id``'s baseline and session scores; returns how many records went."""
-        with self._lock:
-            forgotten = int(self._user_baselines.pop(user_id, None) is not None)
-            sessions = self._user_sessions.pop(user_id, [])
-            for session_id in sessions:
-                del self._session_scores[user_id, session_id]
-            return forgotten + len(sessions)
+            def save() -> None:
+                self._user_baselines[user_id] = baseline
+
+            self._write(save)
+
+    def has_readings(self, owner: str) -> bool:
+        """Return whether the account holds a baseline or any calculated score."""
+        with self._owner_lock(owner):
+            return owner in self._user_baselines or owner in self._user_sessions
+
+    def _clear(self, owner: str) -> int:
+        """Erase this account's measurements and scores under its reservation."""
+        forgotten = int(self._user_baselines.pop(owner, None) is not None)
+        sessions = self._user_sessions.pop(owner, [])
+        for session_id in sessions:
+            del self._session_scores[owner, session_id]
+        return forgotten + len(sessions)
 
     def get_baseline(self, user_id: str) -> StoredBaseline | None:
         """Return ``user_id``'s stored baseline, or ``None`` if unset."""
-        with self._lock:
+        with self._owner_lock(user_id):
             return self._user_baselines.get(user_id)
 
     def calculate_session_effectiveness(
@@ -251,7 +260,7 @@ class EffectivenessCompatibilityService:
         goal: str | None = None,
     ) -> StoredEffectivenessScore:
         """Aggregate measurements, compute a session score and persist it under ``user_id``."""
-        with self._lock:
+        with self._owner_lock(user_id):
             baseline = self._user_baselines.get(user_id, StoredBaseline())
             goal_key = self._goal_key(goal)
             aggregated = self._aggregate_measurements(measurements, session_data)
@@ -282,24 +291,29 @@ class EffectivenessCompatibilityService:
                 recommendations=list(score.recommendations),
             )
             checked(stored.to_dict())
-            user_sessions = self._user_sessions.setdefault(user_id, [])
-            if session_id in user_sessions:
-                user_sessions.remove(session_id)
-            elif len(user_sessions) >= RECORDS_PER_ACCOUNT:
-                oldest = user_sessions.pop(0)
-                del self._session_scores[user_id, oldest]
-            self._session_scores[user_id, session_id] = stored
-            user_sessions.append(session_id)
+
+            def save() -> None:
+                # Evict an older score only when the new result can actually be kept.
+                user_sessions = self._user_sessions.setdefault(user_id, [])
+                if session_id in user_sessions:
+                    user_sessions.remove(session_id)
+                elif len(user_sessions) >= RECORDS_PER_ACCOUNT:
+                    oldest = user_sessions.pop(0)
+                    del self._session_scores[user_id, oldest]
+                self._session_scores[user_id, session_id] = stored
+                user_sessions.append(session_id)
+
+            self._write(save)
             return stored
 
     def get_session_score(self, user_id: str, session_id: str) -> StoredEffectivenessScore | None:
         """Return the stored score for ``(user_id, session_id)``, or ``None`` if absent."""
-        with self._lock:
+        with self._owner_lock(user_id):
             return self._session_scores.get((user_id, session_id))
 
     def get_user_statistics(self, user_id: str, limit: int = 10) -> dict[str, Any]:
         """Compute aggregate counts, averages, trend and level distribution for ``user_id``."""
-        with self._lock:
+        with self._owner_lock(user_id):
             session_ids = self._user_sessions.get(user_id, [])[-limit:] if limit > 0 else []
             scores = [
                 self._session_scores[(user_id, sid)]
