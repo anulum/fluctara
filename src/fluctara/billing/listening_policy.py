@@ -44,6 +44,23 @@ class ListeningPolicy:
     valid_until: str | None
 
 
+def _running_until(record: dict[str, Any], end: str, now: datetime) -> str | None:
+    """Return when a plan with this period end stops, or ``None`` when it has stopped."""
+    try:
+        expiry = datetime.fromisoformat(end.replace("Z", "+00:00"))
+        if expiry.tzinfo is None:
+            raise ValueError("Unzoned expiry")
+    except (ValueError, AttributeError) as exc:
+        raise BillingProviderError("Membership expiry is unavailable") from exc
+    if expiry > now:
+        return end
+    # Only a paid renewal can be waiting for the next period. A trial ends on time.
+    if record["status"] != "active" or record.get("renews") is not True:
+        return None
+    expiry += RENEWAL_GRACE
+    return expiry.isoformat() if expiry > now else None
+
+
 def _active(record: dict[str, Any] | None, now: datetime) -> tuple[Tier, str | None]:
     if not record or record.get("status") not in {"active", "trialing", "canceled", "cancelled"}:
         return Tier.FREE, None
@@ -53,20 +70,9 @@ def _active(record: dict[str, Any] | None, now: datetime) -> tuple[Tier, str | N
     ):
         raise BillingProviderError("Membership expiry is unavailable")
     if end:
-        try:
-            expiry = datetime.fromisoformat(end.replace("Z", "+00:00"))
-            if expiry.tzinfo is None:
-                raise ValueError("Unzoned expiry")
-        except (ValueError, AttributeError) as exc:
-            raise BillingProviderError("Membership expiry is unavailable") from exc
-        if expiry <= now:
-            # Only a paid renewal can be waiting for the next period. A trial ends on time.
-            if record["status"] != "active" or record.get("renews") is not True:
-                return Tier.FREE, None
-            expiry += RENEWAL_GRACE
-            if expiry <= now:
-                return Tier.FREE, None
-            end = expiry.isoformat()
+        end = _running_until(record, end, now)
+        if end is None:
+            return Tier.FREE, None
     elif record.get("source") != "granted_access":
         raise BillingProviderError("Membership period is unavailable")
     try:
