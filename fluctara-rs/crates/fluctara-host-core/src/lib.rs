@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Native Desktop & Mobile Host Core
@@ -55,6 +55,36 @@ mod closedloop_concurrency;
 #[allow(unsafe_code, reason = "in-process calls through the public C ABI")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slow_wave_cues_of_a_native_host_wait_for_the_default_sleep_gate() {
+        let mut engine = CoreClosedLoopEngine::new(48_000, 0).expect("engine");
+        engine.set_route_profile(6.0, false, true).expect("route");
+        let mut peak = 0.0_f32;
+        // 20 s of a 0.85 Hz, 60 uV slow wave, loud and steady enough to start cues without a gate.
+        for packet in 0..200_u32 {
+            let now_ms = f64::from(packet) * 100.0;
+            let eeg: Vec<f64> = (0..25)
+                .map(|k| {
+                    let t = f64::from(packet * 25 + k) / 250.0;
+                    60.0 * (core::f64::consts::TAU * 0.85 * t).cos()
+                })
+                .collect();
+            engine
+                .ingest_samples(0, &eeg, 250.0, 500_000, 0, now_ms)
+                .expect("packet");
+            let mut pcm = vec![0.0_f32; 2 * 4_800];
+            for (quantum, block) in pcm.chunks_mut(2 * 120).enumerate() {
+                engine
+                    .render_interleaved_into(now_ms + quantum as f64 * 2.5, block)
+                    .expect("quantum");
+            }
+            peak = pcm.iter().fold(peak, |p, v| p.max(v.abs()));
+        }
+        assert_eq!(peak, 0.0);
+        assert_eq!(engine.telemetry()[3], 6.0);
+        assert_eq!(engine.telemetry()[11], 0.0);
+    }
 
     #[test]
     fn c_abi_and_uniffi_match_bit_for_bit_across_all_three_engines() {

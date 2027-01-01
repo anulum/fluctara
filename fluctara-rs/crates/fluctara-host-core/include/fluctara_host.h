@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Commercial license available
- * © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
- * © Code 2020–2026 Miroslav Šotek. All rights reserved.
+ * © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+ * © Code 2020–2027 Miroslav Šotek. All rights reserved.
  * ORCID: 0009-0009-3560-0851
  * Contact: www.anulum.li | protoscience@anulum.li
  * Fluctara — Stable Versioned C99 ABI for Native Desktop and Mobile Hosts
@@ -177,6 +177,13 @@ FluctaraHostStatus fluctara_host_dc_blocker_process_interleaved(
 );
 
 /* --- Closed-Loop Engine --- */
+
+/*
+ * Mode 0 (slow-wave sleep cues) stays silent until the slot 0 EEG has shown 60 s of sustained
+ * N2/N3 activity, and stops for 30 s at each sign of waking. The engine attaches this default
+ * sleep gate by itself, for packets of 64 to 2048 Hz. Until the gate opens, telemetry value 3
+ * (the refusal code) is 6.
+ */
 
 FluctaraHostClosedLoop *fluctara_host_closedloop_create(
     uint32_t sample_rate_hz,

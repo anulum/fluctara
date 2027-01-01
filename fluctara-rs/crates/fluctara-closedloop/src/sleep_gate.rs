@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Unified Causal N2/N3 Sleep Authenticity & Micro-Arousal Veto Gate
@@ -169,13 +169,19 @@ impl SleepCueGateConfig {
         }
     }
 
+    /// Return whether the gate's filters can run at `sample_rate_hz` (`64.0..=2048.0`).
+    #[must_use]
+    pub fn accepts_rate(sample_rate_hz: f64) -> bool {
+        (64.0..=2_048.0).contains(&sample_rate_hz)
+    }
+
     /// Validate all configuration thresholds fail-closed.
     ///
     /// # Errors
     /// Rejects non-finite parameters, sample rates outside `64..=2048` Hz (must exceed `2 * 30 Hz`
     /// for high-beta detection), or out-of-range thresholds.
     pub fn validate(&self) -> Result<(), String> {
-        if !self.sample_rate_hz.is_finite() || !(64.0..=2_048.0).contains(&self.sample_rate_hz) {
+        if !Self::accepts_rate(self.sample_rate_hz) {
             return Err("sample_rate_hz must lie in 64.0..=2048.0".into());
         }
         if !self.min_sustained_n2_n3_seconds.is_finite()

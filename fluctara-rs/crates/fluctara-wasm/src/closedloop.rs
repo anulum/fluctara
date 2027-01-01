@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — WebAssembly AudioWorklet Closed-Loop Engine Bindings
@@ -408,7 +408,8 @@ pub fn closedloop_worklet_configure_sleep_gate_from_staging(
     })
 }
 
-/// Detach the unified causal sleep cue gate from `handle`. Returns `1` on valid handle.
+/// Detach the configured sleep cue gate from `handle`, so `SwsPlas` returns to the default
+/// gate (`60 s` N2/N3 entry, `30 s` arousal veto). Returns `1` on valid handle.
 #[wasm_bindgen]
 pub fn closedloop_worklet_disable_sleep_gate(handle: u32) -> u32 {
     with_slot_mut(handle, |slot| {

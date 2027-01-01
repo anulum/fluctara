@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Closed-Loop Benches
@@ -88,12 +88,15 @@ fn bench_worklet_quantum_sws_plas(c: &mut Criterion) {
     engine
         .set_route_profile(AudioRouteLatencyProfile::measured(6.0, false))
         .expect("route");
-    let eeg: Vec<f64> = (0..64)
+    // 80 s of slow waves open the default sleep gate, so the quantum measured is an admitted one.
+    let eeg: Vec<f64> = (0..20_000)
         .map(|n| 55.0 * (2.0 * std::f64::consts::PI * 0.85 * (n as f64) / 250.0).cos())
         .collect();
-    engine
-        .ingest_samples(0, &eeg, 250.0, 500_000, RealtimeQualityFlag::Normal, 0.0)
-        .expect("warmup");
+    for packet in eeg.chunks(250) {
+        engine
+            .ingest_samples(0, packet, 250.0, 500_000, RealtimeQualityFlag::Normal, 0.0)
+            .expect("warmup");
+    }
     let mut now_ms = 1.0_f64;
     c.bench_function("worklet_quantum_128_sws_plas", |b| {
         b.iter(|| {

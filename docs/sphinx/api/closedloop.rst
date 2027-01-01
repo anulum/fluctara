@@ -191,6 +191,17 @@ variance breaches the configured radian-squared ceiling, both Rust
 rather than firing an inaccurate pulse, and the latest slot variance is exposed
 via ``sspe_last_variance_rad2``.
 
+Sleep Gate of the Slow-Wave Mode
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``SwsPlas`` renders no cue without a ``SleepCueGate``. A host may configure one;
+otherwise the engine attaches the default gate with the first slot ``0`` packet:
+``60 s`` of sustained N2/N3 activity before the first cue and a ``30 s`` veto at
+each sign of waking. The default gate runs at the rate of the packets
+(``64`` to ``2048 Hz``), and a new rate begins the entry again. While the gate is shut, the refusal code in the telemetry is
+``SleepGateVetoed`` (``6``). These are deterministic checks of a signal, not
+clinical sleep staging.
+
 Reproducible WebAssembly Build
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

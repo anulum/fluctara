@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Real-Time Sub-5 ms Closed-Loop AudioWorklet Engine
@@ -29,6 +29,8 @@
 //!   `50 ms` pink-noise bursts with `5 ms` raised-cosine onset/offset edges phase-locked to the
 //!   forward-predicted `0.5–2.0 Hz` slow-oscillation up-state under a two-pulse train + `0.80 s`
 //!   inter-pulse refractory guard and two-cycle pause (Ngo et al., *Neuron* 78(3):545–553, 2013).
+//!   Every burst passes a [`SleepCueGate`]: the one the host configured, or the default gate
+//!   (`60 s` of sustained N2/N3, `30 s` arousal veto) that the engine attaches by itself.
 //! - **EEG-Locked Theta-Gamma Phase-Amplitude Coupling ([`ClosedLoopActuationMode::ThetaGammaPac`]):**
 //!   `40 Hz` dichotic binaural/isochronic gamma carrier modulated by a smooth raised-cosine
 //!   $\cos^4((\hat{\theta}_{\text{ear}} - \phi_{\text{PAC}})/2)$ envelope locked to live `4–8 Hz`
@@ -363,6 +365,8 @@ pub struct ClosedLoopAudioEngine {
     sspe_last_variance_rad2: [f64; MAX_REALTIME_SLOTS],
     sspe_elapsed_s: [f64; MAX_REALTIME_SLOTS],
     sleep_gate: Option<SleepCueGate>,
+    /// True while `sleep_gate` is the engine's own default rather than the host's configuration.
+    sleep_gate_is_default: bool,
     gate_gain: f64,
     gate_slew_step: f64,
     last_packet_enqueue_ms: Option<f64>,
@@ -504,6 +508,7 @@ impl ClosedLoopAudioEngine {
             sspe_last_variance_rad2: [0.0; MAX_REALTIME_SLOTS],
             sspe_elapsed_s: [0.0; MAX_REALTIME_SLOTS],
             sleep_gate: None,
+            sleep_gate_is_default: true,
             gate_gain: 0.0,
             gate_slew_step,
             last_packet_enqueue_ms: None,
@@ -758,13 +763,17 @@ impl ClosedLoopAudioEngine {
         }
     }
 
-    /// Attach the unified causal N2/N3 sleep authenticity and micro-arousal veto gate
-    /// ([`SleepCueGate`]) to [`ClosedLoopActuationMode::SwsPlas`].
+    /// Replace the default N2/N3 sleep authenticity and micro-arousal veto gate
+    /// ([`SleepCueGate`]) of [`ClosedLoopActuationMode::SwsPlas`] by one with `config`.
     ///
-    /// While enabled, slot `0` EEG samples continuously feed the gate during
-    /// [`Self::ingest_samples`], and [`Self::render_quantum`] refuses `SwsPlas` stimulation with
+    /// Slot `0` EEG samples continuously feed the gate during [`Self::ingest_samples`], and
+    /// [`Self::render_quantum`] refuses `SwsPlas` stimulation with
     /// [`RouteRefusalCode::SleepGateVetoed`] (slewing output smoothly to silence) until sustained
     /// N2/N3 hysteresis completes with zero active micro-arousal or IMU movement cooldown.
+    ///
+    /// A host that configures no gate gets [`SleepCueGateConfig::default_for_rate`] at the rate
+    /// of its slot `0` packets, attached with the first packet in `SwsPlas` mode. Slow-wave cues
+    /// are never rendered without a gate.
     ///
     /// # Errors
     /// Returns [`ClosedLoopEngineError::InvalidSleepGate`] if `config` fails validation.
@@ -774,15 +783,20 @@ impl ClosedLoopAudioEngine {
     ) -> Result<(), ClosedLoopEngineError> {
         let gate = SleepCueGate::new(config).map_err(ClosedLoopEngineError::InvalidSleepGate)?;
         self.sleep_gate = Some(gate);
+        self.sleep_gate_is_default = false;
         Ok(())
     }
 
-    /// Detach the optional [`SleepCueGate`] from `SwsPlas`.
+    /// Detach the configured [`SleepCueGate`], so `SwsPlas` returns to the default gate.
+    ///
+    /// Slow-wave cues stay refused until the default gate, attached with the next slot `0`
+    /// packet, has completed its own N2/N3 entry.
     pub fn disable_sleep_gate(&mut self) {
         self.sleep_gate = None;
+        self.sleep_gate_is_default = true;
     }
 
-    /// Return the latest [`SleepCueGateSnapshot`] if the sleep gate is attached.
+    /// Return the latest [`SleepCueGateSnapshot`] if a sleep gate, configured or default, is attached.
     #[must_use]
     pub fn sleep_gate_snapshot(&self) -> Option<SleepCueGateSnapshot> {
         self.sleep_gate.as_ref().map(SleepCueGate::snapshot)
@@ -939,6 +953,46 @@ impl ClosedLoopAudioEngine {
         );
     }
 
+    /// Return whether a sleep gate is attached whose filters run at `sample_rate_hz`.
+    fn sleep_gate_runs_at(&self, sample_rate_hz: f64) -> bool {
+        self.sleep_gate.as_ref().is_some_and(|gate| {
+            let expected_hz = gate.config().sample_rate_hz;
+            (sample_rate_hz - expected_hz).abs() <= expected_hz * 1.0e-6
+        })
+    }
+
+    /// Feed one accepted slot `0` packet to the sleep gate, attaching the default gate first
+    /// when `SwsPlas` has none.
+    ///
+    /// The default gate follows the packets: a new rate starts a new gate and a new N2/N3 entry.
+    /// A rate outside [`SleepCueGateConfig::accepts_rate`] leaves no gate, which refuses the cues.
+    fn feed_sleep_gate(
+        &mut self,
+        samples: &[f64],
+        sample_rate_hz: f64,
+        quality_flag: RealtimeQualityFlag,
+    ) {
+        if self.sleep_gate_is_default && !self.sleep_gate_runs_at(sample_rate_hz) {
+            let wanted = self.mode == ClosedLoopActuationMode::SwsPlas
+                && SleepCueGateConfig::accepts_rate(sample_rate_hz);
+            self.sleep_gate = if wanted {
+                SleepCueGate::new(SleepCueGateConfig::default_for_rate(sample_rate_hz)).ok()
+            } else {
+                None
+            };
+        }
+        let Some(ref mut gate) = self.sleep_gate else {
+            return;
+        };
+        if quality_flag == RealtimeQualityFlag::Invalid {
+            let _ = gate.update_sample(f64::NAN, 0.0);
+        } else {
+            for &raw in samples {
+                let _ = gate.update_sample(raw, 0.0);
+            }
+        }
+    }
+
     /// Ingest a contiguous slice of sensor samples into `slot_idx` with zero heap allocations.
     ///
     /// Updates [`ClosedLoopTrustGate`], projects causal phase and $\Delta\phi_k$, and forwards
@@ -956,17 +1010,11 @@ impl ClosedLoopAudioEngine {
         quality_flag: RealtimeQualityFlag,
         host_enqueue_ms: f64,
     ) -> Result<RealtimeChannelProjection, ClosedLoopEngineError> {
-        if slot_idx == 0
-            && let Some(ref gate) = self.sleep_gate
+        if slot_idx == 0 && !self.sleep_gate_is_default && !self.sleep_gate_runs_at(sample_rate_hz)
         {
-            let expected_sr = gate.config().sample_rate_hz;
-            if !sample_rate_hz.is_finite()
-                || (sample_rate_hz - expected_sr).abs() > expected_sr * 1.0e-6
-            {
-                return Err(ClosedLoopEngineError::InvalidSleepGate(
-                    "sleep gate sample rate does not match slot-0 packet sample rate".to_owned(),
-                ));
-            }
+            return Err(ClosedLoopEngineError::InvalidSleepGate(
+                "sleep gate sample rate does not match slot-0 packet sample rate".to_owned(),
+            ));
         }
         let proj = self.projector.ingest_realtime_slot(
             slot_idx,
@@ -989,16 +1037,8 @@ impl ClosedLoopAudioEngine {
                 self.sspe_last_variance_rad2[slot_idx] = forecast.phase_variance_rad2;
             }
         }
-        if slot_idx == 0
-            && let Some(ref mut gate) = self.sleep_gate
-        {
-            if quality_flag == RealtimeQualityFlag::Invalid {
-                let _ = gate.update_sample(f64::NAN, 0.0);
-            } else {
-                for &raw in samples {
-                    let _ = gate.update_sample(raw, 0.0);
-                }
-            }
+        if slot_idx == 0 {
+            self.feed_sleep_gate(samples, sample_rate_hz, quality_flag);
         }
         if self.slot_is_ibi[slot_idx] && quality_flag != RealtimeQualityFlag::Invalid {
             let unit_scale_ms = if self.slot_unit_is_seconds[slot_idx] {
@@ -1164,7 +1204,7 @@ impl ClosedLoopAudioEngine {
     }
 
     /// Apply the Tier-1 checks in order: A2DP, unmeasured route, total latency, sensor tier
-    /// and, for slow-wave sleep stimulation, the sleep gate's veto.
+    /// and, for slow-wave sleep stimulation, the sleep gate's veto. No gate is a veto too.
     fn tier1_route_refusal(&self, view: &QuantumSensorView) -> RouteRefusalCode {
         if self.route_profile.is_bluetooth_a2dp {
             RouteRefusalCode::BluetoothA2dpRefused
@@ -1178,7 +1218,7 @@ impl ClosedLoopAudioEngine {
             && self
                 .sleep_gate
                 .as_ref()
-                .is_some_and(|gate| !gate.cues_admitted())
+                .is_none_or(|gate| !gate.cues_admitted())
         {
             RouteRefusalCode::SleepGateVetoed
         } else {
@@ -1696,6 +1736,151 @@ mod tests {
         CompiledKuramotoProgramV1, CompiledObjectiveKind, PrcKind,
     };
 
+    /// A host's gate that opens after one second of any rhythm, for tests of what follows the gate.
+    fn one_second_gate(sample_rate_hz: f64) -> SleepCueGateConfig {
+        SleepCueGateConfig {
+            min_sustained_n2_n3_seconds: 1.0,
+            arousal_cooldown_seconds: 1.0,
+            min_delta_total_ratio: 0.1,
+            min_slow_wave_rms_uv: 0.0,
+            min_arousal_rms_uv: 1.0e9,
+            ..SleepCueGateConfig::default_for_rate(sample_rate_hz)
+        }
+    }
+
+    /// Stream `seconds` of a 0.85 Hz, 60 uV slow wave from `start_s` in 100 ms packets, rendering
+    /// each packet's audio; return the burst count after the last quantum.
+    fn stream_slow_wave(
+        engine: &mut ClosedLoopAudioEngine,
+        sample_rate_hz: f64,
+        start_s: usize,
+        seconds: usize,
+    ) -> u64 {
+        let per_packet = (sample_rate_hz / 10.0).round() as usize;
+        for packet in start_s * 10..(start_s + seconds) * 10 {
+            let now_ms = packet as f64 * 100.0;
+            let eeg: Vec<f64> = (0..per_packet)
+                .map(|k| {
+                    let t = (packet * per_packet + k) as f64 / sample_rate_hz;
+                    60.0 * libm::cos(TAU * 0.85 * t)
+                })
+                .collect();
+            engine
+                .ingest_samples(
+                    0,
+                    &eeg,
+                    sample_rate_hz,
+                    500_000,
+                    RealtimeQualityFlag::Normal,
+                    now_ms,
+                )
+                .expect("slow-wave packet");
+            for quantum in 0..40 {
+                engine
+                    .render_quantum(120, now_ms + f64::from(quantum) * 2.5)
+                    .expect("quantum");
+            }
+        }
+        engine.telemetry()[11] as u64
+    }
+
+    /// Return the refusal code of the last rendered quantum.
+    fn refusal_code(engine: &ClosedLoopAudioEngine) -> u32 {
+        engine.telemetry()[3] as u32
+    }
+
+    #[test]
+    fn slow_wave_cues_wait_for_the_default_gate_when_the_host_configures_none() {
+        let mut engine =
+            ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+        engine
+            .set_route_profile(AudioRouteLatencyProfile::measured(6.0, false))
+            .expect("route");
+
+        // Before the first packet there is no gate, and no gate refuses the cues.
+        engine.render_quantum(128, 0.0).expect("quantum");
+        assert_eq!(engine.sleep_gate_snapshot(), None);
+        assert_eq!(
+            refusal_code(&engine),
+            RouteRefusalCode::SleepGateVetoed as u32
+        );
+
+        assert_eq!(stream_slow_wave(&mut engine, 250.0, 0, 59), 0);
+        assert_eq!(
+            refusal_code(&engine),
+            RouteRefusalCode::SleepGateVetoed as u32
+        );
+        let bursts = stream_slow_wave(&mut engine, 250.0, 59, 16);
+        assert!(bursts >= 2, "verified N3 must admit cues, got {bursts}");
+        assert_eq!(refusal_code(&engine), RouteRefusalCode::None as u32);
+
+        // The default gate vetoes movement like a configured one.
+        let moved = engine.observe_sleep_imu_motion(0.5).expect("default gate");
+        assert!(!moved.cues_admitted);
+        assert_eq!(stream_slow_wave(&mut engine, 250.0, 75, 60), bursts);
+    }
+
+    #[test]
+    fn the_default_gate_follows_the_packet_rate_and_only_guards_slow_wave_cues() {
+        let mut engine =
+            ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+        engine
+            .set_route_profile(AudioRouteLatencyProfile::measured(6.0, false))
+            .expect("route");
+        stream_slow_wave(&mut engine, 250.0, 0, 65);
+        let open = engine.sleep_gate_snapshot().expect("default gate");
+        assert!(open.cues_admitted);
+
+        // A new rate starts a new gate, so the entry begins again.
+        stream_slow_wave(&mut engine, 500.0, 65, 1);
+        let restarted = engine.sleep_gate_snapshot().expect("default gate");
+        assert!(!restarted.cues_admitted);
+        assert!(restarted.sustained_n2_n3_s <= 1.0);
+
+        // A rate the gate cannot filter leaves no gate and no cues, yet the packet is taken.
+        stream_slow_wave(&mut engine, 50.0, 66, 1);
+        assert_eq!(engine.sleep_gate_snapshot(), None);
+        assert_eq!(
+            refusal_code(&engine),
+            RouteRefusalCode::SleepGateVetoed as u32
+        );
+
+        // The other modes have no sleep gate, and slot 0 attaches none for them.
+        engine
+            .set_mode(ClosedLoopActuationMode::RsaBaroreflex)
+            .expect("mode");
+        stream_slow_wave(&mut engine, 250.0, 67, 1);
+        assert_eq!(engine.sleep_gate_snapshot(), None);
+        assert_ne!(
+            refusal_code(&engine),
+            RouteRefusalCode::SleepGateVetoed as u32
+        );
+    }
+
+    #[test]
+    fn detaching_the_configured_gate_returns_to_the_default_gate() {
+        let mut engine =
+            ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+        engine
+            .set_route_profile(AudioRouteLatencyProfile::measured(6.0, false))
+            .expect("route");
+        engine
+            .configure_sleep_gate(one_second_gate(250.0))
+            .expect("gate");
+        let bursts = stream_slow_wave(&mut engine, 250.0, 0, 8);
+        assert!(bursts >= 2, "the configured gate must open, got {bursts}");
+
+        engine.disable_sleep_gate();
+        assert_eq!(engine.sleep_gate_snapshot(), None);
+        assert_eq!(stream_slow_wave(&mut engine, 250.0, 8, 30), bursts);
+        let default_gate = engine.sleep_gate_snapshot().expect("default gate");
+        assert!(!default_gate.cues_admitted);
+        assert_eq!(
+            refusal_code(&engine),
+            RouteRefusalCode::SleepGateVetoed as u32
+        );
+    }
+
     #[test]
     fn sws_plas_fires_two_pulse_upstate_bursts_and_enforces_refractory_pause() {
         let mut engine =
@@ -1703,6 +1888,9 @@ mod tests {
         engine
             .set_route_profile(AudioRouteLatencyProfile::measured(6.0, false))
             .expect("route");
+        engine
+            .configure_sleep_gate(one_second_gate(250.0))
+            .expect("gate");
 
         // Stream 8 seconds of 0.85 Hz 60 uV slow-oscillation EEG at 250 Hz in 25-sample (100 ms) chunks,
         // rendering matching 4800-frame (100 ms) audio blocks in 128-frame worklet quanta.
@@ -2828,6 +3016,9 @@ mod tests {
             engine
                 .set_max_phase_variance_rad2(0.25)
                 .expect("phase variance ceiling");
+            engine
+                .configure_sleep_gate(one_second_gate(256.0))
+                .expect("gate");
 
             let mut rng_state: u64 = 0xCAFE_BABE_1234_5678;
             let mut next_gauss = |std_dev: f64| -> f64 {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Stable Versioned C ABI Surface
@@ -555,6 +555,9 @@ pub unsafe extern "C" fn fluctara_host_dc_blocker_process_interleaved(
 }
 
 /// Allocate a real-time closed-loop engine (`mode_code`: `0=SwsPlas`, `1=ThetaGammaPac`, `2=RsaBaroreflex`).
+///
+/// `SwsPlas` stays silent until the engine's default sleep gate opens: 60 s of sustained N2/N3
+/// activity in the slot `0` EEG.
 #[unsafe(no_mangle)]
 pub extern "C" fn fluctara_host_closedloop_create(
     sample_rate_hz: u32,
