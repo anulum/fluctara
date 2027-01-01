@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Ecosystem map
@@ -636,7 +636,7 @@ which is how the closed loop is tested.
 
 ## 9. Quality system
 
-Tests: <!-- metric:python_test_files -->1,600+<!-- /metric --> Python test files with
+Tests: <!-- metric:python_test_files -->1,700+<!-- /metric --> Python test files with
 <!-- metric:python_tests -->19,000+<!-- /metric --> tests, and
 <!-- metric:rust_tests -->1,200+<!-- /metric --> Rust tests. Unit, integration
 (real SQLite and PostgreSQL), end-to-end and cross-runtime parity suites run in
