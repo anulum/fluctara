@@ -108,16 +108,21 @@ class ListeningStore:
             str(row["name"])
             for row in self._connection.execute("PRAGMA table_info(listening_admissions)")
         }
-        for column, kind in (
-            ("ambient_seconds_used", "REAL NOT NULL DEFAULT 0.0"),
-            ("served_bytes", "INTEGER NOT NULL DEFAULT 0"),
-            ("file_bytes", "INTEGER NOT NULL DEFAULT 0"),
-        ):
-            if column not in columns:
-                self._connection.execute(
-                    f"ALTER TABLE listening_admissions ADD COLUMN {column} {kind}"
-                )
-                self._connection.commit()
+        if "ambient_seconds_used" not in columns:
+            self._connection.execute(
+                "ALTER TABLE listening_admissions "
+                "ADD COLUMN ambient_seconds_used REAL NOT NULL DEFAULT 0.0"
+            )
+        if "served_bytes" not in columns:
+            self._connection.execute(
+                "ALTER TABLE listening_admissions "
+                "ADD COLUMN served_bytes INTEGER NOT NULL DEFAULT 0"
+            )
+        if "file_bytes" not in columns:
+            self._connection.execute(
+                "ALTER TABLE listening_admissions ADD COLUMN file_bytes INTEGER NOT NULL DEFAULT 0"
+            )
+        self._connection.commit()
 
     def close(self) -> None:
         """Release this store's SQLite connection."""
