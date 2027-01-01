@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Contributing Guide
@@ -597,6 +597,27 @@ the resulting links, prose and representative browser accessibility routes.
 Install Chromium with `python -m playwright install chromium` in the browser
 environment. The reports list automated violations and findings that need
 manual review.
+
+The Sphinx reference checks the SHA-256 digests in
+`docs/sphinx/_intersphinx/SHA256SUMS` before loading the four local inventories.
+The links in the output still point to the publishers. A missing file or a
+digest mismatch stops the build. Check the file against Git before renewing it.
+
+Once a month, use curl and the Sphinx environment to refresh the inventories.
+Run these commands from the repository root with network access for the first
+command only.
+
+```bash
+python tools/sphinx_inventories.py --refresh
+python tools/sphinx_inventories.py
+python -m sphinx -E -W --keep-going -b html docs/sphinx build/sphinx
+git diff -- docs/sphinx/_intersphinx
+```
+
+The refresh checks each project's name, format, compressed data and a class
+entry before replacing any files. Review the changed digests, the inventory
+versions and the credits in `NOTICE.md` and `REUSE.toml`. Commit the inventories
+and their digests together.
 
 The HTTP hyperlink audit uses a one-day local cache and reports upstream errors.
 GitHub links to private repositories require public visibility during the audit.

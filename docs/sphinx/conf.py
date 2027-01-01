@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Sphinx Documentation Configuration
 
-import os
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.abspath("../../src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from tools.sphinx_inventories import intersphinx_mapping as local_inventories
 
 project = "Fluctara"
-copyright = "1996-2026 Miroslav Sotek"
+copyright = "1996-2027 Miroslav Sotek"
 author = "Miroslav Sotek"
 release = "0.5.3"
 
@@ -55,12 +58,7 @@ napoleon_include_init_with_doc = True
 # Napoleon does not register a second target for the same attribute.
 napoleon_use_ivar = True
 
-intersphinx_mapping = {
-    "python": ("https://docs.python.org/3", None),
-    "numpy": ("https://numpy.org/doc/stable/", None),
-    "fastapi": ("https://fastapi.tiangolo.com/", None),
-    "sqlalchemy": ("https://docs.sqlalchemy.org/en/20/", None),
-}
+intersphinx_mapping = local_inventories(Path(__file__).resolve().parent / "_intersphinx")
 
 todo_include_todos = True
 

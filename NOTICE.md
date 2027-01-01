@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Third-Party Notices
@@ -40,6 +40,19 @@ Fluctara includes or depends on the following open-source software:
 
 All dependencies are dynamically linked or imported at runtime. No
 third-party source code is vendored in this repository.
+
+## Sphinx Cross-Reference Inventories
+
+The reference build uses unmodified indexes of public names and links.
+Each publisher's licence applies to its own index. The licence texts are in
+`LICENSES/`.
+
+| Material | Source and holder | Licence | Files |
+|----------|-------------------|---------|-------|
+| [Python inventory](https://docs.python.org/3/objects.inv) | [Python](https://docs.python.org/3/license.html), © 2001 Python Software Foundation. All Rights Reserved. | PSF-2.0 | `docs/sphinx/_intersphinx/python.inv` |
+| [NumPy inventory](https://numpy.org/doc/stable/objects.inv) | [NumPy](https://numpy.org/doc/stable/license.html), © 2005–2025 NumPy Developers | BSD-3-Clause | `docs/sphinx/_intersphinx/numpy.inv` |
+| [FastAPI inventory](https://fastapi.tiangolo.com/objects.inv) | [FastAPI](https://github.com/fastapi/fastapi/blob/master/LICENSE), © 2018 Sebastián Ramírez | MIT | `docs/sphinx/_intersphinx/fastapi.inv` |
+| [SQLAlchemy inventory](https://docs.sqlalchemy.org/en/20/objects.inv) | [SQLAlchemy](https://docs.sqlalchemy.org/en/20/copyright.html), © 2005–2026 Michael Bayer and contributors | MIT | `docs/sphinx/_intersphinx/sqlalchemy.inv` |
 
 ## Adapted Data and Fonts
 

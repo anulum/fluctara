@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — File licence annotations
@@ -207,3 +207,27 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["2020 Morin et al.", "2019 S. Ley et al."]
 SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"
+
+[[annotations]]
+path = ["docs/sphinx/_intersphinx/python.inv"]
+precedence = "override"
+SPDX-FileCopyrightText = "2001 Python Software Foundation. All Rights Reserved."
+SPDX-License-Identifier = "PSF-2.0"
+
+[[annotations]]
+path = ["docs/sphinx/_intersphinx/numpy.inv"]
+precedence = "override"
+SPDX-FileCopyrightText = "2005-2025 NumPy Developers"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = ["docs/sphinx/_intersphinx/fastapi.inv"]
+precedence = "override"
+SPDX-FileCopyrightText = "2018 Sebastián Ramírez"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["docs/sphinx/_intersphinx/sqlalchemy.inv"]
+precedence = "override"
+SPDX-FileCopyrightText = "2005-2026 Michael Bayer and contributors"
+SPDX-License-Identifier = "MIT"
