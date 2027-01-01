@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Production setup script
@@ -232,7 +232,7 @@ User=${APP_USER}
 Group=${APP_USER}
 WorkingDirectory=$2
 EnvironmentFile=$3
-ExecStart=$2/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130
+ExecStart=$2/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130 --ws-max-size 4194304
 Restart=always
 RestartSec=5
 NoNewPrivileges=true

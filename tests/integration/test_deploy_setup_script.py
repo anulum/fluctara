@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Production setup script tests
@@ -364,7 +364,10 @@ def test_api_unit_carries_proxy_headers_isolation_and_limits(tmp_path: Path) -> 
 
     assert result.returncode == 0, result.stderr
     unit = (harness.systemd_dir / "fluctara.service").read_text()
-    assert "--proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130\n" in unit
+    assert (
+        "--proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130 "
+        "--ws-max-size 4194304\n" in unit
+    )
     assert f"ReadOnlyPaths={harness.app_dir}" in unit
     assert f"ReadWritePaths={harness.data_dir} " in unit
     for limit in (

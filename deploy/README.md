@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Deployment guide
@@ -19,7 +19,7 @@ user, application tree, data, environment file and systemd units.
 
 | Concern | On the host |
 | --- | --- |
-| API service | `fluctara.service`: uvicorn on `127.0.0.1:8000`, `--proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130` |
+| API service | `fluctara.service`: uvicorn on `127.0.0.1:8000`, `--proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130 --ws-max-size 4194304` |
 | Resource limits | `MemoryHigh=2600M`, `MemoryMax=3G`, `CPUQuota=300%`, `CPUWeight=80`, `IOWeight=60` |
 | Mail drain | `fluctara-mail-deliver.timer` (every minute) |
 | User statistics | `fluctara-user-statistics.timer` (daily, 00:15 UTC) |
