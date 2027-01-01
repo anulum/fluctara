@@ -363,6 +363,12 @@ smoke commands. The live database paths are not used as migration targets.
      --migration-command "alembic upgrade head" \
      --smoke-command "python validation/scripts/smoke_test.py"
 
+The migration command and each smoke command have 60 minutes apiece. A timeout
+stops that command and ends the rehearsal with a non-zero exit status. The
+gate keeps the verified backup. Use a new staging directory before retrying.
+Python callers can set a shorter positive ``timeout_seconds`` on an individual
+``CommandSpec``.
+
 During command execution the gate sets:
 
 - ``FLUCTARA_GATE_MANIFEST``

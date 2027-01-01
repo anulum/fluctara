@@ -492,11 +492,13 @@ must run the safety gate first:
      --migration-command "alembic upgrade head" \
      --smoke-command "python validation/scripts/smoke_test.py"
 
-The gate restores the latest backup into staging files. It maps the
-application, auth, billing, mail, rights, delivery, evidence-graph, and
-claim-lifecycle environment variables to those restored files and rehearses
-the migration there. A failed rehearsal blocks the live migration and leaves
-the source databases untouched.
+The gate restores the latest backup into staging files. It points the
+application, auth, billing, mail, rights, delivery, evidence-graph and
+claim-lifecycle database settings at the restored files. Each migration or
+smoke command has its own 60-minute limit. When a command times out, the gate
+stops it and skips the remaining checks. Keep the verified backup and use a
+fresh staging directory for another rehearsal. A failed rehearsal blocks the
+live migration and leaves the source databases untouched.
 
 Rollback and Restore Reconciliation
 -----------------------------------

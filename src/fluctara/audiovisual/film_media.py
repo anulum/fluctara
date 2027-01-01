@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Channel film media transport
@@ -29,6 +29,8 @@ from fluctara.audiovisual.film_visuals import (
     text_filters,
 )
 
+# Match the 15-minute budget used by the paid programme encoder and probe.
+COMMAND_TIMEOUT_SECONDS: Final = 15 * 60
 VISUAL_SCAN_WIDTH: Final = 160
 VISUAL_SCAN_HEIGHT: Final = 90
 MAXIMUM_MEAN_LUMA_STEP: Final = 0.08
@@ -58,15 +60,30 @@ def soundtrack_wav(profile: FilmProfile, sample_rate: int = 48_000) -> bytes:
     return stereo_to_wav_bytes(signal, signal, sample_rate, 24)
 
 
-def _run(command: list[str], *, input_bytes: bytes | None = None) -> None:
-    """Execute a media subprocess and translate failures into FilmRenderError."""
+def _run(
+    command: list[str],
+    *,
+    input_bytes: bytes | None = None,
+    timeout_seconds: float = COMMAND_TIMEOUT_SECONDS,
+    failure: str | None = None,
+) -> bytes:
+    """Run a single film command with a deadline and return its captured output."""
+    if isinstance(timeout_seconds, bool) or not 0 < timeout_seconds <= COMMAND_TIMEOUT_SECONDS:
+        raise FilmRenderError(
+            f"film command timeout must be positive and at most {COMMAND_TIMEOUT_SECONDS} seconds"
+        )
     try:
-        subprocess.run(command, input=input_bytes, check=True, capture_output=True)
+        return subprocess.run(
+            command, input=input_bytes, check=True, capture_output=True, timeout=timeout_seconds
+        ).stdout
+    except subprocess.TimeoutExpired as exc:
+        tool = Path(command[0]).name
+        raise FilmRenderError(f"{tool} timed out after {timeout_seconds:g} seconds") from exc
     except (OSError, subprocess.CalledProcessError) as exc:
         detail = ""
-        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+        if failure is None and isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
             detail = exc.stderr.decode("utf-8", errors="replace").strip()
-        raise FilmRenderError(detail or f"command failed: {command[0]}") from exc
+        raise FilmRenderError(failure or detail or f"command failed: {command[0]}") from exc
 
 
 def close_process_pipes(process: subprocess.Popen[bytes]) -> None:
@@ -209,8 +226,31 @@ def mux_master(
     _run(command)
 
 
-def encode_platform_derivative(master: Path, destination: Path, ffmpeg: str = "ffmpeg") -> None:
-    """Encode a progressive BT.709 H.264/AAC fast-start upload derivative."""
+def encode_platform_derivative(
+    master: Path,
+    destination: Path,
+    ffmpeg: str = "ffmpeg",
+    *,
+    timeout_seconds: float = COMMAND_TIMEOUT_SECONDS,
+) -> None:
+    """Encode a progressive BT.709 H.264/AAC fast-start upload derivative.
+
+    Parameters
+    ----------
+    master : Path
+        Lossless channel film to encode.
+    destination : Path
+        Output MP4. Discard any partial file if the command fails.
+    ffmpeg : str
+        FFmpeg executable.
+    timeout_seconds : float
+        Time allowed for this command, positive and at most 900 seconds.
+
+    Raises
+    ------
+    FilmRenderError
+        If the deadline is invalid, the encoder fails or its time runs out.
+    """
     _run(
         [
             ffmpeg,
@@ -245,7 +285,8 @@ def encode_platform_derivative(master: Path, destination: Path, ffmpeg: str = "f
             "-movflags",
             "+faststart",
             str(destination),
-        ]
+        ],
+        timeout_seconds=timeout_seconds,
     )
 
 
@@ -412,27 +453,41 @@ def enforce_visual_envelope(envelope: VisualEnvelope) -> None:
         raise FilmRenderError("film derivative exceeds the declared visual envelope")
 
 
-def probe_media(path: Path, ffprobe: str = "ffprobe") -> dict[str, object]:
-    """Return ffprobe JSON for one exact master or derivative."""
+def probe_media(
+    path: Path,
+    ffprobe: str = "ffprobe",
+    *,
+    timeout_seconds: float = COMMAND_TIMEOUT_SECONDS,
+) -> dict[str, object]:
+    """Inspect the streams and container of one master or derivative.
+
+    Parameters
+    ----------
+    path : Path
+        Media file to inspect.
+    ffprobe : str
+        FFprobe executable.
+    timeout_seconds : float
+        Time allowed for this inspection, positive and at most 900 seconds.
+
+    Returns
+    -------
+    dict[str, object]
+        The JSON object reported by FFprobe.
+
+    Raises
+    ------
+    FilmRenderError
+        If the deadline is invalid, the probe fails or times out, or the output
+        is not a JSON object.
+    """
+    output = _run(
+        [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
+        timeout_seconds=timeout_seconds,
+        failure=f"ffprobe failed for {path}",
+    )
     try:
-        result = subprocess.run(
-            [
-                ffprobe,
-                "-v",
-                "error",
-                "-show_streams",
-                "-show_format",
-                "-of",
-                "json",
-                str(path),
-            ],
-            check=True,
-            capture_output=True,
-        )
-    except (OSError, subprocess.CalledProcessError) as exc:
-        raise FilmRenderError(f"ffprobe failed for {path}") from exc
-    try:
-        decoded = cast(object, json.loads(result.stdout.decode("utf-8")))
+        decoded = cast(object, json.loads(output.decode("utf-8")))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise FilmRenderError("ffprobe did not return valid JSON") from exc
     if not isinstance(decoded, dict):

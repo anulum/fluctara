@@ -1,7 +1,7 @@
 .. SPDX-License-Identifier: AGPL-3.0-or-later
 .. Commercial license available
-.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
 .. ORCID: 0009-0009-3560-0851
 .. Contact: www.anulum.li | protoscience@anulum.li
 .. Fluctara — Programme Catalogue Documentation
@@ -339,15 +339,22 @@ closed Draft 2020-12 wire contract is
 Audiovisual Media Subprocess Transport
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Channel-film and paid-programme renderers stream deterministic raw RGB24 frames
-into ``ffmpeg`` over standard input, decode visual-envelope screening frames
-over standard output, and enforce a positive finite completion timeout before
-reading diagnostic standard error. Every spawned ``subprocess.Popen`` handle
-runs inside a ``try`` / ``finally`` block that invokes ``close_process_pipes``
-to close ``stdin``, ``stdout``, and ``stderr`` pipes (suppressing secondary
-broken-pipe flush errors on ``stdin``) and reap terminated child processes
-across normal completion, broken pipes, partial visual-scan frames, and encoder
-timeouts, failing closed with ``FilmRenderError``.
+The channel-film renderer gives each FFmpeg command up to 15 minutes to
+combine the master, encode an upload or write a PNG. An FFprobe inspection has
+its own 15 minutes. Callers of ``encode_platform_derivative`` and
+``probe_media`` can set a shorter positive ``timeout_seconds``. On expiry the
+renderer stops the program and raises ``FilmRenderError``. Discard any partial
+output before retrying.
+
+Streaming uses separate processes. The renderer feeds raw RGB24 frames to
+FFmpeg and reads decoded frames to check the visual envelope. It closes the
+pipes and waits for each child to exit. The 15-minute limit above does not
+cover these streams.
+
+The paid programme renderer has a separate timeout for each phase. After
+sending the final frame and closing the input pipe, it waits up to 15
+minutes by default for FFmpeg to exit. It stops the encoder if that wait
+expires.
 
 .. automodule:: fluctara.contracts.programme_passport
    :members:

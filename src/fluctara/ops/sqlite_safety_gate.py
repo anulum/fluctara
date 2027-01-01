@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — SQLite deployment safety gate
@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fluctara.db.engine import sqlite_url_for_path
+from fluctara.ops._process import run_text
 from fluctara.ops.sqlite_backup import (
     BackupError,
     DatabaseSpec,
@@ -31,6 +32,9 @@ from fluctara.ops.sqlite_backup import (
     verify_backup_manifest,
 )
 
+# Each command gets the same hour as a database recovery operation.
+COMMAND_TIMEOUT_SECONDS = 60 * 60
+
 
 class SafetyGateError(RuntimeError):
     """Raised when a deploy or migration safety gate cannot proceed."""
@@ -38,9 +42,33 @@ class SafetyGateError(RuntimeError):
 
 @dataclass(frozen=True)
 class CommandSpec:
-    """A subprocess command that belongs to the safety gate."""
+    """One migration or smoke command and its individual time limit.
+
+    Parameters
+    ----------
+    argv : tuple[str, ...]
+        Executable and arguments, passed directly without a shell.
+    timeout_seconds : float
+        Positive time limit for this command, up to one hour.
+
+    Raises
+    ------
+    SafetyGateError
+        If the command's deadline is invalid.
+    """
 
     argv: tuple[str, ...]
+    timeout_seconds: float = COMMAND_TIMEOUT_SECONDS
+
+    def __post_init__(self) -> None:
+        """Validate the time limit before backing up or restoring any data."""
+        if (
+            isinstance(self.timeout_seconds, bool)
+            or not 0 < self.timeout_seconds <= COMMAND_TIMEOUT_SECONDS
+        ):
+            raise SafetyGateError(
+                f"command timeout must be positive and at most {COMMAND_TIMEOUT_SECONDS} seconds"
+            )
 
 
 @dataclass(frozen=True)
@@ -229,14 +257,13 @@ def _ordered_commands(
 
 
 def _run_command(command: CommandSpec, env: Mapping[str, str]) -> CommandResult:
-    """Capture command output and raise a gate error on a nonzero exit status."""
-    completed = subprocess.run(
-        command.argv,
-        check=False,
-        capture_output=True,
-        env=dict(env),
-        text=True,
-    )
+    """Stop the rehearsal on timeout or failure before starting the next command."""
+    try:
+        completed = run_text(command.argv, env=env, timeout=command.timeout_seconds)
+    except subprocess.TimeoutExpired as exc:
+        raise SafetyGateError(
+            f"safety gate command timed out after {command.timeout_seconds:g} seconds"
+        ) from exc
     result = CommandResult(
         command=command.argv,
         returncode=completed.returncode,
