@@ -23,6 +23,12 @@
         }
       ],
       "purl": "pkg:cargo/fluctara-dsp-core@0.1.0?download_url=file://.",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ],
       "components": [
         {
           "type": "library",

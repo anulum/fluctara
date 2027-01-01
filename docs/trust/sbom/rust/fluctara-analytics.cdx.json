@@ -23,6 +23,12 @@
         }
       ],
       "purl": "pkg:cargo/fluctara-analytics@0.1.0?download_url=file://.",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ],
       "components": [
         {
           "type": "library",
@@ -58,7 +64,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-dsp-core@0.1.0?download_url=file://../fluctara-dsp-core"
+      "purl": "pkg:cargo/fluctara-dsp-core@0.1.0?download_url=file://../fluctara-dsp-core",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",

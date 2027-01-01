@@ -23,6 +23,12 @@
         }
       ],
       "purl": "pkg:cargo/fluctara-host-core@0.1.0?download_url=file://.",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ],
       "components": [
         {
           "type": "library",
@@ -70,7 +76,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-audio@0.1.0?download_url=file://../fluctara-audio"
+      "purl": "pkg:cargo/fluctara-audio@0.1.0?download_url=file://../fluctara-audio",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -84,7 +96,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-closedloop@0.1.0?download_url=file://../fluctara-closedloop"
+      "purl": "pkg:cargo/fluctara-closedloop@0.1.0?download_url=file://../fluctara-closedloop",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -98,7 +116,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-dsp-core@0.1.0?download_url=file://../fluctara-dsp-core"
+      "purl": "pkg:cargo/fluctara-dsp-core@0.1.0?download_url=file://../fluctara-dsp-core",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -112,7 +136,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-onnx@0.1.0?download_url=file://../fluctara-onnx"
+      "purl": "pkg:cargo/fluctara-onnx@0.1.0?download_url=file://../fluctara-onnx",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -126,7 +156,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-physics@0.1.0?download_url=file://../fluctara-physics"
+      "purl": "pkg:cargo/fluctara-physics@0.1.0?download_url=file://../fluctara-physics",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -140,7 +176,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-signal@0.1.0?download_url=file://../fluctara-signal"
+      "purl": "pkg:cargo/fluctara-signal@0.1.0?download_url=file://../fluctara-signal",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -154,7 +196,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-types@0.1.0?download_url=file://../fluctara-types"
+      "purl": "pkg:cargo/fluctara-types@0.1.0?download_url=file://../fluctara-types",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -3017,16 +3065,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.7",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.8",
       "author": "The Servo Project Developers",
       "name": "smallvec",
-      "version": "1.16.7",
+      "version": "1.16.8",
       "description": "'Small vector' optimization: store up to a small number of items on the stack",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+          "content": "b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e"
         }
       ],
       "licenses": [
@@ -3034,7 +3082,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/smallvec@1.16.7",
+      "purl": "pkg:cargo/smallvec@1.16.8",
       "externalReferences": [
         {
           "type": "documentation",
@@ -4226,9 +4274,7 @@
       "dependsOn": [
         "path+file://fluctara-rs/crates/fluctara-audio#0.1.0",
         "path+file://fluctara-rs/crates/fluctara-closedloop#0.1.0",
-        "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
         "path+file://fluctara-rs/crates/fluctara-signal#0.1.0",
-        "path+file://fluctara-rs/crates/fluctara-types#0.1.0",
         "registry+https://github.com/rust-lang/crates.io-index#thiserror@2.0.24",
         "registry+https://github.com/rust-lang/crates.io-index#uniffi@0.33.0"
       ]
@@ -4246,9 +4292,7 @@
       "ref": "path+file://fluctara-rs/crates/fluctara-physics#0.1.0",
       "dependsOn": [
         "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
-        "path+file://fluctara-rs/crates/fluctara-types#0.1.0",
         "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16",
-        "registry+https://github.com/rust-lang/crates.io-index#log@0.4.35",
         "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
         "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157"
       ]
@@ -4652,7 +4696,7 @@
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#ndarray@0.17.2",
         "registry+https://github.com/rust-lang/crates.io-index#ort-sys@2.0.0-rc.15",
-        "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.7",
+        "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.8",
         "registry+https://github.com/rust-lang/crates.io-index#tracing@0.1.45",
         "registry+https://github.com/rust-lang/crates.io-index#ureq@3.6.0"
       ]
@@ -4793,7 +4837,7 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#siphasher@1.0.6"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.7"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.8"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#smawk@0.3.3"

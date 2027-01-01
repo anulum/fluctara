@@ -23,6 +23,12 @@
         }
       ],
       "purl": "pkg:cargo/fluctara-llm@0.1.0?download_url=file://.",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ],
       "components": [
         {
           "type": "library",
@@ -58,21 +64,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-onnx@0.1.0?download_url=file://../fluctara-onnx"
-    },
-    {
-      "type": "library",
-      "bom-ref": "path+file://fluctara-rs/crates/fluctara-types#0.1.0",
-      "name": "fluctara-types",
-      "version": "0.1.0",
-      "description": "Shared types, errors, and configuration for Fluctara",
-      "scope": "required",
-      "licenses": [
+      "purl": "pkg:cargo/fluctara-onnx@0.1.0?download_url=file://../fluctara-onnx",
+      "externalReferences": [
         {
-          "expression": "AGPL-3.0-or-later"
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
         }
-      ],
-      "purl": "pkg:cargo/fluctara-types@0.1.0?download_url=file://../fluctara-types"
+      ]
     },
     {
       "type": "library",
@@ -897,41 +895,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#memchr@2.8.4",
-      "author": "Andrew Gallant <jamslam@gmail.com>, bluss",
-      "name": "memchr",
-      "version": "2.8.4",
-      "description": "Provides extremely fast (uses SIMD on x86_64, aarch64 and wasm32) routines for 1, 2 or 3 byte search and single substring search. ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Unlicense OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/memchr@2.8.4",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/memchr/"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/BurntSushi/memchr"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/BurntSushi/memchr"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#native-tls@0.2.18",
       "author": "Steven Fackler <sfackler@gmail.com>",
       "name": "native-tls",
@@ -1522,141 +1485,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
-      "author": "Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
-      "name": "serde",
-      "version": "1.0.230",
-      "description": "A generic serialization/deserialization framework",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/serde@1.0.230",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/serde"
-        },
-        {
-          "type": "website",
-          "url": "https://serde.rs"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/serde-rs/serde"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230",
-      "author": "Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
-      "name": "serde_core",
-      "version": "1.0.230",
-      "description": "Serde traits only, with no support for derive -- use the `serde` crate instead",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/serde_core@1.0.230",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/serde_core"
-        },
-        {
-          "type": "website",
-          "url": "https://serde.rs"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/serde-rs/serde"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.230",
-      "author": "Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
-      "name": "serde_derive",
-      "version": "1.0.230",
-      "description": "Macros 1.1 implementation of #[derive(Serialize, Deserialize)]",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/serde_derive@1.0.230",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://serde.rs/derive.html"
-        },
-        {
-          "type": "website",
-          "url": "https://serde.rs"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/serde-rs/serde"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
-      "name": "serde_json",
-      "version": "1.0.157",
-      "description": "A JSON serialization file format",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/serde_json@1.0.157",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/serde_json"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/serde-rs/json"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
       "author": "RustCrypto Developers",
       "name": "sha2",
@@ -1715,16 +1543,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.7",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.8",
       "author": "The Servo Project Developers",
       "name": "smallvec",
-      "version": "1.16.7",
+      "version": "1.16.8",
       "description": "'Small vector' optimization: store up to a small number of items on the stack",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+          "content": "b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e"
         }
       ],
       "licenses": [
@@ -1732,7 +1560,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/smallvec@1.16.7",
+      "purl": "pkg:cargo/smallvec@1.16.8",
       "externalReferences": [
         {
           "type": "documentation",
@@ -2132,37 +1960,6 @@
           "url": "https://github.com/RustCrypto/utils"
         }
       ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#zmij@1.0.23",
-      "author": "David Tolnay <dtolnay@gmail.com>",
-      "name": "zmij",
-      "version": "1.0.23",
-      "description": "A double-to-string conversion algorithm based on Schubfach and xjb",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "purl": "pkg:cargo/zmij@1.0.23",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/zmij"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/dtolnay/zmij"
-        }
-      ]
     }
   ],
   "dependencies": [
@@ -2170,9 +1967,7 @@
       "ref": "path+file://fluctara-rs/crates/fluctara-llm#0.1.0",
       "dependsOn": [
         "path+file://fluctara-rs/crates/fluctara-onnx#0.1.0",
-        "path+file://fluctara-rs/crates/fluctara-types#0.1.0",
-        "registry+https://github.com/rust-lang/crates.io-index#ort@2.0.0-rc.15",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230"
+        "registry+https://github.com/rust-lang/crates.io-index#ort@2.0.0-rc.15"
       ]
     },
     {
@@ -2180,17 +1975,6 @@
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#hex@0.4.3",
         "registry+https://github.com/rust-lang/crates.io-index#ort@2.0.0-rc.15",
-        "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
-        "registry+https://github.com/rust-lang/crates.io-index#thiserror@2.0.24"
-      ]
-    },
-    {
-      "ref": "path+file://fluctara-rs/crates/fluctara-types#0.1.0",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#hex@0.4.3",
-        "registry+https://github.com/rust-lang/crates.io-index#log@0.4.35",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
-        "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
         "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
         "registry+https://github.com/rust-lang/crates.io-index#thiserror@2.0.24"
       ]
@@ -2310,9 +2094,6 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#memchr@2.8.4"
-    },
-    {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#native-tls@0.2.18",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#log@0.4.35",
@@ -2394,7 +2175,7 @@
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#ndarray@0.17.2",
         "registry+https://github.com/rust-lang/crates.io-index#ort-sys@2.0.0-rc.15",
-        "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.7",
+        "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.8",
         "registry+https://github.com/rust-lang/crates.io-index#tracing@0.1.45",
         "registry+https://github.com/rust-lang/crates.io-index#ureq@3.6.0"
       ]
@@ -2436,33 +2217,6 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230",
-        "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.230"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230"
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.230",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#proc-macro2@1.0.107",
-        "registry+https://github.com/rust-lang/crates.io-index#quote@1.0.47",
-        "registry+https://github.com/rust-lang/crates.io-index#syn@3.0.10"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#itoa@1.0.19",
-        "registry+https://github.com/rust-lang/crates.io-index#memchr@2.8.4",
-        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230",
-        "registry+https://github.com/rust-lang/crates.io-index#zmij@1.0.23"
-      ]
-    },
-    {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.5",
@@ -2474,7 +2228,7 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#shlex@2.0.1"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.7"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.8"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#syn@3.0.10",
@@ -2551,9 +2305,6 @@
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#zmij@1.0.23"
     }
   ]
 }

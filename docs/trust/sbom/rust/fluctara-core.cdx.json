@@ -23,6 +23,12 @@
         }
       ],
       "purl": "pkg:cargo/fluctara-core@0.1.0?download_url=file://.",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ],
       "components": [
         {
           "type": "library",
@@ -58,7 +64,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-types@0.1.0?download_url=file://../fluctara-types"
+      "purl": "pkg:cargo/fluctara-types@0.1.0?download_url=file://../fluctara-types",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -773,16 +785,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.7",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.8",
       "author": "The Servo Project Developers",
       "name": "smallvec",
-      "version": "1.16.7",
+      "version": "1.16.8",
       "description": "'Small vector' optimization: store up to a small number of items on the stack",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+          "content": "b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e"
         }
       ],
       "licenses": [
@@ -790,7 +802,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/smallvec@1.16.7",
+      "purl": "pkg:cargo/smallvec@1.16.8",
       "externalReferences": [
         {
           "type": "documentation",
@@ -1075,7 +1087,7 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#parking_lot_core@0.10.0",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.192",
-        "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.7"
+        "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.8"
       ]
     },
     {
@@ -1129,7 +1141,7 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.7"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.8"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#syn@3.0.10",

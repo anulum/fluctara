@@ -23,6 +23,12 @@
         }
       ],
       "purl": "pkg:cargo/fluctara-closedloop@0.1.0?download_url=file://.",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ],
       "components": [
         {
           "type": "library",
@@ -58,7 +64,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-dsp-core@0.1.0?download_url=file://../fluctara-dsp-core"
+      "purl": "pkg:cargo/fluctara-dsp-core@0.1.0?download_url=file://../fluctara-dsp-core",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -72,7 +84,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-physics@0.1.0?download_url=file://../fluctara-physics"
+      "purl": "pkg:cargo/fluctara-physics@0.1.0?download_url=file://../fluctara-physics",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -86,7 +104,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-signal@0.1.0?download_url=file://../fluctara-signal"
+      "purl": "pkg:cargo/fluctara-signal@0.1.0?download_url=file://../fluctara-signal",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -100,7 +124,13 @@
           "expression": "AGPL-3.0-or-later"
         }
       ],
-      "purl": "pkg:cargo/fluctara-types@0.1.0?download_url=file://../fluctara-types"
+      "purl": "pkg:cargo/fluctara-types@0.1.0?download_url=file://../fluctara-types",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anulum/fluctara"
+        }
+      ]
     },
     {
       "type": "library",
@@ -1006,9 +1036,7 @@
       "ref": "path+file://fluctara-rs/crates/fluctara-physics#0.1.0",
       "dependsOn": [
         "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
-        "path+file://fluctara-rs/crates/fluctara-types#0.1.0",
         "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16",
-        "registry+https://github.com/rust-lang/crates.io-index#log@0.4.35",
         "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
         "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157"
       ]
