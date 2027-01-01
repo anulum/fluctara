@@ -2761,7 +2761,8 @@ export function closedloop_worklet_destroy(handle) {
 }
 
 /**
- * Detach the unified causal sleep cue gate from `handle`. Returns `1` on valid handle.
+ * Detach the configured sleep cue gate from `handle`, so `SwsPlas` returns to the default
+ * gate (`60 s` N2/N3 entry, `30 s` arousal veto). Returns `1` on valid handle.
  * @param {number} handle
  * @returns {number}
  */
