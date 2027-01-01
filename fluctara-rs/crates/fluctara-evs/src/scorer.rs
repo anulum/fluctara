@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Engine
@@ -80,18 +80,30 @@ pub struct EVSScorer {
 /// depend on it: it is kept as running totals over every snapshot produced.
 pub const HISTORY_CAP: usize = 7_200;
 
+/// The longest scoring window in samples that [`EVSScorer::try_new`] accepts.
+///
+/// 30 s at 4096 Hz, rounded up to the power of two of the FFT. The window buffer and the FFT
+/// are allocated whole when a scorer is built, so a longer one could exhaust the host's memory.
+/// `fluctara.evs.scorer.MAX_WINDOW_SAMPLES` is the same number.
+pub const MAX_WINDOW_SAMPLES: usize = 131_072;
+
 impl EVSScorer {
-    /// Validate configuration and build a scorer without risking division by zero.
+    /// Validate configuration and build a scorer without risking division by zero or an
+    /// allocation beyond [`MAX_WINDOW_SAMPLES`].
     ///
     /// # Errors
     /// Rejects non-positive or non-finite `sample_rate`, `window_seconds`,
-    /// `artifact_threshold_uv`, or `update_interval_ms == 0`.
+    /// `artifact_threshold_uv`, `update_interval_ms == 0`, or a window of more than
+    /// [`MAX_WINDOW_SAMPLES`] samples.
     pub fn try_new(config: EVSConfig) -> Result<Self, &'static str> {
         if !config.sample_rate.is_finite() || config.sample_rate <= 0.0 {
             return Err("sample_rate must be finite and > 0");
         }
         if !config.window_seconds.is_finite() || config.window_seconds <= 0.0 {
             return Err("window_seconds must be finite and > 0");
+        }
+        if config.sample_rate * config.window_seconds > MAX_WINDOW_SAMPLES as f64 {
+            return Err("sample_rate * window_seconds must be at most 131072 samples");
         }
         if config.update_interval_ms == 0 {
             return Err("update_interval_ms must be > 0");
@@ -107,6 +119,8 @@ impl EVSScorer {
     /// The FFT window and the rolling-score capacity are fixed here from that
     /// configuration, so later changes to it would not be picked up — there is
     /// deliberately no way to mutate the configuration afterwards.
+    ///
+    /// Nothing is validated here; use [`Self::try_new`] for a configuration from outside.
     pub fn new(config: EVSConfig) -> Self {
         let ws = config.window_size();
         let rolling_cap = 120usize.max(60_000 / config.update_interval_ms.max(1) as usize);
@@ -1293,5 +1307,23 @@ mod tests {
         let mut bad_art = make_config();
         bad_art.artifact_threshold_uv = f64::NAN;
         assert!(EVSScorer::try_new(bad_art).is_err());
+    }
+
+    #[test]
+    fn try_new_refuses_a_window_longer_than_the_limit_before_allocating_it() {
+        let at_4096_hz = |window_seconds: f64| EVSConfig {
+            sample_rate: 4096.0,
+            window_seconds,
+            ..make_config()
+        };
+        let scorer = EVSScorer::try_new(at_4096_hz(32.0)).expect("the limit itself is accepted");
+        assert_eq!(scorer.config.window_size(), MAX_WINDOW_SAMPLES);
+
+        for window_seconds in [32.001, 1.0e300] {
+            assert_eq!(
+                EVSScorer::try_new(at_4096_hz(window_seconds)).err(),
+                Some("sample_rate * window_seconds must be at most 131072 samples")
+            );
+        }
     }
 }

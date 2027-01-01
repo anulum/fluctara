@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Limits of the EVS scorer
@@ -16,7 +16,7 @@ import pytest
 
 from fluctara.evs.scorer import MAX_BASELINE_SECONDS, MAX_WINDOW_SAMPLES, EVSScorer
 
-pytest.importorskip("fluctara_engine")
+fluctara_engine = pytest.importorskip("fluctara_engine")
 
 
 def _alpha(count: int) -> list[float]:
@@ -46,6 +46,14 @@ def test_a_setting_out_of_range_is_refused(settings: dict[str, Any], refusal: st
     with pytest.raises(ValueError) as refused:
         EVSScorer(**settings)
     assert str(refused.value) == refusal
+
+
+def test_the_engine_itself_refuses_the_same_window() -> None:
+    """A caller of the compiled scorer meets the limit that :class:`EVSScorer` checks first."""
+    longest = MAX_WINDOW_SAMPLES / 4096.0
+    fluctara_engine.RustEVSScorer(sample_rate=4096.0, window_seconds=longest)
+    with pytest.raises(ValueError, match=f"at most {MAX_WINDOW_SAMPLES} samples"):
+        fluctara_engine.RustEVSScorer(sample_rate=4096.0, window_seconds=longest + 0.001)
 
 
 def test_a_rate_that_makes_the_window_too_long_leaves_the_scorer_as_it_is() -> None:
