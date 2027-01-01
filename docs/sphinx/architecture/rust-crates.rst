@@ -1,7 +1,7 @@
 .. SPDX-License-Identifier: AGPL-3.0-or-later
 .. Commercial license available
-.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
 .. ORCID: 0009-0009-3560-0851
 .. Contact: www.anulum.li | protoscience@anulum.li
 .. Fluctara — Native signal contracts
@@ -27,13 +27,12 @@ Crate Map
    * - Crate
      - Purpose
    * - ``fluctara-types``
-     - Shared types, error definitions, and configuration structs used by
-       all other crates. Owns frame, capability, qualification, delivery,
+     - Shared types, error definitions, and configuration structs that
+       cross the boundary to Python. Owns frame, capability, qualification, delivery,
        evidence-graph, adapter replay-conformance, device-bench,
        privacy-sovereign edge-runtime and smartwatch edge-sync wire contracts.
    * - ``fluctara-core``
-     - Scoring engine, token gating, and safety kernel. Provides the
-       foundational computation primitives that other crates depend on.
+     - Scoring engine, token gating, and safety kernel.
    * - ``fluctara-physics``
      - Experimental coupled-phase models: UPDE Heun/legacy Euler stepping,
        L16 PI/history closure, SEC candidate functional, healing-model factors
@@ -84,6 +83,24 @@ Crate Map
    * - ``fluctara-llm``
      - Generative AI integration: ONNX local LLM runtime, cognitive
        coach backend, tokenisation helpers.
+   * - ``fluctara-onnx``
+     - The one process-wide ONNX Runtime environment, on which the audio and
+       language engines build their sessions. Checks for AVX2 on x86-64 before
+       entering the runtime and verifies each model against its digest.
+   * - ``fluctara-dsp-core``
+     - Allocation-free ``no_std`` DSP kernels shared by the audio, signal,
+       physics, closed-loop and browser crates.
+   * - ``fluctara-protocols``
+     - Protocol computation: phase-locked loop, breath analysis, individual
+       alpha frequency detection and phase-amplitude coupling.
+   * - ``fluctara-analytics``
+     - Deterministic analytics: correlation, distributions,
+       differential-privacy helpers, federated aggregation, sensor fusion,
+       temporal summaries and wellness scores.
+   * - ``fluctara-host-core``
+     - Native host core for desktop and mobile: a versioned C99 ABI and UniFFI
+       bindings for Swift, Kotlin and Python.
+       See :doc:`../api/closedloop`.
    * - ``fluctara-python``
      - PyO3 bindings: exposes selected crate functions to Python via
        ``maturin``. A narrow top-level initializer delegates registration to
@@ -93,36 +110,38 @@ Crate Map
        boundary.
 
 Dependency Graph
------------------
+----------------
 
-::
+Each crate and the crates of this workspace that it uses directly::
 
-   fluctara-python ─┬── fluctara-physics ────── fluctara-types
-                    ├── fluctara-signal ─────── num-complex
-                    ├── fluctara-audio ──────── fluctara-types
-                    ├── fluctara-entrainment (standard library only)
-                    ├── fluctara-evs ─────────┬─ fluctara-signal
-                    │                         └─ fluctara-types
-                    ├── fluctara-ssgf ────────┬─ fluctara-physics
-                    │                         └─ fluctara-types
-                    ├── fluctara-consciousness ── fluctara-types
-                    ├── fluctara-closedloop ──┬─ fluctara-signal
-                    │                         ├─ fluctara-entrainment
-                    │                         └─ fluctara-types
-                    ├── fluctara-sc ──────────── fluctara-types
-                    ├── fluctara-llm ─────────── fluctara-types
-                    └── fluctara-core ────────── fluctara-types
+   fluctara-analytics     -> fluctara-dsp-core
+   fluctara-audio         -> fluctara-dsp-core, fluctara-onnx
+   fluctara-closedloop    -> fluctara-dsp-core, fluctara-physics, fluctara-signal
+   fluctara-consciousness -> (none)
+   fluctara-core          -> fluctara-types
+   fluctara-dsp-core      -> (none)
+   fluctara-entrainment   -> (none)
+   fluctara-evs           -> fluctara-signal
+   fluctara-host-core     -> fluctara-audio, fluctara-closedloop, fluctara-signal
+   fluctara-llm           -> fluctara-onnx
+   fluctara-onnx          -> (none)
+   fluctara-physics       -> fluctara-dsp-core
+   fluctara-protocols     -> fluctara-signal
+   fluctara-python        -> fluctara-analytics, fluctara-audio,
+                             fluctara-closedloop, fluctara-consciousness,
+                             fluctara-core, fluctara-entrainment, fluctara-evs,
+                             fluctara-llm, fluctara-onnx, fluctara-physics,
+                             fluctara-protocols, fluctara-sc, fluctara-signal,
+                             fluctara-ssgf, fluctara-types
+   fluctara-sc            -> (none)
+   fluctara-signal        -> fluctara-dsp-core, fluctara-types
+   fluctara-ssgf          -> fluctara-consciousness, fluctara-physics
+   fluctara-types         -> (none)
+   fluctara-wasm          -> fluctara-audio, fluctara-closedloop,
+                             fluctara-dsp-core, fluctara-physics, fluctara-signal
+   fluctara-worklet-wasm  -> fluctara-audio, fluctara-closedloop, fluctara-signal
 
-   fluctara-wasm ──────┬── fluctara-audio
-                       ├── fluctara-closedloop
-                       ├── fluctara-dsp-core
-                       ├── fluctara-physics
-                       └── fluctara-signal
-
-   fluctara-worklet-wasm ──┬── fluctara-closedloop
-                           └── fluctara-signal
-
-Most crates use ``fluctara-types`` for shared type definitions;
+``fluctara-types`` holds the records that Rust and Python exchange;
 ``fluctara-entrainment`` defines its own catalogue types without runtime dependencies.
 The ``conformance`` module validates replay-only suites and hash-bound receipts
 against the shared Python fixture; it cannot promote replay evidence into
