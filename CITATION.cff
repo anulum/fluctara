@@ -16,8 +16,8 @@ identifiers:
     value: 10.5281/zenodo.24985458
     description: "All archived versions; resolves to the newest one"
 license: AGPL-3.0-or-later
-version: 0.5.3
-date-released: "2026-12-31"
+version: 0.5.4
+date-released: "2027-01-01"
 keywords:
   - audio-entrainment
   - binaural-beats

@@ -1,7 +1,7 @@
 .. SPDX-License-Identifier: AGPL-3.0-or-later
 .. Commercial license available
-.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
 .. ORCID: 0009-0009-3560-0851
 .. Contact: www.anulum.li | protoscience@anulum.li
 .. Fluctara — Sphinx Documentation Index
@@ -229,7 +229,7 @@ Indices and tables
 * :ref:`modindex`
 * :ref:`search`
 
-.. |metric:version| replace:: 0.5.3
+.. |metric:version| replace:: 0.5.4
 .. |metric:rust_crates| replace:: 20
 .. |metric:rust_modules| replace:: 240+
 .. |metric:rust_tests| replace:: 1,200+

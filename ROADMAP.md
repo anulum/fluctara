@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2026-12-31. Milestones list what each release delivered; current codebase counts are in
+> Last updated: 2027-01-01. Milestones list what each release delivered; current codebase counts are in
 > the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -158,6 +158,14 @@ A sensory atlas, privacy and verification release:
 - Sky: DE440s and the other JPL files without the centre of Mars serve, and the status route names the file
 - Local models: loaded from memory after their size, digest and structure were checked
 - Privacy: the policy names the mail provider and the seller, in ten languages
+
+## v0.5.4 — Released 2027-01-01
+
+- Sleep: the engine holds slow-wave cues behind a gate, also for native hosts, and starts the minute of deep sleep again after an EEG gap of more than two seconds
+- Sensors: an invalid sample or channel switches off only itself and reaches no score
+- Data: notifications, room messages and research exports hold only finite numbers
+- Built-in dashboard: logout ends the session, text is shown as stored, and certification, analytics and the phase ring show what the service measured
+- Manuals: both name only routes that the service has, and build without the publishers' servers
 
 ## Next
 

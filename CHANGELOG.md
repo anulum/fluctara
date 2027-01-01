@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Changelog
@@ -14,6 +14,150 @@ All notable changes to Fluctara are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.5.4] — 2027-01-01
+
+The sleep gate for slow-wave cues is part of the engine itself, samples that a sensor marks as invalid no longer
+reach a score, and messages, notifications and exports hold only finite numbers. The built-in dashboard shows
+names and records exactly as they are stored, and its logout ends the session.
+
+### Before you upgrade
+
+- Add --ws-max-size 8388608 to the start command in the unit of an existing host, then reload systemd before the
+  service starts again. Without it the server still reads messages of up to 16 MiB.
+- Logout in the built-in dashboard of an earlier version left the browser signed in. Sign in and out again there, or
+  sign out all devices on the security page of the web application.
+- A native host of the closed-loop engine that configures no sleep gate gets the default. Slow-wave cues require at
+  least 60 s of sustained N2/N3-like activity.
+- RustEVSScorer refuses a scoring window of more than 131,072 samples.
+- A research export as JSON or CSV, also the CSV for spreadsheets, stops with an error when a selected record holds a
+  number that is not finite.
+- This release adds no Alembic revision. The store of weekly listening places adds two columns by itself when it is
+  first opened. Install the server and the website together.
+
+### Fixed (2027-01-01 — sensor and audio limits)
+
+- The Atlas explains that the breathing calculation offers a suggested
+  pace limit from a supplied reading. Capnograph integration is planned.
+  The calculation cannot prevent hyperventilation or control a device.
+  Its explanation now preserves the reading, threshold and returned pace
+  limit even when those values are close together.
+- The evidence page and the Atlas describe when the web app can play
+  slow-wave cues and what stops them. All nine translations of the
+  evidence page include the same signal and timing limits.
+- The slow-wave demonstration distinguishes total sensor-to-ear latency
+  from the acoustic loopback check. It shows how far apart the two pulses
+  are. The simulator labels its quality threshold and phase estimate as
+  examples and explains when Bluetooth audio is refused.
+
+### Fixed (2027-01-01 — Default sleep gate of the native engine)
+
+- The closed-loop engine plays slow-wave sleep cues only behind a sleep gate. A
+  host that configures none gets the default: 60 s of sustained N2/N3 activity
+  before the first cue and a 30 s pause at each sign of waking. Until now such
+  a host got cues from the first slow wave. The web app has attached the gate
+  itself since 0.5.3; this covers native hosts and direct users of the engine.
+- A pause of more than 2 s in the EEG, also while another sensor goes on,
+  unplugging the sensor or clearing a stop of the engine begins the 60 s entry
+  again. A gate that was open before the interruption used to stay open.
+
+### Fixed (2027-01-01 — Finite numbers in messages and research exports)
+
+- The notification inbox and its live feed refuse non-finite numbers before
+  storing a message. Older messages keep their fields and show `null` for
+  each unreadable number.
+- A non-finite reading in a selected JSON or CSV record stops the research
+  export before the account spends a unit. This includes JSON inside a CSV
+  cell and the CSV files offered for spreadsheets.
+- A room refuses a non-text protocol or chat message without interrupting
+  the next message. An old room with an unreadable protocol can start again.
+
+### Fixed (2027-01-01 — Invalid samples in sessions)
+
+- A listening session no longer scores EEG samples or beat intervals that the
+  sensor marks as invalid, such as those of an optical sensor without skin
+  contact. The values as sent stay in the `frame` of the reading.
+- Samples marked as invalid no longer move the phase filters of their channel,
+  so they cannot colour the readings of the valid samples after them.
+- The combined EEG estimate names the right channels when a device sends other
+  signals before its EEG.
+- A channel that is released from the oscillator model stops driving it at once.
+  Its last observation stayed active until the next session.
+
+### Fixed (2027-01-01 — routes in the manuals)
+
+- The configuration guides show how to set up the EVS scorer on an
+  authenticated WebSocket. The first session uses a synthetic signal
+  and explains which scorer holds a baseline and a session summary.
+- Both manuals distinguish protocol session records from WAV generation
+  and show how to retrieve one recorded outcome as a FHIR Observation.
+  The examples use the signed-in account for history, goals, notifications
+  and saved content.
+- Integration tests compare the HTTP and WebSocket operations named in
+  the two manuals with the mounted application and send the printed
+  scoring messages through the EVS socket.
+
+### Fixed (2027-01-01 — Window limit of the native EVS scorer)
+
+- The native EVS scorer refuses a scoring window of more than 131,072 samples
+  instead of reserving the memory for it. `EVSScorer` in Python has refused it
+  since 0.5.3; `RustEVSScorer` now does so as well.
+
+### Fixed (2027-01-01 — offline cross-references)
+
+- The Sphinx reference now checks local copies of the Python, NumPy, FastAPI and
+  SQLAlchemy inventories. A publisher outage no longer interrupts the build.
+  Links in the reference still lead to the publishers' documentation.
+
+### Changed (2027-01-01 — One invalid sensor channel)
+
+- A sensor channel marked as invalid switches off only itself when the closed
+  loop does not read it. Until now one such channel held the whole frame, and a
+  lasting fault stopped the loop. The loop still stops for a channel that it
+  reads, for a fault of the whole frame and when no valid channel is left.
+
+### Fixed (2027-01-01 — dashboard text and charts)
+
+- The built-in dashboard preserves angle brackets, quotation marks and
+  ampersands in conversation history, study titles, agreements and other
+  records. The Knowledge Atlas now searches the contents of templates.
+  You can open a result with the keyboard and clear it from the search box.
+- The certification panel shows the status and sources supplied by the
+  service. It no longer invents a budget, time estimate or checklist
+  status. Analytics shows the direction and sample count of a trend.
+- WebXR lists the available environments and distinguishes the saved
+  session from the local visual choice. The integration directory shows
+  the key identifier when available.
+- In the SCPN phase ring, select a layer with a tap or the arrow keys
+  to read its angle in degrees and radians. Selection follows live
+  updates. The chart clears on reset. The panel explains when a
+  plan is required or the native engine is unavailable.
+- Without the native extension, a classic `init` on `/ws/scpn`
+  now returns `scpn_engine_unavailable` and keeps the connection
+  open for other commands. The tutorial shows how to read both
+  frames of a step and the final sound settings of a run.
+
+### Fixed (2027-01-01 — Weekly place of a fetched recording)
+
+- A Free account gets the weekly place of a session back only when the session
+  did not start. Until now the whole recording could be fetched first and the
+  place still be given back. From half of the audio on, the place is used; a
+  session that fails to start earlier gives it back as before.
+
+### Fixed (2027-01-01 — dashboard sign-out)
+
+- Logout now asks the server to end the browser session and clears
+  the built-in dashboard's sign-in fields and profile details. If the
+  server cannot confirm sign-out, the dashboard warns that the session
+  may still be active and offers a retry.
+
+### Changed (2027-01-01 — Largest message of a socket)
+
+- The server closes a WebSocket connection with code 1009 on a message of more
+  than 8 MiB instead of reading up to 16 MiB. `/ws/cymatics` promises 8 MiB for a
+  recorded signal; other sockets may accept less. A host that runs the service
+  already adds `--ws-max-size 8388608` to the start command in its unit before the
+  next release.
 
 ## [0.5.3] — 2026-12-31
 
