@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Public Project Identity Tests
@@ -152,10 +152,13 @@ def test_licence_text_is_delivered_not_merely_referenced() -> None:
     declared = {path.stem for path in (ROOT / "LICENSES").iterdir() if path.is_file()}
     assert declared == {
         "AGPL-3.0-or-later",
+        "BSD-3-Clause",
         "CC-BY-4.0",
         "CC-BY-SA-4.0",
         "LicenseRef-Owner-Supplied-Emblem",
+        "MIT",
         "OFL-1.1",
+        "PSF-2.0",
     }
 
 
