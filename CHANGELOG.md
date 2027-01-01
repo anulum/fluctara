@@ -15,6 +15,96 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.5] — 2027-01-02
+
+A pause of biometric processing now hides the saved readings of both monitors and the effectiveness scores too,
+recovery drills notice an account that was erased after the backup, and Polar trials bring the listening rights of
+their plan.
+
+### Before you upgrade
+
+- While biometric processing is paused or a grant has expired, the monitors and the effectiveness routes answer 403
+  privacy_choice_required where they still returned the person's own results.
+- A recovery drill needs the current rights journal: pass --rights-journal. Without it the drill fails.
+- Recovery from a PostgreSQL archive refuses libpq defaults in the environment (PGHOST, PGSERVICE and others) and a
+  target that already holds tables.
+- Upgrading a PostgreSQL installation older than 0.2.0: back up first and pause writes to generic_store, because one
+  upgrade removes duplicate rows.
+- This release adds no Alembic revision. Install the server and the website together.
+
+### Fixed (2027-01-01 — Stalled film and database commands)
+
+- Channel films now stop a stalled master, upload, PNG or inspection
+  command after 15 minutes. Each SQLite migration rehearsal or smoke
+  check can run for up to an hour. A timeout stops the rehearsal before
+  the next command runs.
+
+### Fixed (2027-01-01 — Database backups and upgrades)
+
+- SQLite backups now read all files at a common point. If the sources
+  stay busy or keep changing during acquisition, the command stops
+  before copying the first file.
+- Concurrent PostgreSQL startups now take turns upgrading a schema.
+  The service leaves missing tables in a versioned database to Alembic.
+  Two older upgrades now build indexes concurrently on PostgreSQL and
+  check existing indexes on retry. The unique index migration removes
+  duplicate rows in batches. Back up first and pause writes to
+  `generic_store` during that upgrade.
+
+### Fixed (2027-01-01 — reading the manuals on narrow screens)
+
+- Long paths and settings in the Sphinx reference wrap inside the page.
+  Code blocks keep their line breaks. Inline formulas in the manual
+  keep their screen reader text without widening the page.
+- Readers can use the arrow keys to scroll wide tables in either manual
+  and the browser compatibility table on the sensory map. On phones,
+  that table keeps the browser names above their columns.
+- Code examples use stronger contrast in both manuals. The browser now
+  checks accessibility on small and large screens and reports pages
+  that scroll sideways at 320, 390 or 1280 CSS pixels.
+
+### Fixed (2027-01-01 — intelligence monitor)
+
+- Pausing biometric processing or letting a grant expire now hides
+  readings, trends and session summaries in the intelligence monitor.
+  Both monitors discard changes if permission ends during the request.
+  Confirming a valid grant preserves the current session. Withdrawing
+  permission and granting it again removes the old readings.
+
+### Fixed (2027-01-01 — monitor privacy choices)
+
+- Pausing biometric processing or letting permission expire now blocks
+  the monitor's session details, baseline, alert acknowledgements and
+  session summaries. If permission ends during a request, the monitor
+  responds with 403 and discards the pending change. Granting permission
+  again after withdrawal cannot restore old readings. The monitor asks
+  browsers to discard replies.
+
+### Fixed (2027-01-01 — deletions after a backup)
+
+- Recovery drills now check the restored records against the current SQLite
+  rights journal supplied with `--rights-journal`. An older backup that
+  still contains an erased account can no longer pass on the strength of
+  its own empty deletion list. Missing evidence fails the drill.
+- PostgreSQL recovery now passes the database name and connection options
+  separately to the native clients. It refuses inherited libpq defaults and
+  multiple endpoints so the check and restore use the same server. The drill
+  checks for existing tables before restoring an archive in a single transaction.
+
+### Fixed (2027-01-01 — effectiveness scores)
+
+- Pausing biometric processing or letting permission expire hides saved
+  baselines, session scores and statistics. A calculation interrupted by
+  that change keeps the previous score and its place in the history.
+  Withdrawing permission clears the account's records. The definitions
+  of metrics, levels and goals stay available.
+
+### Fixed (2027-01-01 — Polar trials)
+
+- Polar trials now include the chosen plan’s listening time and offline
+  access until the trial ends. Members with a separate access grant keep
+  that access afterwards.
+
 ## [0.5.4] — 2027-01-01
 
 The sleep gate for slow-wave cues is part of the engine itself, samples that a sensor marks as invalid no longer

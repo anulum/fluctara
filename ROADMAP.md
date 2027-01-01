@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2027-01-01. Milestones list what each release delivered; current codebase counts are in
+> Last updated: 2027-01-02. Milestones list what each release delivered; current codebase counts are in
 > the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -166,6 +166,14 @@ A sensory atlas, privacy and verification release:
 - Data: notifications, room messages and research exports hold only finite numbers
 - Built-in dashboard: logout ends the session, text is shown as stored, and certification, analytics and the phase ring show what the service measured
 - Manuals: both name only routes that the service has, and build without the publishers' servers
+
+## v0.5.5 — Released 2027-01-02
+
+- Privacy: a paused or expired biometric choice hides the saved readings, baselines and scores of the monitors and the effectiveness routes, and a change during a request discards its result
+- Recovery: drills compare the restored records with the current rights journal, and SQLite backups read all files at one point in time
+- Membership: a trial at Polar brings listening time and offline access until it ends
+- Operations: film, upload and rehearsal commands stop after a time limit, and servers that start together take turns with schema upgrades
+- Manuals: code is easier to read, and wide tables and long paths stay within reach on narrow screens
 
 ## Next
 

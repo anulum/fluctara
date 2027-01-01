@@ -17,7 +17,7 @@ from tools.sphinx_inventories import intersphinx_mapping as local_inventories
 project = "Fluctara"
 copyright = "1996-2027 Miroslav Sotek"
 author = "Miroslav Sotek"
-release = "0.5.4"
+release = "0.5.5"
 
 extensions = [
     "sphinx.ext.autodoc",
