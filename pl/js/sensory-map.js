@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Interactive anatomical sensory body map controller (strict CSP, zero network calls)
@@ -621,6 +621,19 @@
     return chor && chor.rhythm && chor.rhythm[loopId] ? chor.rhythm[loopId] : null;
   }
 
+  /** The catalogue is English. A refusal comes from the localised simulator. */
+  function showLoopText(element, catalogueText, refusal) {
+    if (!element) return;
+    element.textContent = refusal || catalogueText;
+    if (refusal) {
+      element.removeAttribute('lang');
+      element.removeAttribute('translate');
+    } else {
+      element.lang = 'en';
+      element.translate = false;
+    }
+  }
+
   function ensureStepperRhythmEl() {
     var existing = document.getElementById('stepper-rhythm');
     if (existing) {
@@ -1138,12 +1151,12 @@
       : 0.55;
     if (sim.a2dpWireless && loop.routing_tier === 'tier1_sub_cycle_phase_lock') {
       return (
-        "ODRZUCONO (bluetooth_a2dp_refused) – opóźnienie 180 ms w połączeniu bezprzewodowym A2DP przekracza limit 40 ms dla synchronizacji fazy na poziomie 1. ControlTrustGate zablokował wyjście na bezpiecznym poziomie zerowym."
+        "ODRZUCONO (bluetooth_a2dp_refused) · Poziom 1 blokuje Bluetooth A2DP nawet przy małym opóźnieniu."
       );
     }
     if (typeof sim.quality === 'number' && sim.quality < qGate) {
       return (
-        "ODRZUCONO (quality_below_gate) – jakość sygnału {quality}% < próg {threshold}% (sigma_phi >= pi/6 rad). ControlTrustGate utrzymuje wyjście na bezpiecznym poziomie zerowym.".replace("{quality}", Math.round(sim.quality * 100)).replace("{threshold}", Math.round(qGate * 100))
+        "ODRZUCONO (quality_below_gate) · symulowana jakość {quality}% < {threshold}%.".replace("{quality}", Math.round(sim.quality * 100)).replace("{threshold}", Math.round(qGate * 100))
       );
     }
     return null;
@@ -1361,7 +1374,7 @@
     nodeGroup.appendChild(t1);
 
     var t2 = svgEl('text', { class: 'ln-sub', x: bx + boxW / 2, y: by + 33 });
-    t2.textContent = simRefusal ? "ODMOWA · BEZPIECZNE ZERO" : loop.decision_sub;
+    t2.textContent = simRefusal ? "BLOKADA WYJŚCIA" : loop.decision_sub;
     nodeGroup.appendChild(t2);
     loopLayer.appendChild(nodeGroup);
     fitController();
@@ -1437,7 +1450,7 @@
     if (waveStamp) {
       waveStamp.textContent =
         effectiveRefused
-          ? "ODMOWA — bezpieczny płaski przebieg zerowy"
+          ? "ODRZUCONO · płaski przebieg"
           : simActive
             ? "Interaktywna symulacja bez telemetrii na żywo"
             : "Schemat poglądowy (bez pomiaru)";
@@ -1797,17 +1810,14 @@
           Number(tb.getAttribute('data-step')) === state.loopStep ? 'true' : 'false'
         );
       });
-      if (stepperTextEl) {
-        stepperTextEl.textContent = simRefusalText ? "Bramka decyzyjna zamknięta. Wyjście zatrzymane." : active.steps[state.loopStep];
-      }
-      if (stepperGateEl) {
-        stepperGateEl.textContent = simRefusalText || active.gate;
-      }
-      var rhythmEl = ensureStepperRhythmEl();
+      showLoopText(
+        stepperTextEl,
+        active.steps[state.loopStep],
+        simRefusalText && "Bramka decyzyjna zamknięta. Wyjście zatrzymane."
+      );
+      showLoopText(stepperGateEl, active.gate, simRefusalText);
       var rhythm = resolveRhythm(active.id);
-      if (rhythmEl) {
-        rhythmEl.textContent = rhythm && rhythm.caption ? rhythm.caption : '';
-      }
+      showLoopText(ensureStepperRhythmEl(), (rhythm && rhythm.caption) || '', null);
       if (loopPlayBtn) {
         loopPlayBtn.disabled = Boolean(simRefusalText);
         var playing = Boolean(state.loopPlaying && !state.reducedMotion && !simRefusalText);

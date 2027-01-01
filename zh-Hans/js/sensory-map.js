@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Interactive anatomical sensory body map controller (strict CSP, zero network calls)
@@ -621,6 +621,19 @@
     return chor && chor.rhythm && chor.rhythm[loopId] ? chor.rhythm[loopId] : null;
   }
 
+  /** The catalogue is English. A refusal comes from the localised simulator. */
+  function showLoopText(element, catalogueText, refusal) {
+    if (!element) return;
+    element.textContent = refusal || catalogueText;
+    if (refusal) {
+      element.removeAttribute('lang');
+      element.removeAttribute('translate');
+    } else {
+      element.lang = 'en';
+      element.translate = false;
+    }
+  }
+
   function ensureStepperRhythmEl() {
     var existing = document.getElementById('stepper-rhythm');
     if (existing) {
@@ -1138,12 +1151,12 @@
       : 0.55;
     if (sim.a2dpWireless && loop.routing_tier === 'tier1_sub_cycle_phase_lock') {
       return (
-        "已拒绝（bluetooth_a2dp_refused）。180 ms 的无线 A2DP 延迟超过了 40 ms 的第 1 级锁相限制。ControlTrustGate 已将输出锁定在安全零值。"
+        "已拒绝 (bluetooth_a2dp_refused) · 级别 1 即使在延迟很低时也会阻止蓝牙 A2DP。"
       );
     }
     if (typeof sim.quality === 'number' && sim.quality < qGate) {
       return (
-        "已拒绝（quality_below_gate）。信号质量 {quality}% < 阈值 {threshold}%（sigma_phi >= pi/6 rad）。ControlTrustGate 将输出保持在安全零值。".replace("{quality}", Math.round(sim.quality * 100)).replace("{threshold}", Math.round(qGate * 100))
+        "已拒绝 (quality_below_gate) · 模拟质量 {quality}% < {threshold}%。".replace("{quality}", Math.round(sim.quality * 100)).replace("{threshold}", Math.round(qGate * 100))
       );
     }
     return null;
@@ -1361,7 +1374,7 @@
     nodeGroup.appendChild(t1);
 
     var t2 = svgEl('text', { class: 'ln-sub', x: bx + boxW / 2, y: by + 33 });
-    t2.textContent = simRefusal ? "已拒绝 · 安全零输出" : loop.decision_sub;
+    t2.textContent = simRefusal ? "输出已阻止" : loop.decision_sub;
     nodeGroup.appendChild(t2);
     loopLayer.appendChild(nodeGroup);
     fitController();
@@ -1437,7 +1450,7 @@
     if (waveStamp) {
       waveStamp.textContent =
         effectiveRefused
-          ? "已拒绝，维持安全零输出平线"
+          ? "已拒绝 · 平直波形"
           : simActive
             ? "交互式模拟，无实时遥测数据"
             : "示意图（非测量结果）";
@@ -1797,17 +1810,14 @@
           Number(tb.getAttribute('data-step')) === state.loopStep ? 'true' : 'false'
         );
       });
-      if (stepperTextEl) {
-        stepperTextEl.textContent = simRefusalText ? "决策门已关闭。输出已停止。" : active.steps[state.loopStep];
-      }
-      if (stepperGateEl) {
-        stepperGateEl.textContent = simRefusalText || active.gate;
-      }
-      var rhythmEl = ensureStepperRhythmEl();
+      showLoopText(
+        stepperTextEl,
+        active.steps[state.loopStep],
+        simRefusalText && "决策门已关闭。输出已停止。"
+      );
+      showLoopText(stepperGateEl, active.gate, simRefusalText);
       var rhythm = resolveRhythm(active.id);
-      if (rhythmEl) {
-        rhythmEl.textContent = rhythm && rhythm.caption ? rhythm.caption : '';
-      }
+      showLoopText(ensureStepperRhythmEl(), (rhythm && rhythm.caption) || '', null);
       if (loopPlayBtn) {
         loopPlayBtn.disabled = Boolean(simRefusalText);
         var playing = Boolean(state.loopPlaying && !state.reducedMotion && !simRefusalText);

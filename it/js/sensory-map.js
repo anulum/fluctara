@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Interactive anatomical sensory body map controller (strict CSP, zero network calls)
@@ -621,6 +621,19 @@
     return chor && chor.rhythm && chor.rhythm[loopId] ? chor.rhythm[loopId] : null;
   }
 
+  /** The catalogue is English. A refusal comes from the localised simulator. */
+  function showLoopText(element, catalogueText, refusal) {
+    if (!element) return;
+    element.textContent = refusal || catalogueText;
+    if (refusal) {
+      element.removeAttribute('lang');
+      element.removeAttribute('translate');
+    } else {
+      element.lang = 'en';
+      element.translate = false;
+    }
+  }
+
   function ensureStepperRhythmEl() {
     var existing = document.getElementById('stepper-rhythm');
     if (existing) {
@@ -1138,12 +1151,12 @@
       : 0.55;
     if (sim.a2dpWireless && loop.routing_tier === 'tier1_sub_cycle_phase_lock') {
       return (
-        "RIFIUTATO (bluetooth_a2dp_refused) – la latenza di 180 ms via A2DP senza fili supera il limite di 40 ms per l’aggancio di fase di livello 1. ControlTrustGate ha bloccato l’uscita a zero per sicurezza."
+        "RIFIUTATO (bluetooth_a2dp_refused) · Il livello 1 blocca il Bluetooth A2DP anche con bassa latenza."
       );
     }
     if (typeof sim.quality === 'number' && sim.quality < qGate) {
       return (
-        "RIFIUTATO (quality_below_gate) – qualità del segnale {quality}% < soglia del {threshold}% (sigma_phi >= pi/6 rad). ControlTrustGate mantiene l’uscita a zero per sicurezza.".replace("{quality}", Math.round(sim.quality * 100)).replace("{threshold}", Math.round(qGate * 100))
+        "RIFIUTATO (quality_below_gate) · qualità simulata {quality}% < {threshold}%.".replace("{quality}", Math.round(sim.quality * 100)).replace("{threshold}", Math.round(qGate * 100))
       );
     }
     return null;
@@ -1361,7 +1374,7 @@
     nodeGroup.appendChild(t1);
 
     var t2 = svgEl('text', { class: 'ln-sub', x: bx + boxW / 2, y: by + 33 });
-    t2.textContent = simRefusal ? "RIFIUTATO · ZERO DI SICUREZZA" : loop.decision_sub;
+    t2.textContent = simRefusal ? "USCITA BLOCCATA" : loop.decision_sub;
     nodeGroup.appendChild(t2);
     loopLayer.appendChild(nodeGroup);
     fitController();
@@ -1437,7 +1450,7 @@
     if (waveStamp) {
       waveStamp.textContent =
         effectiveRefused
-          ? "RIFIUTATO — linea piatta a zero per sicurezza"
+          ? "RIFIUTATO · tracciato piatto"
           : simActive
             ? "Simulazione interattiva senza telemetria in tempo reale"
             : "Schema illustrativo (nessuna misurazione)";
@@ -1797,17 +1810,14 @@
           Number(tb.getAttribute('data-step')) === state.loopStep ? 'true' : 'false'
         );
       });
-      if (stepperTextEl) {
-        stepperTextEl.textContent = simRefusalText ? "Porta decisionale chiusa. Uscita arrestata." : active.steps[state.loopStep];
-      }
-      if (stepperGateEl) {
-        stepperGateEl.textContent = simRefusalText || active.gate;
-      }
-      var rhythmEl = ensureStepperRhythmEl();
+      showLoopText(
+        stepperTextEl,
+        active.steps[state.loopStep],
+        simRefusalText && "Porta decisionale chiusa. Uscita arrestata."
+      );
+      showLoopText(stepperGateEl, active.gate, simRefusalText);
       var rhythm = resolveRhythm(active.id);
-      if (rhythmEl) {
-        rhythmEl.textContent = rhythm && rhythm.caption ? rhythm.caption : '';
-      }
+      showLoopText(ensureStepperRhythmEl(), (rhythm && rhythm.caption) || '', null);
       if (loopPlayBtn) {
         loopPlayBtn.disabled = Boolean(simRefusalText);
         var playing = Boolean(state.loopPlaying && !state.reducedMotion && !simRefusalText);

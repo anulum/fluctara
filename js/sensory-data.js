@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Generated sensory body map snapshot (fluctara.devices.catalog)
@@ -2895,7 +2895,7 @@
           }
         }
       ],
-      "note": "Hardware timing qualification remains open on every physical EEG transport; Tier-1 sub-cycle loops refuse Bluetooth A2DP or routes above 40 ms.",
+      "note": "No physical EEG transport has passed timing qualification yet. Tier 1 requires measured audio latency and a sensor-to-ear total of at most 40 ms. Bluetooth A2DP is refused.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -5522,14 +5522,14 @@
           "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         },
         {
-          "name": "Wired Low-Latency Audio Route (< 40 ms)",
-          "display_name": "Wired Low-Latency Audio Route (< 40 ms)",
+          "name": "Wired Low-Latency Audio Route",
+          "display_name": "Wired Low-Latency Audio Route",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
           "status_plain": "adapter implemented · browser or runtime route",
-          "detail": "Required for Tier-1 sub-cycle EEG loops; Bluetooth A2DP is refused automatically by ControlTrustGate.",
+          "detail": "The acoustic loopback check requires less than 40 ms. Tier 1 also checks that sensor transport plus audio output takes at most 40 ms and refuses Bluetooth A2DP.",
           "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
@@ -6112,16 +6112,16 @@
         "y": 186
       },
       "decision_title": "WASM SLOT 0",
-      "decision_sub": "sws_plas <40 ms",
-      "gate": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)",
+      "decision_sub": "sws_plas ≤ 40 ms",
+      "gate": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused",
       "worklet_slot": 0,
       "worklet_mode": "sws_plas",
       "routing_tier": "tier1_sub_cycle_phase_lock",
       "max_latency_ms": 40,
       "steps": [
-        "1 · MEASURE — Scalp EEG (OpenBCI, Muse, or LSL) writes slow-wave oscillation samples into lock-free SharedArrayBuffer Worklet Slot 0.",
-        "2 · DECIDE — Rust/WASM AudioWorklet predicts slow-wave up-state phase ahead of ear latency; ControlTrustGate admits only if route latency is below 40 ms and not A2DP.",
-        "3 · ACT — Phase-locked pink-noise acoustic bursts trigger cleanly on Ears (Ch 1–2) with 12 ms de-click ramps."
+        "1 · MEASURE — The web app reads slow waves from scalp EEG in slot 0. Cues require at least 60 seconds of steady activity resembling sleep stage N2 or N3.",
+        "2 · DECIDE — The audio processor predicts the phase at the ear. It requires a measured audio route and a combined sensor and audio delay of at most 40 ms. It refuses Bluetooth A2DP.",
+        "3 · ACT — Pink-noise cues use 12 ms ramps to reduce clicks. Waking patterns, measured motion of at least 0.15 g from rest or unreadable input stop the cues."
       ]
     },
     {
@@ -6136,7 +6136,7 @@
       },
       "decision_title": "WASM SLOT 1",
       "decision_sub": "theta_gamma_pac",
-      "gate": "Gate: Tier-1 sub-cycle phase lock · wired audio required",
+      "gate": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused",
       "worklet_slot": 1,
       "worklet_mode": "theta_gamma_pac",
       "routing_tier": "tier1_sub_cycle_phase_lock",
@@ -6221,7 +6221,7 @@
           "burst_gap_ms": 140,
           "latency_ms": 40
         },
-        "caption": "Illustrative timing: one slow wave every 1.25 s; at each predicted up-state, two short pink-noise bursts within 40 ms."
+        "caption": "The animation shows one slow wave every 1.25 s. The first pulse starts 40 ms after the decision and the second follows 140 ms later."
       },
       "theta-gamma": {
         "period_ms": 1500,
@@ -7304,7 +7304,7 @@
       },
       "sws-plas": {
         "title": "WASM SLOT 0",
-        "sub": "sws_plas <40 ms",
+        "sub": "sws_plas ≤ 40 ms",
         "side": "left",
         "from": "scalp-eeg",
         "by_figure": {
@@ -14108,14 +14108,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14179,14 +14179,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14255,14 +14255,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14328,14 +14328,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14397,14 +14397,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14461,14 +14461,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14525,14 +14525,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14593,14 +14593,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14661,14 +14661,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14729,14 +14729,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14797,14 +14797,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14869,14 +14869,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -14940,14 +14940,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -15006,14 +15006,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -15072,14 +15072,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -15138,14 +15138,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -15204,14 +15204,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -15268,14 +15268,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -16084,14 +16084,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -16145,14 +16145,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -16208,14 +16208,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -16272,14 +16272,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -16336,14 +16336,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -16498,14 +16498,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -16566,14 +16566,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -16634,14 +16634,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -16976,14 +16976,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -17039,14 +17039,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -17102,14 +17102,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -17214,14 +17214,14 @@
             "anchor_id": "loop-sws-plas",
             "name": "SWS PLAS",
             "role": "Measures input",
-            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+            "requirement": "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
           },
           {
             "id": "theta-gamma",
             "anchor_id": "loop-theta-gamma",
             "name": "θ–γ PAC",
             "role": "Measures input",
-            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+            "requirement": "Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused"
           }
         ],
         "qualification": {
@@ -18906,7 +18906,7 @@
       {
         "id": "clas-sws-decline-effect",
         "topic": "Slow-wave acoustic stimulation — decline effect & zero outcome claim",
-        "summary": "Meta-analyses of closed-loop acoustic stimulation during slow-wave sleep report a small, non-significant overall episodic-memory effect (Hedges' g = 0.25, p = 0.07; 177 participants), with the authors judging the evidence not sufficient to recommend commercially available devices, and a steep publication-year decline explaining 91.8% of heterogeneity (predicted d_δ = 0.99 in 2013 to −0.39 by 2021; test–retest reliability ρ_d = 0.01). Fluctara's sws_plas mode checks audio route latency (under 40 ms, 12 ms linear de-click ramps, refusing unmeasured routes and Bluetooth A2DP); this gate is not yet hardware-qualified, and Fluctara makes no claim of memory consolidation, sleep improvement, or cognitive efficacy.",
+        "summary": "Meta-analyses of closed-loop acoustic stimulation during slow-wave sleep report a small, non-significant overall episodic-memory effect (Hedges' g = 0.25, p = 0.07; 177 participants), with the authors judging the evidence not sufficient to recommend commercially available devices, and a steep publication-year decline explaining 91.8% of heterogeneity (predicted d_δ = 0.99 in 2013 to −0.39 by 2021; test–retest reliability ρ_d = 0.01). In the web app, slow-wave cues (sws_plas) stay silent until the EEG shows at least 60 seconds of steady activity resembling sleep stage N2 or N3. Waking patterns, an accelerometer reading at least 0.15 g away from rest or an unreadable signal stop the cues. These signal checks cannot replace a clinical sleep assessment. The app refuses Bluetooth A2DP, unmeasured audio routes and combined sensor and audio delays above 40 ms. For acoustic loopback, the upper bound on the round-trip delay must be below 40 ms. The audio processor uses 12 ms ramps to reduce clicks. This mode is not yet hardware-qualified. Fluctara makes no claim of overnight memory consolidation, sleep-stage enhancement, or cognitive benefit.",
         "citation": "Wunderlin et al. (2021), Sleep 44(7):zsaa296, DOI 10.1093/sleep/zsaa296; Harlow et al. (2023), Frontiers in Sleep 2:1082253, DOI 10.3389/frsle.2023.1082253."
       }
     ],
@@ -20743,7 +20743,7 @@
         "plate_id": "cranial-auricular",
         "scope": "regional",
         "site": "Nasal Vestibule",
-        "modality": "Nasal Capnography (EtCO2 Hypocapnia Guard)",
+        "modality": "Nasal capnography (EtCO2 pacing advice)",
         "direction": "measures",
         "status": "planned",
         "catalog_status": "not_integrated",
@@ -20760,7 +20760,7 @@
         ],
         "short_label": "Nasal EtCO2",
         "wave_kind": "capno",
-        "summary": "Sidestream end-tidal CO2 (EtCO2, mmHg) waveform monitoring preventing unintended hyperventilation during paced breathing sessions through an automatic hypocapnia (< 30 mmHg) pacing slowdown guard.",
+        "summary": "A supplied end-tidal CO2 (EtCO2) reading below the default threshold of 30 mmHg triggers an advisory limit on breathing pace. The calculation does not control a device or prevent hyperventilation.",
         "landmark_detail": "Bilateral nasal prong sampling cannula seated at the anterior nares capturing alveolar plateau CO2 on every exhalation.",
         "devices": [
           {
@@ -20771,11 +20771,11 @@
             "integration": "not_integrated",
             "public_status": "planned",
             "status_plain": "planned · not integrated yet",
-            "detail": "Local serial or LSL research capnography bridge with < 30 mmHg pacing guard.",
+            "detail": "Planned local serial or LSL bridge for research capnography data.",
             "technical_detail": "source=runtime · status=not_integrated"
           }
         ],
-        "note": "Planned safety-monitoring lane for breath-pacing research. Fluctara is not a clinical capnograph or medical alarm.",
+        "note": "Support for research capnographs is planned. Fluctara is not a clinical capnograph or medical alarm.",
         "citation": "Meuret et al. (2008), Feedback of end-tidal pCO2 as a therapeutic approach for panic disorder, J. Psychiatr. Res. 42(7):560–568."
       },
       {
@@ -20993,7 +20993,7 @@
             "integration": "not_integrated",
             "public_status": "planned",
             "status_plain": "planned · not integrated yet",
-            "detail": "Isotonic 0.5% NaCl palmar electrodermal electrodes via local LSL stream.",
+            "detail": "Planned local LSL stream for palmar electrodes. Boucsein et al. give 0.5% NaCl as an example electrolyte concentration.",
             "technical_detail": "source=runtime · status=not_integrated"
           },
           {
@@ -24909,7 +24909,7 @@
         "site_id": "nose-capnography",
         "rate_and_unit": "20–100 Hz · mmHg / kPa",
         "status": "planned",
-        "boundary_note": "Planned hypocapnia safety guard (< 30 mmHg breath-pacing slowdown)."
+        "boundary_note": "Device integration planned. Below 30 mmHg by default, the calculation suggests a limit on breathing pace. It does not control a device."
       },
       {
         "id": "spirometry-mod",
@@ -25031,7 +25031,7 @@
         "site_id": "ears-audio",
         "rate_and_unit": "48 kHz · -16 LUFS / -1 dBTP",
         "status": "works_today",
-        "boundary_note": "Shipped WebAudio/Rust synthesis; Bluetooth A2DP refused on Tier-1 phase lock (< 40 ms)."
+        "boundary_note": "WebAudio/Rust synthesis available. Tier 1 requires measured audio latency and a sensor-to-ear total of at most 40 ms. Bluetooth A2DP is refused."
       },
       {
         "id": "bone-conduction-act",
@@ -25128,7 +25128,7 @@
   "lab": {
     "schema": "fluctara.sensory-lab.v1",
     "loop_simulator": {
-      "disclaimer": "Synthetic browser model — illustrates SensorProjector and ControlTrustGate behaviour; not live physiological measurement.",
+      "disclaimer": "This simulation uses synthetic signals, not live physiological measurements. Its quality threshold is 55%. The phase estimate does not affect this result.",
       "quality_admit_threshold": 0.55,
       "min_active_quality": 0.05,
       "tier1_max_phase_uncertainty_rad": 0.5236,
@@ -25373,8 +25373,8 @@
           "id": "good",
           "label": "Good (<5 kΩ)",
           "range_kohm": "2.4–4.6 kΩ",
-          "gate_outcome": "ADMIT · low skin-electrode impedance",
-          "summary": "Uniform low contact impedance keeps 50/60 Hz mains pickup low and preserves Tier-1 phase accuracy."
+          "gate_outcome": "ADMIT · simulated low contact impedance",
+          "summary": "The example shows similar low contact impedances. This alone does not establish phase accuracy or rule out 50/60 Hz interference."
         },
         {
           "id": "marginal",
@@ -25387,8 +25387,8 @@
           "id": "leadoff",
           "label": "Lead-off (>20 kΩ)",
           "range_kohm": ">50 kΩ (open)",
-          "gate_outcome": "REFUSED · safe-zero latched (lead-off / rail)",
-          "summary": "Lost skin contact drives impedance past 20 kΩ and drops projector quality below 0.55; ControlTrustGate latches safe-zero immediately."
+          "gate_outcome": "REFUSED · simulated loss of contact",
+          "summary": "This example shows a disconnected electrode above 20 kΩ. The impedance display does not measure signal quality or control audio."
         }
       ],
       "impedance_citation": "Kappenman & Luck (2010), The effects of electrode impedance on data quality and statistical significance in ERP recordings, Psychophysiology 47(5):888–904, DOI 10.1111/j.1469-8986.2010.01009.x."
@@ -28550,7 +28550,7 @@
         {
           "id": "tier1_eeg",
           "label": "Tier-1 EEG Phase-Lock Rig",
-          "summary": "8-channel research EEG board paired with wired low-latency headphones (<40 ms).",
+          "summary": "8-channel research EEG board paired with wired headphones. Check latency before use.",
           "items": [
             "openbci_cyton",
             "ears_wired_dac"
@@ -28690,10 +28690,10 @@
         },
         {
           "id": "trust_gate_latency_quality",
-          "title": "ControlTrustGate Latency & Quality Floor",
+          "title": "Tier 1 timing and signal quality",
           "site_id": "scalp-eeg",
-          "limit": "<40 ms Tier-1 wired route · quality >= 0.55 · sigma_phi < pi/6 rad",
-          "mechanism": "SensorProjector refuses Bluetooth A2DP wireless routes and noisy or lead-off channels into safe-zero whenever latency or phase uncertainty exceeds Tier-1 bounds."
+          "limit": "Sensor to ear ≤ 40 ms · phase uncertainty ≤ π/6 rad",
+          "mechanism": "The audio worklet refuses Bluetooth A2DP, unmeasured audio routes and excess total latency. SensorProjector checks signal quality and phase uncertainty. The 55% quality threshold belongs to this simulation only."
         },
         {
           "id": "gdpr_art9_biometric",
@@ -28743,7 +28743,7 @@
       "simulated": [],
       "loop": "sws-plas",
       "bus": "OpenBCI Cyton (250 Hz · 8 ch) · tier1_sub_cycle_phase_lock",
-      "worklet": "Slot 0 (sws_plas) · latency 18.4 ms < 40 ms · ADMIT",
+      "worklet": "Slot 0 (sws_plas) · sensor to ear 18.4 ms ≤ 40 ms · ADMIT",
       "audio": "Wired USB-DAC Ch 1–2 · Pink-noise bursts armed",
       "tactile": "Tactile stem idle (not requested by SWS PLAS)",
       "classes": {
@@ -28758,14 +28758,14 @@
         "scalp-eeg"
       ],
       "refused": {
-        "ears-audio": "REFUSED (bluetooth_a2dp_refused): Wireless Bluetooth A2DP audio exceeds the 40 ms Tier-1 sub-cycle latency limit. ControlTrustGate latched OFF — connect wired headphones.",
+        "ears-audio": "REFUSED (bluetooth_a2dp_refused) · Tier 1 refuses Bluetooth A2DP regardless of latency. Try wired headphones and check the route again.",
         "body-tactile": "REFUSED (somatic_screen_incomplete): Multichannel tactile stem cannot start until all 4 per-session contraindication checks are confirmed.",
         "hands-haptics": "REFUSED (tactile_axis_disabled): Neutral safe-zero transmitted; WebHID haptics muted until tactile output preference and 4/4 screen are active."
       },
       "simulated": [],
       "loop": "sws-plas",
       "bus": "OpenBCI Ganglion (200 Hz) · streaming (upstream ready)",
-      "worklet": "Slot 0 (sws_plas) · REFUSED: bluetooth_a2dp_refused · OFF",
+      "worklet": "Slot 0 (sws_plas) · REFUSED · bluetooth_a2dp_refused · cues withheld",
       "audio": "Bluetooth A2DP detected · Tier-1 sub-cycle blocked",
       "tactile": "REFUSED: 4/4 somatic screen incomplete · safe-zero held",
       "classes": {

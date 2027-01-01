@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Interactive anatomical sensory body map controller (strict CSP, zero network calls)
@@ -621,6 +621,19 @@
     return chor && chor.rhythm && chor.rhythm[loopId] ? chor.rhythm[loopId] : null;
   }
 
+  /** The catalogue is English. A refusal comes from the localised simulator. */
+  function showLoopText(element, catalogueText, refusal) {
+    if (!element) return;
+    element.textContent = refusal || catalogueText;
+    if (refusal) {
+      element.removeAttribute('lang');
+      element.removeAttribute('translate');
+    } else {
+      element.lang = 'en';
+      element.translate = false;
+    }
+  }
+
   function ensureStepperRhythmEl() {
     var existing = document.getElementById('stepper-rhythm');
     if (existing) {
@@ -1138,12 +1151,12 @@
       : 0.55;
     if (sim.a2dpWireless && loop.routing_tier === 'tier1_sub_cycle_phase_lock') {
       return (
-        "拒否（bluetooth_a2dp_refused）。180 ms の無線 A2DP 遅延は、位相同期の上限 40 ms（レベル 1）を超えています。ControlTrustGate が安全のため出力をゼロに固定しました。"
+        "拒否 (bluetooth_a2dp_refused) · レベル 1 では、遅延が小さくても Bluetooth A2DP を使用できません。"
       );
     }
     if (typeof sim.quality === 'number' && sim.quality < qGate) {
       return (
-        "拒否（quality_below_gate）。信号品質 {quality}% < しきい値 {threshold}%（sigma_phi >= pi/6 rad）。ControlTrustGate は安全のため出力をゼロに保っています。".replace("{quality}", Math.round(sim.quality * 100)).replace("{threshold}", Math.round(qGate * 100))
+        "拒否 (quality_below_gate) · シミュレーション上の品質 {quality}% < {threshold}%。".replace("{quality}", Math.round(sim.quality * 100)).replace("{threshold}", Math.round(qGate * 100))
       );
     }
     return null;
@@ -1361,7 +1374,7 @@
     nodeGroup.appendChild(t1);
 
     var t2 = svgEl('text', { class: 'ln-sub', x: bx + boxW / 2, y: by + 33 });
-    t2.textContent = simRefusal ? "拒否 · 安全のためゼロ出力" : loop.decision_sub;
+    t2.textContent = simRefusal ? "出力停止" : loop.decision_sub;
     nodeGroup.appendChild(t2);
     loopLayer.appendChild(nodeGroup);
     fitController();
@@ -1437,7 +1450,7 @@
     if (waveStamp) {
       waveStamp.textContent =
         effectiveRefused
-          ? "拒否されました。安全のため出力はゼロで一定です"
+          ? "拒否 · 波形は水平線"
           : simActive
             ? "対話型シミュレーション（リアルタイムの遠隔測定はありません）"
             : "説明用の模式図（測定結果ではありません）";
@@ -1797,17 +1810,14 @@
           Number(tb.getAttribute('data-step')) === state.loopStep ? 'true' : 'false'
         );
       });
-      if (stepperTextEl) {
-        stepperTextEl.textContent = simRefusalText ? "判定ゲートが閉じました。出力を停止しました。" : active.steps[state.loopStep];
-      }
-      if (stepperGateEl) {
-        stepperGateEl.textContent = simRefusalText || active.gate;
-      }
-      var rhythmEl = ensureStepperRhythmEl();
+      showLoopText(
+        stepperTextEl,
+        active.steps[state.loopStep],
+        simRefusalText && "判定ゲートが閉じました。出力を停止しました。"
+      );
+      showLoopText(stepperGateEl, active.gate, simRefusalText);
       var rhythm = resolveRhythm(active.id);
-      if (rhythmEl) {
-        rhythmEl.textContent = rhythm && rhythm.caption ? rhythm.caption : '';
-      }
+      showLoopText(ensureStepperRhythmEl(), (rhythm && rhythm.caption) || '', null);
       if (loopPlayBtn) {
         loopPlayBtn.disabled = Boolean(simRefusalText);
         var playing = Boolean(state.loopPlaying && !state.reducedMotion && !simRefusalText);
