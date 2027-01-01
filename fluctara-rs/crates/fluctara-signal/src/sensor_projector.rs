@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Universal Sensor Frame Phase and Uncertainty Projector
@@ -585,7 +585,9 @@ impl RealtimeSensorBank {
             .max(0.02)
             .min(0.45 * rate_hz);
 
+        let has_invalid = quality_flag == RealtimeQualityFlag::Invalid;
         match resolved_mode {
+            _ if has_invalid => coast(&mut slot.state, samples.len(), rate_hz),
             PhaseEstimatorMode::CausalQuadraturePll | PhaseEstimatorMode::Auto => {
                 update_pll_slice(&mut slot.state, samples, rate_hz, f0_eff);
             }
@@ -595,7 +597,6 @@ impl RealtimeSensorBank {
             }
         }
 
-        let has_invalid = quality_flag == RealtimeQualityFlag::Invalid;
         let warn_scale = if quality_flag == RealtimeQualityFlag::Warning {
             0.5
         } else {
@@ -809,6 +810,7 @@ impl SensorProjector {
             }
         }
         let missing_count = missing_mask.iter().filter(|&&m| m).count();
+        let unread = vec![true; sample_count];
         let clock_sigma_s = (frame.header.time.uncertainty_ns as f64) * 1.0e-9;
         let missing_sigma_s = (missing_count as f64) / rate_hz;
 
@@ -837,6 +839,9 @@ impl SensorProjector {
             let (resolved_mode, f0_eff) = resolve_mode_and_center_hz(&cfg, descriptor, rate_hz);
             let (has_invalid, has_warning) = channel_quality_flags(frame, descriptor.index);
 
+            // Samples marked invalid move no filter; the phase runs on as over a missing span.
+            let skipped = if has_invalid { &unread } else { &missing_mask };
+
             let state = self.states.entry(key.clone()).or_default();
             match resolved_mode {
                 PhaseEstimatorMode::CausalQuadraturePll | PhaseEstimatorMode::Auto => {
@@ -847,7 +852,7 @@ impl SensorProjector {
                         pos,
                         chan_count,
                         sample_count,
-                        &missing_mask,
+                        skipped,
                         rate_hz,
                         f0_eff,
                     );
@@ -860,7 +865,7 @@ impl SensorProjector {
                         pos,
                         chan_count,
                         sample_count,
-                        &missing_mask,
+                        skipped,
                         rate_hz,
                         &descriptor.unit_ucum,
                     );
@@ -1450,6 +1455,13 @@ fn update_pll_slice(state: &mut ChannelState, samples: &[f64], rate_hz: f64, f0_
     }
 }
 
+/// Carry a slot's phase over `count` samples that cannot be read, as over a missing span.
+fn coast(state: &mut ChannelState, count: usize, rate_hz: f64) {
+    let seconds = count as f64 / rate_hz;
+    state.phi_nco = wrap_tau(state.phi_nco + state.omega_nco * seconds);
+    state.phase_est = wrap_tau(state.phase_est + state.omega_est * seconds);
+}
+
 fn update_ibi_slice(state: &mut ChannelState, samples: &[f64], rate_hz: f64, unit_scale_ms: f64) {
     let dt = 1.0 / rate_hz;
     for &raw in samples {
@@ -1718,6 +1730,39 @@ mod tests {
         assert_eq!(detach[0].obs_idx, 5);
         assert_eq!(detach[0].quality, 0.0);
         assert_eq!(proj.active_stream_count(), 2);
+    }
+
+    #[test]
+    fn invalid_samples_move_no_realtime_filter() {
+        for mode in [
+            PhaseEstimatorMode::CausalQuadraturePll,
+            PhaseEstimatorMode::IntervalBeatToPhase,
+        ] {
+            let after = |unusable: f64| {
+                let mut bank = RealtimeSensorBank::new();
+                let config = ChannelProjectionConfig {
+                    mode,
+                    center_hz: Some(10.0),
+                    ..ChannelProjectionConfig::default()
+                };
+                bank.configure_realtime_slot(0, config, mode, 10.0, false)
+                    .expect("slot");
+                let good: Vec<f64> = (0..50)
+                    .map(|k| 800.0 + 20.0 * libm::sin(TAU * 10.0 * f64::from(k) / 250.0))
+                    .collect();
+                let mut read = |samples: &[f64], flag| {
+                    bank.ingest_realtime_slot(0, samples, 250.0, 0, flag)
+                        .expect("packet")
+                };
+                let first = read(&good, RealtimeQualityFlag::Normal);
+                let gap = read(&[unusable; 5], RealtimeQualityFlag::Invalid);
+                assert_eq!(gap.quality, 0.0);
+                assert_ne!(gap.phase_rad, first.phase_rad, "the phase runs on");
+                let last = read(&good, RealtimeQualityFlag::Normal);
+                (last.phase_rad, last.amplitude, last.quality)
+            };
+            assert_eq!(after(300.0), after(2_500.0));
+        }
     }
 
     #[test]

@@ -31,6 +31,7 @@ from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.acquisition import AcquisitionMonitor, AcquisitionObservation
 from fluctara.devices.frames import (
     invalid_channels,
+    is_projected_eeg,
     loop_channels,
     signal_frame_to_device_data,
 )
@@ -150,15 +151,31 @@ def eeg_stream_key(device_data: dict[str, Any]) -> _EegStreamKey:
 _eeg_stream_key = eeg_stream_key
 
 
-def _channel_site(channel: Any, channel_id: str) -> str | None:
+def _channel_site(channel: dict[str, Any], channel_id: str) -> str | None:
     """Return a channel's electrode label from its ``body_site`` or its name, else ``None``."""
-    if isinstance(channel, dict):
-        body_site = channel.get("body_site")
-        if isinstance(body_site, dict):
-            site = combo.electrode_label(str(body_site.get("site_id") or ""))
-            if site is not None:
-                return site
+    body_site = channel.get("body_site")
+    if isinstance(body_site, dict):
+        site = combo.electrode_label(str(body_site.get("site_id") or ""))
+        if site is not None:
+            return site
     return combo.electrode_label(channel_id)
+
+
+def _eeg_descriptors(frame: Any, count: int) -> list[dict[str, Any]]:
+    """Return the descriptions of a packet's ``count`` EEG channels, empty ones when unknown.
+
+    A frame also describes its other channels, such as beat intervals or motion. A frame that
+    does not say what its channels measure is read in the order of its channels.
+    """
+    listed = frame.get("channels") if isinstance(frame, dict) else None
+    known = [c if isinstance(c, dict) else {} for c in listed] if isinstance(listed, list) else []
+    eeg = [
+        c
+        for c in known
+        if is_projected_eeg(str(c.get("measure_id", "")), str(c.get("unit_ucum", "")))
+    ]
+    chosen = eeg if len(eeg) == count else known[:count]
+    return chosen + [{} for _ in range(count - len(chosen))]
 
 
 def _evs_stream_label(key: _EegStreamKey) -> str:
@@ -1257,18 +1274,11 @@ class ClosedLoopCoordinator:
         source = frame.get("source") if isinstance(frame, dict) else None
         simulated = isinstance(source, dict) and source.get("simulated") is True
         source_kind = source.get("source_kind") if isinstance(source, dict) else None
-        channels = frame.get("channels") if isinstance(frame, dict) else None
-        channel_ids = tuple(
-            str(c.get("channel_id")) if isinstance(c, dict) and c.get("channel_id") else f"ch{i}"
-            for i, c in enumerate(channels if isinstance(channels, list) else [None] * len(eeg))
-        )[: len(eeg)] or tuple(f"ch{i}" for i in range(len(eeg)))
+        channels = _eeg_descriptors(frame, len(eeg))
+        channel_ids = tuple(str(c.get("channel_id") or f"ch{i}") for i, c in enumerate(channels))
         channel_sites = tuple(
             _channel_site(c, channel_id)
-            for c, channel_id in zip(
-                channels if isinstance(channels, list) else [None] * len(channel_ids),
-                channel_ids,
-                strict=False,
-            )
+            for c, channel_id in zip(channels, channel_ids, strict=True)
         )
         label = _evs_stream_label(stream_key)
         with self._lock:

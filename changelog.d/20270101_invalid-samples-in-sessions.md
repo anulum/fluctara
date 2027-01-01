@@ -13,3 +13,7 @@ Fluctara — Invalid samples in sessions
 - A listening session no longer scores EEG samples or beat intervals that the
   sensor marks as invalid, such as those of an optical sensor without skin
   contact. The values as sent stay in the `frame` of the reading.
+- Samples marked as invalid no longer move the phase filters of their channel,
+  so they cannot colour the readings of the valid samples after them.
+- The combined EEG estimate names the right channels when a device sends other
+  signals before its EEG.

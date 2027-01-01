@@ -27,7 +27,7 @@ from fluctara.devices.frames import (
     invalid_channels,
     signal_frame_to_device_data,
 )
-from fluctara.devices.sensor_projector import ChannelProjectionConfig
+from fluctara.devices.sensor_projector import ChannelProjectionConfig, SensorProjectorBridge
 from fluctara.evs.scorer import EVSScorer
 from tests.closedloop_clock_support import PacedClock
 
@@ -124,6 +124,31 @@ def test_a_channel_bound_to_the_oscillator_model_stops_the_loop() -> None:
     assert not coordinator.ingest_sensor_frame(_frame(1, sequence=2))["admitted"]
     coordinator.configure_sensor_channel(STREAM, 1, ChannelProjectionConfig(center_hz=10.0))
     assert coordinator.ingest_sensor_frame(_frame(1, sequence=3))["admitted"]
+
+
+def test_a_mixed_frame_names_the_eeg_channels_that_were_used() -> None:
+    """The beat intervals come first, yet the estimate names the EEG channels behind it."""
+    channels = [BEATS, *EEG]
+    coordinator = _session()
+    assert coordinator.ingest_sensor_frame(_frame(sequence=1, channels=channels))["admitted"]
+    assert _channels_used(coordinator) == ["F3", "F4", "O1"]
+    assert coordinator.ingest_sensor_frame(_frame(2, sequence=2, channels=channels))["admitted"]
+    assert _channels_used(coordinator) == ["F3", "O1"]
+
+
+@pytest.mark.parametrize("rust", [True, False], ids=["rust", "python"])
+def test_invalid_samples_leave_no_trace_in_the_projection(rust: bool) -> None:
+    """Whatever an unusable channel sent, the valid samples after it are judged alike."""
+    later = []
+    for sign in (1.0, -1.0):
+        projector = SensorProjectorBridge(prefer_rust=rust)
+        bad = _frame(1, sequence=1)
+        bad.samples.values = [sign * value for value in bad.samples.values]
+        assert projector.ingest_frame(bad)["channels"][1]["quality"] == 0.0
+        good = projector.ingest_frame(_frame(sequence=2))["channels"][1]
+        later.append((good["phase_rad"], good["amplitude"], good["quality"]))
+    assert later[0] == later[1]
+    assert later[0][2] > 0.5
 
 
 def test_an_invalid_beat_interval_stops_the_loop() -> None:

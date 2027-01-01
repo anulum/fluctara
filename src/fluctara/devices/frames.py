@@ -260,15 +260,18 @@ def loop_channels(frame: SignalFrame, *, scored: bool) -> frozenset[int]:
     return frozenset(beats.union(_eeg_indices(frame)[:1] if scored else ()))
 
 
+def is_projected_eeg(measure_id: str, unit_ucum: str) -> bool:
+    """Tell whether :func:`signal_frame_to_device_data` lists such a channel as EEG."""
+    return (
+        measure_id.lower() not in _NON_EEG_EXG_KEYS
+        and not _is_ibi_channel(measure_id, unit_ucum)
+        and _is_eeg_channel(measure_id, unit_ucum)
+    )
+
+
 def _eeg_indices(frame: SignalFrame) -> list[int]:
     """Return the indices of the channels that are projected as EEG, in their order."""
-    return [
-        c.index
-        for c in frame.channels
-        if c.measure_id.lower() not in _NON_EEG_EXG_KEYS
-        and not _is_ibi_channel(c.measure_id, c.unit_ucum)
-        and _is_eeg_channel(c.measure_id, c.unit_ucum)
-    ]
+    return [c.index for c in frame.channels if is_projected_eeg(c.measure_id, c.unit_ucum)]
 
 
 def _invalid_eeg_places(frame: SignalFrame) -> dict[str, list[int]]:
@@ -420,6 +423,7 @@ __all__ = [
     "SignalFrameFactory",
     "exact_sampling_rate",
     "invalid_channels",
+    "is_projected_eeg",
     "loop_channels",
     "signal_frame_channels",
     "signal_frame_to_device_data",

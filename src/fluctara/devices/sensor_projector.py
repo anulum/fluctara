@@ -381,6 +381,9 @@ class ReferenceSensorProjector:
             resolved_mode, f0_eff = _resolve_mode_and_center_hz(cfg, descriptor, rate_hz)
             has_invalid, has_warning = _channel_quality_flags(frame, int(descriptor.index))
 
+            # Samples marked invalid move no filter; the phase runs on as over a missing span.
+            skipped = [True] * sample_count if has_invalid else missing_mask
+
             state = self._states.setdefault(key, _ChannelState())
             if resolved_mode == "interval_beat_to_phase":
                 self._update_ibi(
@@ -390,7 +393,7 @@ class ReferenceSensorProjector:
                     pos,
                     chan_count,
                     sample_count,
-                    missing_mask,
+                    skipped,
                     rate_hz,
                     descriptor.unit_ucum,
                 )
@@ -402,7 +405,7 @@ class ReferenceSensorProjector:
                     pos,
                     chan_count,
                     sample_count,
-                    missing_mask,
+                    skipped,
                     rate_hz,
                     f0_eff,
                 )
