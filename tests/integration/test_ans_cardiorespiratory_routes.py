@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Integration Tests for ANS Cardiorespiratory Routes
@@ -84,6 +84,35 @@ def _scg_ppg_payload() -> dict[str, Any]:
         "scg_z_g": scg.tolist(),
         "ppg_signal": ppg.tolist(),
     }
+
+
+def test_capnography_advice_preserves_distinct_readings_and_the_returned_limit() -> None:
+    """Do not round a value up to its threshold or advise a faster pace than was requested."""
+    client = _client()
+    uid = "cardio-advice-user"
+    client.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
+    _grant_biometric(uid)
+
+    for threshold in (30.0, 29.991):
+        response = client.post(
+            f"{_BASE}/capnography-guard",
+            json={"requested_bpm": 3.997, "etco2_mmhg": 29.99, "threshold_mmhg": threshold},
+        )
+        assert response.status_code == 200
+        decision = response.json()["guard"]
+        assert decision["guard_triggered"] is True
+        assert decision["effective_bpm"] == decision["requested_bpm"] == 3.997
+        assert "29.99 mmHg" in decision["reason"]
+        assert f"{threshold} mmHg" in decision["reason"]
+        assert "3.997" in decision["reason"]
+        assert "advisory" in decision["reason"]
+
+    boundary = client.post(
+        f"{_BASE}/capnography-guard", json={"requested_bpm": 8.0, "etco2_mmhg": 30.0}
+    )
+    assert boundary.status_code == 200
+    assert boundary.json()["guard"]["guard_triggered"] is False
+    assert boundary.json()["guard"]["effective_bpm"] == 8.0
 
 
 def test_cardiorespiratory_routes_auth_biometric_gate_and_withdrawal() -> None:

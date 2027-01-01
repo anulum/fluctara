@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Interactive sensory laboratory features for /sensory/ (strict CSP, zero inline style)
@@ -81,38 +81,36 @@
     if (!simState.enabled) {
       simEls.verdict.className = 'sim-verdict';
       simEls.verdict.textContent =
-        'Default schematic active. Adjust any control or press Simulate loop to test trust gates.';
+        'Adjust a control or select Simulate loop to try the model.';
       return;
     }
     if (simState.a2dpWireless && loopMeta && loopMeta.refuses_a2dp) {
       simEls.verdict.className = 'sim-verdict is-refused';
       simEls.verdict.textContent =
-        'REFUSED · safe-zero latched (bluetooth_a2dp_refused: ' +
+        'REFUSED · Bluetooth A2DP in this simulation (' +
         latMs +
-        ' ms > ' +
-        simCfg.tier1_max_latency_ms +
-        ' ms Tier-1 limit)';
+        ' ms · bluetooth_a2dp_refused)';
       return;
     }
     if (simState.quality < simCfg.quality_admit_threshold) {
       simEls.verdict.className = 'sim-verdict is-refused';
       simEls.verdict.textContent =
-        'REFUSED · safe-zero held (signal quality ' +
+        'REFUSED · simulated quality ' +
         qPct +
         '% < ' +
         qGatePct +
-        '% gate · sigma_phi ' +
+        '% · phase estimate ' +
         sigmaPhi +
-        ' rad >= pi/6)';
+        ' rad';
       return;
     }
     simEls.verdict.className = 'sim-verdict is-admit';
     simEls.verdict.textContent =
-      'ADMIT · ControlTrustGate open · route ' +
+      'ADMIT · simulated route ' +
       latMs +
       ' ms · quality ' +
       qPct +
-      '% · sigma_phi ' +
+      '% · phase estimate ' +
       sigmaPhi +
       ' rad';
   }
@@ -120,7 +118,7 @@
   function pushSimState() {
     if (simEls.enableBtn) {
       simEls.enableBtn.setAttribute('aria-pressed', simState.enabled ? 'true' : 'false');
-      simEls.enableBtn.textContent = simState.enabled ? 'Simulation: On' : 'Simulate loop';
+      simEls.enableBtn.textContent = simState.enabled ? 'Simulation on' : 'Simulate loop';
     }
     if (simEls.breathVal) {
       var hz = (simState.breathBpm / 60).toFixed(2);
@@ -135,8 +133,8 @@
     if (simEls.a2dpBtn) {
       simEls.a2dpBtn.setAttribute('aria-pressed', simState.a2dpWireless ? 'true' : 'false');
       simEls.a2dpBtn.textContent = simState.a2dpWireless
-        ? 'Audio route: Bluetooth A2DP (180 ms)'
-        : 'Audio route: Wired (14 ms)';
+        ? 'Bluetooth A2DP (180 ms)'
+        : 'Wired audio (14 ms)';
     }
     updateSimVerdict();
     var ctrl = getCtrl();
@@ -160,7 +158,7 @@
     box.id = 'loop-sim-box';
 
     var head = el('div', 'loop-sim-head');
-    head.appendChild(el('span', 'loop-sim-title', 'Simulate the loop · Trust-Gate Sandbox'));
+    head.appendChild(el('span', 'loop-sim-title', 'Simulate the loop'));
     var actions = el('div', 'loop-sim-actions');
     var enableBtn = el('button', 'mini-btn', 'Simulate loop');
     enableBtn.type = 'button';
@@ -229,7 +227,7 @@
     grid.appendChild(noise.row);
 
     var routeWrap = el('div', 'sim-route-row');
-    var a2dpBtn = el('button', 'mini-btn sim-a2dp-btn', 'Audio route: Wired (14 ms)');
+    var a2dpBtn = el('button', 'mini-btn sim-a2dp-btn', 'Wired audio (14 ms)');
     a2dpBtn.type = 'button';
     a2dpBtn.id = 'sim-a2dp-btn';
     a2dpBtn.setAttribute('aria-pressed', 'false');
@@ -241,7 +239,10 @@
     verdict.id = 'sim-verdict';
     verdict.setAttribute('aria-live', 'polite');
     box.appendChild(verdict);
-    box.appendChild(el('p', 'sim-disclaimer', simCfg.disclaimer));
+    var disclaimer = el('p', 'sim-disclaimer', simCfg.disclaimer);
+    disclaimer.lang = 'en';
+    disclaimer.translate = false;
+    box.appendChild(disclaimer);
     stepper.appendChild(box);
 
     simEls = {
@@ -359,6 +360,8 @@
     if (cranialState.impedance !== 'off' && preset) {
       var box = el('div', 'imp-readout imp-tier-' + preset.id);
       box.id = 'imp-readout';
+      box.lang = 'en';
+      box.translate = false;
       box.appendChild(
         el('strong', '', 'Impedance preview · ' + preset.label + ' (' + preset.range_kohm + ')')
       );
@@ -931,12 +934,12 @@
     }
     if (hasWiredAudio && hasBtA2dp) {
       warnings.push(
-        'Both wired and Bluetooth A2DP outputs selected: Tier-1 phase lock requires wired audio.'
+        'Both outputs selected. Tier 1 refuses Bluetooth A2DP. Check the wired route.'
       );
     }
     if (hasBtA2dp && !hasWiredAudio) {
       warnings.push(
-        'Bluetooth A2DP (~180 ms) causes Tier-1 sub-cycle loops (<40 ms) to fail closed.'
+        'Tier 1 refuses Bluetooth A2DP regardless of latency. Check a wired route.'
       );
     }
     if (hasTactile) {

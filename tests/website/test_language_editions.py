@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Public language edition publication tests
@@ -223,6 +223,31 @@ class LanguagePublicationTest(unittest.TestCase):
                     else:
                         self.assertEqual(rendered, label)
 
+    def test_slow_wave_cues_have_signal_and_timing_limits_in_every_edition(self) -> None:
+        """Check the rendered web rule, including the motion threshold and the two time limits."""
+        page = Path("evidence-architecture/index.html")
+        self.add_page("/evidence-architecture/", ROOT / "docs/site" / page)
+        assemble(self.site, self.tables, self.offers, self.out, draft=True)
+        original = ""
+        for code in ("", *LANGUAGES):
+            with self.subTest(language=code or "en"):
+                doc = BeautifulSoup((self.out / code / page).read_text(), "html.parser")
+                rows = [dd.get_text() for dd in doc.select("dd") if "sws_plas" in dd.get_text()]
+                self.assertEqual(len(rows), 1)
+                text = rows[0]
+                for label in ("N2", "N3", "Bluetooth", "A2DP"):
+                    self.assertIn(label, text)
+                # N2, N3 and A2DP contribute the three digits among the measurements.
+                self.assertEqual(numbers(text), ["60", "2", "3", "0.15", "2", "40", "40", "12"])
+                if code:
+                    self.assertNotIn("In the web app", text)
+                    self.assertNotEqual(text, original)
+                else:
+                    original = text
+                    self.assertIn("above 40 ms", text)
+                    self.assertIn("below 40 ms", text)
+                    self.assertIn("cannot replace a clinical sleep assessment", text)
+
     def test_sensory_edition_loads_its_counters_and_the_shared_relief(self) -> None:
         """Keep the real atlas script list, including the shared untranslated data scripts."""
         origin = ROOT / "docs/site"
@@ -235,7 +260,7 @@ class LanguagePublicationTest(unittest.TestCase):
                 path = self.out / code / "sensory/index.html"
                 edition = BeautifulSoup(path.read_text(), "html.parser")
                 one(edition, 'script[src="/js/sensory-data.js"]')
-                for name in ("map", "guide", "ecosystem", "anatomy"):
+                for name in ("map", "guide", "ecosystem", "anatomy", "lab"):
                     url = f"/{code}/js/sensory-{name}.js"
                     one(edition, f'script[src="{url}"]')
                     script_text = (self.out / url.lstrip("/")).read_text()
@@ -250,6 +275,20 @@ class LanguagePublicationTest(unittest.TestCase):
                 self.assertIn(
                     f"/{code}/sensory/devices/#site-", (folder / "sensory-map.js").read_text()
                 )
+                lab = (folder / "sensory-lab.js").read_text()
+                self.assertIn(table["Simulate loop"], lab)
+                self.assertIn(table["Signal quality"], lab)
+                self.assertIn(f"/{code}/safety/", lab)
+                for binding in (
+                    '"{quality}", qPct',
+                    '"{threshold}", qGatePct',
+                    '"{phase}", sigmaPhi',
+                ):
+                    self.assertIn(binding, lab)
+                self.assertIn("bluetooth_a2dp_refused", lab)
+                # Rig warnings are marked as English until a separate passage review.
+                self.assertIn("Both outputs selected. Tier 1 refuses Bluetooth A2DP.", lab)
+                self.assertIn("Tier 1 refuses Bluetooth A2DP regardless of latency.", lab)
                 volume = (folder / "sensory-volume.js").read_text()
                 thorax = (folder / "sensory-thorax.js").read_text()
                 scan = (folder / "sensory-scan.js").read_text()
@@ -276,7 +315,7 @@ class LanguagePublicationTest(unittest.TestCase):
                 self.assertFalse(list(folder.glob("sensory-*-data.js")))
         relief = Path("assets/sensory-relief.svg")
         self.assertEqual((self.out / relief).read_bytes(), (origin / relief).read_bytes())
-        for name in ("map", "guide", "ecosystem", "anatomy"):
+        for name in ("map", "guide", "ecosystem", "anatomy", "lab"):
             path = Path(f"js/sensory-{name}.js")
             self.assertEqual((self.out / path).read_bytes(), (origin / path).read_bytes())
 

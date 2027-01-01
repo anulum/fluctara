@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Nasal Capnography (EtCO2) and Advisory Hypocapnia Cadence Guard
@@ -237,6 +237,8 @@ def evaluate_hypocapnia_guard(
     -------
     HypocapniaGuardDecision
         Advisory effective cadence ceiling (always ``<= requested_bpm``) and telemetry.
+        The explanation preserves the compared values and the returned limit so that
+        rounding cannot make the threshold comparison or the pace appear inconsistent.
 
     Raises
     ------
@@ -264,9 +266,8 @@ def evaluate_hypocapnia_guard(
             guard_triggered=True,
             pacing_slowdown_required=True,
             reason=(
-                f"EtCO2 ({etco2_mmhg:.1f} mmHg) is below configured threshold "
-                f"({threshold_mmhg:.1f} mmHg); returning advisory slowed target "
-                f"cadence ceiling ({slowed:.2f} bpm)."
+                f"EtCO2 ({etco2_mmhg} mmHg) is below the configured threshold "
+                f"({threshold_mmhg} mmHg). The advisory limit is {slowed} breaths per minute."
             ),
         )
 

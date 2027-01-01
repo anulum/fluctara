@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Editorial content for the public sensory body map page
@@ -902,8 +902,9 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "sub-cycle cortical loops (SWS PLAS slot 0, θ–γ PAC slot 1) and spectral inspection."
         ),
         note=(
-            "Hardware timing qualification remains open on every physical EEG transport; "
-            "Tier-1 sub-cycle loops refuse Bluetooth A2DP or routes above 40 ms."
+            "No physical EEG transport has passed timing qualification yet. Tier 1 requires "
+            "measured audio latency and a sensor-to-ear total of at most 40 ms. "
+            "Bluetooth A2DP is refused."
         ),
         views=("front", "back"),
         front=MarkerPlacement(x=230, y=58, lx=428, ly=44, align="start"),
@@ -1330,12 +1331,13 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
                 ),
             ),
             RuntimeDeviceEntry(
-                name="Wired Low-Latency Audio Route (< 40 ms)",
+                name="Wired Low-Latency Audio Route",
                 public_status="works_today",
                 integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
                 detail=(
-                    "Required for Tier-1 sub-cycle EEG loops; Bluetooth A2DP is refused "
-                    "automatically by ControlTrustGate."
+                    "The acoustic loopback check requires less than 40 ms. Tier 1 also "
+                    "checks that sensor transport plus audio output takes at most 40 ms "
+                    "and refuses Bluetooth A2DP."
                 ),
             ),
         ),
@@ -1511,25 +1513,29 @@ LOOP_SPECS: tuple[LoopSpec, ...] = (
         decision_x=12,
         decision_y=186,
         decision_title="WASM SLOT 0",
-        decision_sub="sws_plas <40 ms",
-        gate="Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)",
+        decision_sub="sws_plas ≤ 40 ms",
+        gate=(
+            "Sensor to ear ≤ 40 ms · acoustic loopback < 40 ms when used · Bluetooth A2DP refused"
+        ),
         worklet_slot=0,
         worklet_mode="sws_plas",
         routing_tier="tier1_sub_cycle_phase_lock",
         max_latency_ms=40,
         steps=(
             (
-                "1 · MEASURE — Scalp EEG (OpenBCI, Muse, or LSL) writes slow-wave "
-                "oscillation samples into lock-free SharedArrayBuffer Worklet Slot 0."
+                "1 · MEASURE — The web app reads slow waves from scalp EEG in slot 0. Cues "
+                "require at least 60 seconds of steady activity resembling sleep stage N2 or "
+                "N3."
             ),
             (
-                "2 · DECIDE — Rust/WASM AudioWorklet predicts slow-wave up-state phase "
-                "ahead of ear latency; ControlTrustGate admits only if route latency "
-                "is below 40 ms and not A2DP."
+                "2 · DECIDE — The audio processor predicts the phase at the ear. It requires a "
+                "measured audio route and a combined sensor and audio delay of at most 40 ms. "
+                "It refuses Bluetooth A2DP."
             ),
             (
-                "3 · ACT — Phase-locked pink-noise acoustic bursts trigger cleanly on "
-                "Ears (Ch 1–2) with 12 ms de-click ramps."
+                "3 · ACT — Pink-noise cues use 12 ms ramps to reduce clicks. Waking patterns, "
+                "measured motion of at least 0.15 g from rest or unreadable input stop the "
+                "cues."
             ),
         ),
     ),
@@ -1543,7 +1549,7 @@ LOOP_SPECS: tuple[LoopSpec, ...] = (
         decision_y=196,
         decision_title="WASM SLOT 1",
         decision_sub="theta_gamma_pac",
-        gate="Gate: Tier-1 sub-cycle phase lock · wired audio required",
+        gate="Sensor to ear ≤ 40 ms · measured audio required · Bluetooth A2DP refused",
         worklet_slot=1,
         worklet_mode="theta_gamma_pac",
         routing_tier="tier1_sub_cycle_phase_lock",
@@ -1652,7 +1658,7 @@ LIVE_SCENARIOS: Mapping[str, Mapping[str, object]] = {
         "simulated": [],
         "loop": "sws-plas",
         "bus": "OpenBCI Cyton (250 Hz · 8 ch) · tier1_sub_cycle_phase_lock",
-        "worklet": "Slot 0 (sws_plas) · latency 18.4 ms < 40 ms · ADMIT",
+        "worklet": "Slot 0 (sws_plas) · sensor to ear 18.4 ms ≤ 40 ms · ADMIT",
         "audio": "Wired USB-DAC Ch 1–2 · Pink-noise bursts armed",
         "tactile": "Tactile stem idle (not requested by SWS PLAS)",
         "classes": {
@@ -1666,9 +1672,8 @@ LIVE_SCENARIOS: Mapping[str, Mapping[str, object]] = {
         "active": ["scalp-eeg"],
         "refused": {
             "ears-audio": (
-                "REFUSED (bluetooth_a2dp_refused): Wireless Bluetooth A2DP audio exceeds "
-                "the 40 ms Tier-1 sub-cycle latency limit. ControlTrustGate latched OFF — "
-                "connect wired headphones."
+                "REFUSED (bluetooth_a2dp_refused) · Tier 1 refuses Bluetooth A2DP "
+                "regardless of latency. Try wired headphones and check the route again."
             ),
             "body-tactile": (
                 "REFUSED (somatic_screen_incomplete): Multichannel tactile stem cannot start "
@@ -1682,7 +1687,7 @@ LIVE_SCENARIOS: Mapping[str, Mapping[str, object]] = {
         "simulated": [],
         "loop": "sws-plas",
         "bus": "OpenBCI Ganglion (200 Hz) · streaming (upstream ready)",
-        "worklet": "Slot 0 (sws_plas) · REFUSED: bluetooth_a2dp_refused · OFF",
+        "worklet": "Slot 0 (sws_plas) · REFUSED · bluetooth_a2dp_refused · cues withheld",
         "audio": "Bluetooth A2DP detected · Tier-1 sub-cycle blocked",
         "tactile": "REFUSED: 4/4 somatic screen incomplete · safe-zero held",
         "classes": {

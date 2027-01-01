@@ -3697,7 +3697,7 @@
       "site_id": "nose-capnography",
       "rate_and_unit": "20–100 Hz · mmHg / kPa",
       "status": "planned",
-      "boundary_note": "Planned hypocapnia safety guard (< 30 mmHg breath-pacing slowdown)."
+      "boundary_note": "Device integration planned. Below 30 mmHg by default, the calculation suggests a limit on breathing pace. It does not control a device."
     },
     {
       "id": "spirometry-mod",
@@ -3819,7 +3819,7 @@
       "site_id": "ears-audio",
       "rate_and_unit": "48 kHz · -16 LUFS / -1 dBTP",
       "status": "works_today",
-      "boundary_note": "Shipped WebAudio/Rust synthesis; Bluetooth A2DP refused on Tier-1 phase lock (< 40 ms)."
+      "boundary_note": "WebAudio/Rust synthesis available. Tier 1 requires measured audio latency and a sensor-to-ear total of at most 40 ms. Bluetooth A2DP is refused."
     },
     {
       "id": "bone-conduction-act",

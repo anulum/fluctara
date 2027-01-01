@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Public sensory body map browser regressions
@@ -962,7 +962,10 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
 
         dl_page.goto(public_site_url + "/sensory/#loop-sws-plas", wait_until="networkidle")
         assert not dl_page.locator("#loop-stepper").is_hidden()
-        assert "<40 ms" in (dl_page.locator("#stepper-gate").text_content() or "")
+        gate = dl_page.locator("#stepper-gate").inner_text()
+        assert "Sensor to ear ≤ 40 ms" in gate
+        assert "acoustic loopback < 40 ms when used" in gate
+        assert "Bluetooth A2DP refused" in gate
 
         _assert_clean_audit(dl_page, dl_con, dl_err, dl_off)
     finally:
@@ -1573,16 +1576,35 @@ def test_sensory_interactive_lab_all_five_features(public_page: Page, public_sit
         # 1. Interactive Closed-Loop Simulator + fail-closed A2DP and quality gates.
         page.locator("#loop-sws-plas").click()
         assert page.locator("#loop-sim-box").is_visible()
+        for caption in ("#stepper-text", "#stepper-gate", "#stepper-rhythm", ".sim-disclaimer"):
+            assert page.locator(caption).get_attribute("lang") == "en"
+            assert page.locator(caption).get_attribute("translate") == "no"
         page.locator("#sim-a2dp-btn").click()
+        for caption in ("#stepper-text", "#stepper-gate"):
+            assert page.locator(caption).get_attribute("lang") is None
+            assert page.locator(caption).get_attribute("translate") is None
         verdict = page.locator("#sim-verdict").text_content() or ""
         assert "REFUSED" in verdict and "bluetooth_a2dp_refused" in verdict
         assert "REFUSED" in (page.locator("#wave-stamp").text_content() or "")
         assert page.locator("#loop-layer .ln-box.is-refused").count() == 1
 
         page.locator("#sim-a2dp-btn").click()
+        assert "ADMIT" in page.locator("#sim-verdict").inner_text()
+        assert "REFUSED" not in page.locator("#wave-stamp").inner_text()
+        assert page.locator("#loop-layer .ln-box.is-refused").count() == 0
         page.locator("#sim-quality").fill("40")
         page.locator("#sim-quality").dispatch_event("input")
         assert "REFUSED" in (page.locator("#sim-verdict").text_content() or "")
+
+        assert "40% < 55%" in page.locator("#sim-verdict").inner_text()
+        assert "REFUSED" in page.locator("#wave-stamp").inner_text()
+        page.locator("#sim-quality").fill("55")
+        page.locator("#sim-noise").fill("80")
+        assert "ADMIT" in page.locator("#sim-verdict").inner_text()
+        assert "REFUSED" not in page.locator("#wave-stamp").inner_text()
+        assert "does not affect this result" in page.locator(".sim-disclaimer").inner_text()
+        assert page.locator("#stepper-gate").get_attribute("lang") == "en"
+        assert page.locator("#stepper-text").get_attribute("translate") == "no"
 
         page.locator("#sim-quality").fill("90")
         page.locator("#sim-quality").dispatch_event("input")
@@ -1610,7 +1632,8 @@ def test_sensory_interactive_lab_all_five_features(public_page: Page, public_sit
 
         page.locator('[data-imp-preset="leadoff"]').click()
         assert page.locator("#eeg-1020-svg .eeg-node.imp-bad").count() >= 1
-        assert "REFUSED" in (page.locator("#imp-readout").text_content() or "")
+        assert "REFUSED · simulated loss of contact" in page.locator("#imp-readout").inner_text()
+        assert page.locator("#imp-readout").get_attribute("lang") == "en"
         page.locator('[data-imp-preset="off"]').click()
 
         # 3. Expandable Qualification Dossiers on inspector and directory cards.
@@ -1901,6 +1924,17 @@ def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url:
             assert audit["count"] == expected_count, f"{plate_id}: {audit}"
             assert audit["overlaps"] == [], f"{plate_id} overlaps: {audit['overlaps']}"
             assert audit["clipped"] == [], f"{plate_id} clipped: {audit['clipped']}"
+
+            if plate_id == "cranial-auricular":
+                page.locator('[data-zoom-pill="nose-capnography"]').click()
+                summary = page.locator("#insp-desc").inner_text()
+                assert "below the default threshold of 30 mmHg" in summary
+                assert "does not control a device or prevent hyperventilation" in summary
+                assert (
+                    "not a clinical capnograph or medical alarm"
+                    in page.locator("#insp-note").inner_text()
+                )
+                assert page.locator('#insp-devices li[data-public-status="planned"]').count() == 1
 
             # Selecting a specialized regional/ambient site populates #inspector honestly.
             pin_hit = page.locator(

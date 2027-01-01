@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Regional and contactless ambient anatomical site specifications
@@ -191,21 +191,21 @@ REGIONAL_SITE_SPECS: Final[tuple[RegionalSiteSpec, ...]] = (
         id="nose-capnography",
         plate_id="cranial-auricular",
         site="Nasal Vestibule",
-        modality="Nasal Capnography (EtCO2 Hypocapnia Guard)",
+        modality="Nasal capnography (EtCO2 pacing advice)",
         direction="measures",
         short_label="Nasal EtCO2",
         wave_kind="capno",
         summary=(
-            "Sidestream end-tidal CO2 (EtCO2, mmHg) waveform monitoring preventing "
-            "unintended hyperventilation during paced breathing sessions through an "
-            "automatic hypocapnia (< 30 mmHg) pacing slowdown guard."
+            "A supplied end-tidal CO2 (EtCO2) reading below the default threshold of "
+            "30 mmHg triggers an advisory limit on breathing pace. The calculation "
+            "does not control a device or prevent hyperventilation."
         ),
         landmark_detail=(
             "Bilateral nasal prong sampling cannula seated at the anterior nares capturing "
             "alveolar plateau CO2 on every exhalation."
         ),
         note=(
-            "Planned safety-monitoring lane for breath-pacing research. Fluctara is not a "
+            "Support for research capnographs is planned. Fluctara is not a "
             "clinical capnograph or medical alarm."
         ),
         citation=(
@@ -215,7 +215,7 @@ REGIONAL_SITE_SPECS: Final[tuple[RegionalSiteSpec, ...]] = (
         planned_routes=(
             _planned(
                 "Nonin RespSense / Masimo / Medtronic Microstream",
-                "Local serial or LSL research capnography bridge with < 30 mmHg pacing guard.",
+                "Planned local serial or LSL bridge for research capnography data.",
             ),
         ),
     ),
@@ -381,7 +381,8 @@ REGIONAL_SITE_SPECS: Final[tuple[RegionalSiteSpec, ...]] = (
         planned_routes=(
             _planned(
                 "BIOPAC / PLUX / Shimmer Palmar Ag/AgCl EDA (LSL)",
-                "Isotonic 0.5% NaCl palmar electrodermal electrodes via local LSL stream.",
+                "Planned local LSL stream for palmar electrodes. Boucsein et al. give "
+                "0.5% NaCl as an example electrolyte concentration.",
             ),
             _planned(
                 "Ultrahuman Ring AIR / RingConn / Masimo / Nonin",

@@ -206,7 +206,7 @@
     "/evidence/binaural-beats-cognitive-outcomes/": "63cf11dd47767a893c36dbd3bf811a4683b7cf9f1e42fb31561cf6d26f569a87",
     "/evidence/binaural-beats-procedural-anxiety/": "d4f510ec36fc81a964334acc4a0a1368b904fed1267e715d9bc4c354d4131006",
     "/evidence/": "1be12693ba74afd1a610b69adb141bc962fba3783d347bcc3653f5d8d1c62de8",
-    "/evidence-architecture/": "12b2955c71d01d41e8bca1fc8112181e8975f715182ff4b58857a93138510783",
+    "/evidence-architecture/": "c5fc9893a598b8e7aaeda5ed8da9e71347cc4cd58712aa68a32f8133918c2087",
     "/explore/": "c94f380ebb95525f3f25a8d123da90707f9f446c52a8169a825b3244c254f2c7",
     "/faq/": "b8dc23801b267e1a5e1a85e71f60a5f02da1e82ddf3b1691e42181c15c48e7b2",
     "/human-holonomic-atlas/body.html": "af8de9487d40e49cade5a7d6e41f4dc640e1c01fcf2f0aa24898ff18c2ce834b",
@@ -255,7 +255,7 @@
     "/terms-of-sale/": "519c8b62f29b066d6ee74552726e6e795ef8c93475539339b12f3f18c6c1b0bf",
     "/terms.html": "ddc5cc55f102e94815259db00317bfac35420cb4cf1a9804a5ade8d12f644752",
     "/visual/": "d515c02edf9fa3661c9fd9043465588cdac96506e06a347547c2c1056fe60aaf",
-    "runtime.json": "1820907a29c3592943e106c04bc2ecdb0e1d5f987bfd1a6aea7338083edc858e"
+    "runtime.json": "0cbb3d3156595c2639089de0babfd9e3145f819ca42a4600b8adc788565c1443"
   },
   "approved": {}
 }

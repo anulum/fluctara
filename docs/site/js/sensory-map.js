@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Interactive anatomical sensory body map controller (strict CSP, zero network calls)
@@ -619,6 +619,19 @@
     return chor && chor.rhythm && chor.rhythm[loopId] ? chor.rhythm[loopId] : null;
   }
 
+  /** The catalogue is English. A refusal comes from the localised simulator. */
+  function showLoopText(element, catalogueText, refusal) {
+    if (!element) return;
+    element.textContent = refusal || catalogueText;
+    if (refusal) {
+      element.removeAttribute('lang');
+      element.removeAttribute('translate');
+    } else {
+      element.lang = 'en';
+      element.translate = false;
+    }
+  }
+
   function ensureStepperRhythmEl() {
     var existing = document.getElementById('stepper-rhythm');
     if (existing) {
@@ -1136,17 +1149,16 @@
       : 0.55;
     if (sim.a2dpWireless && loop.routing_tier === 'tier1_sub_cycle_phase_lock') {
       return (
-        'REFUSED (bluetooth_a2dp_refused): 180 ms wireless A2DP exceeds 40 ms Tier-1 ' +
-        'phase-lock limit — ControlTrustGate latched safe-zero.'
+        'REFUSED (bluetooth_a2dp_refused) · Tier 1 blocks Bluetooth A2DP even at low latency.'
       );
     }
     if (typeof sim.quality === 'number' && sim.quality < qGate) {
       return (
-        'REFUSED (quality_below_gate): signal quality ' +
+        'REFUSED (quality_below_gate) · simulated quality ' +
         Math.round(sim.quality * 100) +
         '% < ' +
         Math.round(qGate * 100) +
-        '% gate (sigma_phi >= pi/6 rad) — ControlTrustGate holding safe-zero.'
+        '%.'
       );
     }
     return null;
@@ -1364,7 +1376,7 @@
     nodeGroup.appendChild(t1);
 
     var t2 = svgEl('text', { class: 'ln-sub', x: bx + boxW / 2, y: by + 33 });
-    t2.textContent = simRefusal ? 'SAFE-ZERO REFUSED' : loop.decision_sub;
+    t2.textContent = simRefusal ? 'OUTPUT REFUSED' : loop.decision_sub;
     nodeGroup.appendChild(t2);
     loopLayer.appendChild(nodeGroup);
     fitController();
@@ -1440,7 +1452,7 @@
     if (waveStamp) {
       waveStamp.textContent =
         effectiveRefused
-          ? 'REFUSED — safe-zero flatline'
+          ? 'REFUSED · flat trace'
           : simActive
             ? 'Interactive simulation — not live telemetry'
             : 'Illustrative schematic (not measurement)';
@@ -1800,17 +1812,14 @@
           Number(tb.getAttribute('data-step')) === state.loopStep ? 'true' : 'false'
         );
       });
-      if (stepperTextEl) {
-        stepperTextEl.textContent = simRefusalText ? 'Decision gate closed. Output stopped.' : active.steps[state.loopStep];
-      }
-      if (stepperGateEl) {
-        stepperGateEl.textContent = simRefusalText || active.gate;
-      }
-      var rhythmEl = ensureStepperRhythmEl();
+      showLoopText(
+        stepperTextEl,
+        active.steps[state.loopStep],
+        simRefusalText && 'Decision gate closed. Output stopped.'
+      );
+      showLoopText(stepperGateEl, active.gate, simRefusalText);
       var rhythm = resolveRhythm(active.id);
-      if (rhythmEl) {
-        rhythmEl.textContent = rhythm && rhythm.caption ? rhythm.caption : '';
-      }
+      showLoopText(ensureStepperRhythmEl(), (rhythm && rhythm.caption) || '', null);
       if (loopPlayBtn) {
         loopPlayBtn.disabled = Boolean(simRefusalText);
         var playing = Boolean(state.loopPlaying && !state.reducedMotion && !simRefusalText);

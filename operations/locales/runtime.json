@@ -72,9 +72,9 @@
     "' · This site'": " · This site",
     "'Illustrative schematic (not measurement)'": "Illustrative schematic (not measurement)",
     "'Interactive simulation — not live telemetry'": "Interactive simulation — not live telemetry",
-    "'REFUSED — safe-zero flatline'": "REFUSED — safe-zero flatline",
+    "'REFUSED · flat trace'": "REFUSED · flat trace",
     "'Decision gate closed. Output stopped.'": "Decision gate closed. Output stopped.",
-    "'SAFE-ZERO REFUSED'": "SAFE-ZERO REFUSED",
+    "'OUTPUT REFUSED'": "OUTPUT REFUSED",
     "'Catalogue sites for '": "Catalogue sites for ",
     "count + ' pathways use this site.'": "{count} pathways use this site.",
     "'Measures'": "Measures",
@@ -94,8 +94,23 @@
     "'○ Planned'": "○ Planned",
     "'Body site: ' + item.site + ' · Views: ' + item.views.join(' / ')": "Body site – {site} · Views – {views}",
     "'Live state ' + liveState": "Live state – {state}",
-    "'REFUSED (bluetooth_a2dp_refused): 180 ms wireless A2DP exceeds 40 ms Tier-1 ' +\n        'phase-lock limit — ControlTrustGate latched safe-zero.'": "REFUSED (bluetooth_a2dp_refused) – 180 ms wireless A2DP exceeds the 40 ms Tier-1 phase-lock limit. ControlTrustGate latched safe-zero.",
-    "'REFUSED (quality_below_gate): signal quality ' +\n        Math.round(sim.quality * 100) +\n        '% < ' +\n        Math.round(qGate * 100) +\n        '% gate (sigma_phi >= pi/6 rad) — ControlTrustGate holding safe-zero.'": "REFUSED (quality_below_gate) – signal quality {quality}% < {threshold}% gate (sigma_phi >= pi/6 rad). ControlTrustGate holding safe-zero."
+    "'REFUSED (bluetooth_a2dp_refused) · Tier 1 blocks Bluetooth A2DP even at low latency.'": "REFUSED (bluetooth_a2dp_refused) · Tier 1 blocks Bluetooth A2DP even at low latency.",
+    "'REFUSED (quality_below_gate) · simulated quality ' +\n        Math.round(sim.quality * 100) +\n        '% < ' +\n        Math.round(qGate * 100) +\n        '%.'": "REFUSED (quality_below_gate) · simulated quality {quality}% < {threshold}%."
+  },
+  "sensory-lab.js": {
+    "'REFUSED · Bluetooth A2DP in this simulation (' +\n        latMs +\n        ' ms · bluetooth_a2dp_refused)'": "REFUSED · Bluetooth A2DP in this simulation ({latency} ms · bluetooth_a2dp_refused)",
+    "'REFUSED · simulated quality ' +\n        qPct +\n        '% < ' +\n        qGatePct +\n        '% · phase estimate ' +\n        sigmaPhi +\n        ' rad'": "REFUSED · simulated quality {quality}% < {threshold}% · phase estimate {phase} rad",
+    "'ADMIT · simulated route ' +\n      latMs +\n      ' ms · quality ' +\n      qPct +\n      '% · phase estimate ' +\n      sigmaPhi +\n      ' rad'": "ADMIT · simulated route {latency} ms · quality {quality}% · phase estimate {phase} rad",
+    "'Adjust a control or select Simulate loop to try the model.'": "Adjust a control or select Simulate loop to try the model.",
+    "'Simulate the loop'": "Simulate the loop",
+    "'Simulation on'": "Simulation on",
+    "'Bluetooth A2DP (180 ms)'": "Bluetooth A2DP (180 ms)",
+    "'Wired audio (14 ms)'": "Wired audio (14 ms)",
+    "'Simulate loop'": "Simulate loop",
+    "'Reset'": "Reset",
+    "'Breath cadence'": "Breath cadence",
+    "'Signal quality'": "Signal quality",
+    "'Artefact / EMG noise'": "Artefact / EMG noise"
   },
   "sensory-anatomy.js": {
     "'Anatomical detail'": "Anatomical detail",

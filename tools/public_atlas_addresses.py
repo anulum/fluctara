@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Addresses that the atlas scripts answer
@@ -111,6 +111,12 @@ ATLAS_VALUES = {
         "layer": "layer",
         "body": "referenceNames[body]",
     },
+    "sensory-lab.js": {
+        "latency": "latMs",
+        "quality": "qPct",
+        "threshold": "qGatePct",
+        "phase": "sigmaPhi",
+    },
     "sensory-map.js": {
         "visible": "shown",
         "total": "snapshot.interfaces.length",
@@ -163,6 +169,7 @@ SHARED_ASSETS = {
     ),
 }
 EDITION_LINKS = {
+    "sensory-lab.js": ("/safety/",),
     "sensory-map.js": ("/sensory/devices/#site-",),
     "sensory-volume.js": (
         "/human-holonomic-atlas/review.html",

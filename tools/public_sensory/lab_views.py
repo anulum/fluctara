@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Loop simulator and cranial schematic builders for /sensory/
@@ -233,10 +233,10 @@ def build_cranial_views_payload() -> dict[str, object]:
                 "id": "good",
                 "label": "Good (<5 kΩ)",
                 "range_kohm": "2.4–4.6 kΩ",
-                "gate_outcome": "ADMIT · low skin-electrode impedance",
+                "gate_outcome": "ADMIT · simulated low contact impedance",
                 "summary": (
-                    "Uniform low contact impedance keeps 50/60 Hz mains pickup low and "
-                    "preserves Tier-1 phase accuracy."
+                    "The example shows similar low contact impedances. This alone does "
+                    "not establish phase accuracy or rule out 50/60 Hz interference."
                 ),
             },
             {
@@ -253,10 +253,10 @@ def build_cranial_views_payload() -> dict[str, object]:
                 "id": "leadoff",
                 "label": "Lead-off (>20 kΩ)",
                 "range_kohm": ">50 kΩ (open)",
-                "gate_outcome": "REFUSED · safe-zero latched (lead-off / rail)",
+                "gate_outcome": "REFUSED · simulated loss of contact",
                 "summary": (
-                    "Lost skin contact drives impedance past 20 kΩ and drops projector "
-                    "quality below 0.55; ControlTrustGate latches safe-zero immediately."
+                    "This example shows a disconnected electrode above 20 kΩ. The "
+                    "impedance display does not measure signal quality or control audio."
                 ),
             },
         ],

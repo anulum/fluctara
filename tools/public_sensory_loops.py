@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Deterministic closed-loop PCB-style A* route and rhythm generator
@@ -96,8 +96,8 @@ LOOP_RHYTHMS: Final[Mapping[str, Mapping[str, object]]] = {
             "latency_ms": 40,
         },
         "caption": (
-            "Illustrative timing: one slow wave every 1.25 s; at each predicted up-state, "
-            "two short pink-noise bursts within 40 ms."
+            "The animation shows one slow wave every 1.25 s. The first pulse starts "
+            "40 ms after the decision and the second follows 140 ms later."
         ),
     },
     "theta-gamma": {

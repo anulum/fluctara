@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinical anatomy variants, cited placement/physiology notes, and EEG 10-20 overlays
@@ -28,6 +28,7 @@ from tools.public_sensory_figure import (
     TactileRect,
     generate_all_figures,
 )
+from tools.public_topic_content import WEB_SLOW_WAVE_CUES
 
 ProportionId = Literal["standard", "compact", "broad"]
 
@@ -404,10 +405,7 @@ PHYSIOLOGY_NOTES: Final[tuple[PhysiologyNoteSpec, ...]] = (
             "177 participants), with the authors judging the evidence not sufficient to recommend "
             "commercially available devices, and a steep publication-year decline explaining 91.8% "
             "of heterogeneity (predicted d_δ = 0.99 in 2013 to −0.39 by 2021; test–retest "
-            "reliability ρ_d = 0.01). Fluctara's sws_plas mode checks audio route latency (under "
-            "40 ms, 12 ms linear de-click ramps, refusing unmeasured routes and Bluetooth A2DP); "
-            "this gate is not yet hardware-qualified, and Fluctara makes no claim of memory "
-            "consolidation, sleep improvement, or cognitive efficacy."
+            f"reliability ρ_d = 0.01). {WEB_SLOW_WAVE_CUES}"
         ),
         citation=(
             "Wunderlin et al. (2021), Sleep 44(7):zsaa296, DOI 10.1093/sleep/zsaa296; "

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Authored copy for the public topic pages
@@ -753,6 +753,19 @@ SAFETY = TopicPage(
     ),
 )
 
+#: The evidence page and the sensory atlas describe the same web application.
+WEB_SLOW_WAVE_CUES = (
+    "In the web app, slow-wave cues (sws_plas) stay silent until the EEG shows at least 60 "
+    "seconds of steady activity resembling sleep stage N2 or N3. Waking patterns, an "
+    "accelerometer reading at least 0.15 g away from rest or an unreadable signal stop the "
+    "cues. These signal checks cannot replace a clinical sleep assessment. The app refuses "
+    "Bluetooth A2DP, unmeasured audio routes and combined sensor and audio delays above 40 "
+    "ms. For acoustic loopback, the upper bound on the round-trip delay must be below 40 ms. "
+    "The audio processor uses 12 ms ramps to reduce clicks. This mode is not yet "
+    "hardware-qualified. Fluctara makes no claim of overnight memory consolidation, "
+    "sleep-stage enhancement, or cognitive benefit."
+)
+
 EVIDENCE_ARCHITECTURE = TopicPage(
     slug="evidence-architecture",
     title="Evidence Architecture — Three Questions That Are Not the Same Question",
@@ -848,14 +861,7 @@ EVIDENCE_ARCHITECTURE = TopicPage(
                 ),
                 Row(
                     "Fluctara runtime boundary",
-                    "Fluctara's phase-locked slow-wave mode (sws_plas) checks timing "
-                    "only: it starts only on an audio route whose measured latency "
-                    "(reported by the browser, or from the app's acoustic loopback "
-                    "check) is under 40 ms, refuses routes it cannot measure or "
-                    "recognises as Bluetooth A2DP, and uses 12 ms linear de-click "
-                    "ramps. This timing gate is implemented but not yet "
-                    "hardware-qualified. Fluctara makes no claim of overnight memory "
-                    "consolidation, sleep-stage enhancement, or cognitive benefit.",
+                    WEB_SLOW_WAVE_CUES,
                 ),
             ),
         ),

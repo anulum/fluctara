@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Curated laboratory thresholds, rigs, mechanoreceptors, and safety rules
@@ -33,8 +33,8 @@ WIRED_LATENCY_MS: Final[int] = 14
 A2DP_LATENCY_MS: Final[int] = 180
 
 SIMULATOR_DISCLAIMER: Final[str] = (
-    "Synthetic browser model — illustrates SensorProjector and ControlTrustGate "
-    "behaviour; not live physiological measurement."
+    "This simulation uses synthetic signals, not live physiological measurements. "
+    "Its quality threshold is 55%. The phase estimate does not affect this result."
 )
 
 RIG_CATALOG_DEVICES: Final[tuple[DeviceType, ...]] = (
@@ -197,7 +197,7 @@ RIG_PRESETS: Final[tuple[Mapping[str, object], ...]] = (
         "id": "tier1_eeg",
         "label": "Tier-1 EEG Phase-Lock Rig",
         "summary": (
-            "8-channel research EEG board paired with wired low-latency headphones (<40 ms)."
+            "8-channel research EEG board paired with wired headphones. Check latency before use."
         ),
         "items": ["openbci_cyton", "ears_wired_dac"],
     },
@@ -319,13 +319,13 @@ SAFETY_BOUNDARIES: Final[tuple[Mapping[str, object], ...]] = (
     },
     {
         "id": "trust_gate_latency_quality",
-        "title": "ControlTrustGate Latency & Quality Floor",
+        "title": "Tier 1 timing and signal quality",
         "site_id": "scalp-eeg",
-        "limit": "<40 ms Tier-1 wired route · quality >= 0.55 · sigma_phi < pi/6 rad",
+        "limit": "Sensor to ear ≤ 40 ms · phase uncertainty ≤ π/6 rad",
         "mechanism": (
-            "SensorProjector refuses Bluetooth A2DP wireless routes and noisy or "
-            "lead-off channels into safe-zero whenever latency or phase uncertainty "
-            "exceeds Tier-1 bounds."
+            "The audio worklet refuses Bluetooth A2DP, unmeasured audio routes and "
+            "excess total latency. SensorProjector checks signal quality and phase "
+            "uncertainty. The 55% quality threshold belongs to this simulation only."
         ),
     },
     {
