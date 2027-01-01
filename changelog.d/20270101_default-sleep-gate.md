@@ -15,3 +15,6 @@ Fluctara — Default sleep gate of the native engine
   before the first cue and a 30 s pause at each sign of waking. Until now such
   a host got cues from the first slow wave. The web app has attached the gate
   itself since 0.5.3; this covers native hosts and direct users of the engine.
+- A pause of more than 2 s in the EEG, unplugging the sensor or clearing a stop
+  of the engine begins the 60 s entry again. A gate that was open before the
+  interruption used to stay open.

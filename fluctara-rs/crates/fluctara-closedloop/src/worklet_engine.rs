@@ -88,6 +88,11 @@ pub const TIER1_MAX_TOTAL_LATENCY_MS: f64 = 40.0;
 /// Raised-cosine / linear de-click envelope ramp duration in seconds (`12 ms`).
 pub const GATE_SLEW_SECONDS: f64 = 0.012;
 
+/// Longest pause between two slot `0` packets that the sleep gate takes for one recording.
+///
+/// The default staleness limit of [`ClosedLoopTrustGate`].
+const SLEEP_GATE_MAX_GAP_MS: f64 = 2_000.0;
+
 /// Number of `f64` elements in the exported worklet telemetry slice.
 pub const CLOSEDLOOP_TELEMETRY_LEN: usize = 16;
 
@@ -367,6 +372,8 @@ pub struct ClosedLoopAudioEngine {
     sleep_gate: Option<SleepCueGate>,
     /// True while `sleep_gate` is the engine's own default rather than the host's configuration.
     sleep_gate_is_default: bool,
+    /// Host time of the last slot `0` packet that the sleep gate read.
+    sleep_gate_packet_ms: Option<f64>,
     gate_gain: f64,
     gate_slew_step: f64,
     last_packet_enqueue_ms: Option<f64>,
@@ -509,6 +516,7 @@ impl ClosedLoopAudioEngine {
             sspe_elapsed_s: [0.0; MAX_REALTIME_SLOTS],
             sleep_gate: None,
             sleep_gate_is_default: true,
+            sleep_gate_packet_ms: None,
             gate_gain: 0.0,
             gate_slew_step,
             last_packet_enqueue_ms: None,
@@ -864,8 +872,23 @@ impl ClosedLoopAudioEngine {
         }
     }
 
+    /// Begin the N2/N3 entry of the attached sleep gate again after its recording was interrupted.
+    ///
+    /// The gate treats the gap like an unreadable sample: it arms the full arousal cooldown and
+    /// forgets the sustained sleep it had counted.
+    fn interrupt_sleep_gate(&mut self) {
+        if let Some(ref mut gate) = self.sleep_gate {
+            let _ = gate.update_sample(f64::NAN, 0.0);
+        }
+    }
+
     /// Hot-unplug real-time sensor slot `slot_idx` and zero its bound Kuramoto observation weight.
+    ///
+    /// Unplugging slot `0` also begins the sleep gate's N2/N3 entry again.
     pub fn unplug_sensor_slot(&mut self, slot_idx: usize) {
+        if slot_idx == 0 {
+            self.interrupt_sleep_gate();
+        }
         if slot_idx < MAX_REALTIME_SLOTS {
             self.slot_projections[slot_idx] = None;
             self.sspe_slots[slot_idx] = None;
@@ -892,7 +915,13 @@ impl ClosedLoopAudioEngine {
     }
 
     /// Clear a latched [`TrustAdmissionCode::Off`] state on explicit operator command.
+    ///
+    /// The gate latched because packets were lost, late or unusable, so the sleep that the sleep
+    /// gate had counted is no longer continuous: its N2/N3 entry begins again.
     pub fn reset_trust(&mut self) {
+        if self.trust_gate.is_off() {
+            self.interrupt_sleep_gate();
+        }
         self.trust_gate.reset();
     }
 
@@ -936,6 +965,7 @@ impl ClosedLoopAudioEngine {
         if let Some(ref mut gate) = self.sleep_gate {
             gate.reset();
         }
+        self.sleep_gate_packet_ms = None;
         self.sspe_last_variance_rad2 = [0.0; MAX_REALTIME_SLOTS];
         self.sspe_elapsed_s = [0.0; MAX_REALTIME_SLOTS];
         self.gate_gain = 0.0;
@@ -966,12 +996,24 @@ impl ClosedLoopAudioEngine {
     ///
     /// The default gate follows the packets: a new rate starts a new gate and a new N2/N3 entry.
     /// A rate outside [`SleepCueGateConfig::accepts_rate`] leaves no gate, which refuses the cues.
+    /// A pause of more than [`SLEEP_GATE_MAX_GAP_MS`] since the last packet begins the entry again.
     fn feed_sleep_gate(
         &mut self,
         samples: &[f64],
         sample_rate_hz: f64,
         quality_flag: RealtimeQualityFlag,
+        host_enqueue_ms: f64,
     ) {
+        let paused = self
+            .sleep_gate_packet_ms
+            .replace(host_enqueue_ms)
+            .is_some_and(|last_ms| {
+                let gap_ms = host_enqueue_ms - last_ms;
+                !gap_ms.is_finite() || gap_ms > SLEEP_GATE_MAX_GAP_MS
+            });
+        if paused {
+            self.interrupt_sleep_gate();
+        }
         if self.sleep_gate_is_default && !self.sleep_gate_runs_at(sample_rate_hz) {
             let wanted = self.mode == ClosedLoopActuationMode::SwsPlas
                 && SleepCueGateConfig::accepts_rate(sample_rate_hz);
@@ -1038,7 +1080,7 @@ impl ClosedLoopAudioEngine {
             }
         }
         if slot_idx == 0 {
-            self.feed_sleep_gate(samples, sample_rate_hz, quality_flag);
+            self.feed_sleep_gate(samples, sample_rate_hz, quality_flag, host_enqueue_ms);
         }
         if self.slot_is_ibi[slot_idx] && quality_flag != RealtimeQualityFlag::Invalid {
             let unit_scale_ms = if self.slot_unit_is_seconds[slot_idx] {
@@ -1855,6 +1897,51 @@ mod tests {
             refusal_code(&engine),
             RouteRefusalCode::SleepGateVetoed as u32
         );
+    }
+
+    #[test]
+    fn an_interrupted_recording_begins_the_sleep_entry_again() {
+        type Interruption = fn(&mut ClosedLoopAudioEngine);
+        let interruptions: [(&str, Interruption); 3] = [
+            ("sensor unplugged", |engine| engine.unplug_sensor_slot(0)),
+            ("packets lost", |engine| {
+                engine.report_ring_overflow(1, 8_000.0);
+                engine.reset_trust();
+            }),
+            ("three seconds without a packet", |engine| {
+                stream_slow_wave(engine, 250.0, 11, 1);
+            }),
+        ];
+        for (label, interrupt) in interruptions {
+            let mut engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas)
+                .expect("engine");
+            engine
+                .set_route_profile(AudioRouteLatencyProfile::measured(6.0, false))
+                .expect("route");
+            engine
+                .configure_sleep_gate(SleepCueGateConfig {
+                    arousal_cooldown_seconds: 2.0,
+                    ..one_second_gate(250.0)
+                })
+                .expect("gate");
+            stream_slow_wave(&mut engine, 250.0, 0, 8);
+            let before = engine.sleep_gate_snapshot().expect("gate");
+            assert!(before.cues_admitted, "{label}");
+
+            // A reset of a trust gate that is not latched is no interruption.
+            engine.reset_trust();
+            assert_eq!(engine.sleep_gate_snapshot(), Some(before), "{label}");
+
+            interrupt(&mut engine);
+            let after = engine.sleep_gate_snapshot().expect("gate");
+            assert!(!after.cues_admitted, "{label}");
+            assert_eq!(after.sustained_n2_n3_s, 0.0, "{label}");
+            assert_eq!(
+                after.arousal_veto_count,
+                before.arousal_veto_count + 1,
+                "{label}"
+            );
+        }
     }
 
     #[test]
