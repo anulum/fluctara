@@ -39,6 +39,10 @@ class _CancelledError(Exception):
 class AdmittedFileResponse(FileResponse):
     """A file response, with Range support, that records each part before it is sent."""
 
+    #: Several ranges in one request get the whole file, as HTTP allows: the lines between the
+    #: parts of such an answer would count as audio. Players ask for one range at a time.
+    max_ranges = 1
+
     def __init__(
         self, path: Path, *, serve: Callable[[int, int], bool | None], media_type: str
     ) -> None:
@@ -60,25 +64,25 @@ class AdmittedFileResponse(FileResponse):
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Send the response; stop it when the admission is cancelled meanwhile."""
-        recorded = 0
         left = self._size
+        ahead = 0  # recorded already, not sent yet
         settled = False
 
         async def recording(message: Message) -> None:
-            nonlocal recorded, left, settled
+            nonlocal left, ahead, settled
             if message["type"] == "http.response.start":
                 left = int(dict(message["headers"])[b"content-length"])
                 # A refusal, such as a range beyond the end, carries words and no audio.
                 settled = message["status"] >= 400
             size = len(message.get("body", b""))
-            if size > recorded and not settled:
-                step = min(max(size, self._size // STEPS), left)
+            if size > ahead and not settled:
+                step = min(max(size - ahead, self._size // STEPS), left - ahead)
                 used = await run_in_threadpool(self._serve, step, self._size)
                 if used is None:
                     raise _CancelledError
                 settled = used
-                recorded += step
-            recorded -= size
+                ahead += step
+            ahead -= size
             left -= size
             await send(message)
 

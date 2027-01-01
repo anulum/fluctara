@@ -94,6 +94,11 @@ def test_a_recording_that_was_fetched_keeps_its_place(client: TestClient) -> Non
     assert client.get(url, headers={"Range": f"bytes={4 * step}-"}).status_code == 206
     assert not _cancel(client, admission)
 
+    url, admission = _prepared(client, "ranges")
+    several = client.get(url, headers={"Range": "bytes=0-1,4-5"})
+    assert (several.status_code, several.content) == (200, audio.content)
+    assert not _cancel(client, admission)
+
 
 def test_a_session_that_did_not_start_gives_its_place_back(client: TestClient) -> None:
     """A browser reads the head of a file, and some of it ahead, before playback can fail."""
@@ -150,6 +155,35 @@ async def test_a_cancelled_preparation_is_not_sent_to_its_end(tmp_path: Path, le
         }
         await response(scope, receive, send)
         assert sent == SIZE // 5
+
+
+@pytest.mark.parametrize(("beyond", "back"), [(0, True), (1, False)], ids=["below", "half"])
+async def test_the_last_byte_before_half_decides(tmp_path: Path, beyond: int, back: bool) -> None:
+    """A file of many blocks is recorded in larger steps, yet each byte counts once."""
+    size = 2_880_044
+    path = tmp_path / "audio.wav"
+    path.write_bytes(bytes(size))
+    sent = 0
+
+    async def send(message: Message) -> None:
+        nonlocal sent
+        sent += len(message.get("body", b""))
+
+    async def receive() -> Message:
+        return await asyncio.Future()
+
+    with closing(ListeningStore(str(tmp_path / "billing.db"))) as store:
+        admission = _admitted(store)
+        response = AdmittedFileResponse(
+            path,
+            serve=partial(store.serve, admission.admission_id, USER),
+            media_type="audio/wav",
+        )
+        last = size // 2 - 2 + beyond
+        header = (b"range", f"bytes=0-{last}".encode())
+        await response({"type": "http", "method": "GET", "headers": [header]}, receive, send)
+        assert sent == last + 1
+        assert store.cancel(admission.admission_id, USER) is back
 
 
 def test_ambient_audio_that_was_served_keeps_its_place(tmp_path: Path) -> None:
