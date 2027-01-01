@@ -724,6 +724,58 @@ def test_panel_guest_prompt(fresh_panel_page: Page, server_url: str) -> None:
     _check_button_listeners(page)
 
 
+def test_panel_sign_out_ends_session_and_handles_offline_retry(
+    fresh_panel_page: Page, server_url: str, panel_state: Path
+) -> None:
+    """Logout clears local details even offline and ends the cookie session on confirmation."""
+    from contextlib import closing
+
+    from fluctara.platform.store import UserStore
+
+    page = fresh_panel_page
+    email = f"profile-{secrets.token_hex(8)}@example.org"
+    phrase = secrets.token_urlsafe(30)
+    with closing(UserStore(panel_state / "auth.db")) as users:
+        users.create_user(email, "Dashboard Example", phrase, email_verified=True)
+    with page.expect_response("**/api/v1/devices/status") as guest:
+        page.goto(server_url)
+    assert guest.value.status == 401
+    profile = page.locator("#panel-auth.active")
+    login = profile.get_by_role("button", name="Login", exact=True)
+    logout = profile.get_by_role("button", name="Logout", exact=True)
+    retry = profile.get_by_role("button", name="Retry sign-out")
+    for offline in (False, True):
+        profile.get_by_label("Email").fill(email)
+        profile.get_by_label("Password").fill(phrase)
+        login.press("Enter")
+        expect(profile.locator("#auth-profile-name")).to_have_text("Dashboard Example")
+        expect(profile.locator("#auth-profile-email")).to_have_text(email)
+        assert page.request.get(server_url + "/api/v1/auth/me").status == 200
+        if offline:
+            page.context.set_offline(True)
+        try:
+            logout.press("Enter")
+            expect(login).to_be_visible()
+            assert page.evaluate("localStorage.getItem('fluctara_token') === null")
+            expect(profile.get_by_label("Email")).to_have_value("")
+            assert profile.get_by_label("Password").evaluate("input => !input.value")
+            expect(profile.locator("#auth-profile-name")).to_be_empty()
+            expect(profile.locator("#auth-profile-email")).to_be_empty()
+            if offline:
+                expect(profile.get_by_role("alert")).to_contain_text("Sign-out not confirmed")
+                expect(retry).to_be_visible()
+        finally:
+            if offline:
+                page.context.set_offline(False)
+        if offline:
+            with page.expect_response("**/api/v1/auth/logout") as response:
+                retry.press("Enter")
+            assert response.value.request.method == "POST"
+            assert response.value.status == 200
+        expect(retry).to_have_count(0)
+        assert page.request.get(server_url + "/api/v1/auth/me").status == 401
+
+
 def test_panel_missing_script_is_isolated(signed_browser: Page, server_url: str) -> None:
     """A network failure loading one controller leaves unrelated actions available."""
     page = signed_browser
