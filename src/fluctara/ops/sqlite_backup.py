@@ -155,7 +155,9 @@ def create_sqlite_backups(
 
     All files are read at a common point. A concurrent commit during
     acquisition restarts that step before any database file is written.
-    If three attempts fail, pause writers and retry in an empty directory.
+    It is tried for up to a minute while files change, and three times, about
+    five seconds in total, while one is locked. If that fails, pause writers
+    and retry in an empty directory.
 
     Parameters
     ----------

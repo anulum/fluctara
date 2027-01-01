@@ -245,9 +245,10 @@ versions match, every file represents a committed state that existed at
 the same instant. The CLI checks all sources before copying the first
 file through SQLite's backup API.
 
-If a source stays busy or changes between the two reads, the CLI tries
-up to three times in total. If it cannot get a common snapshot, pause
-writers and retry in an empty directory. Writers can continue in WAL
+If a source changes between the two reads, the CLI tries again for up to
+a minute. A locked source gets three waits, about five seconds in total.
+If there is still no common snapshot, no file is copied. Pause writers
+and retry in an empty directory. Writers can continue in WAL
 mode, but the log can grow until the copy finishes. With a rollback
 journal, commits can wait for readers.
 
