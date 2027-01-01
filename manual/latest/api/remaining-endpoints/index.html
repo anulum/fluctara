@@ -5939,6 +5939,16 @@
 
 
 
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Additional API domains
+-->
+
 <h1 id="additional-api-domains">Additional API Domains<a class="headerlink" href="#additional-api-domains" title="Permanent link">&para;</a></h1>
 <p>This page covers API endpoints for domains not detailed in their own
 reference pages. The routes exchange JSON. Each section gives its API
@@ -6645,8 +6655,8 @@ V3 selects by framework alone. Neither route stores these reports.</p>
 </tr>
 <tr>
 <td>POST</td>
-<td><code>/analyze/biometric-fusion</code></td>
-<td>The same analysis with the required <code>biometrics</code> echoed; 400 without them, and they need the explicit <code>PUR-BIOMETRIC</code> choice (since 2026-11-19).</td>
+<td><code>/api/v3/therapy/analyze/biometric-fusion</code></td>
+<td>The v3 route echoes the supplied biometrics. An empty or missing value returns HTTP 400. Supplying readings requires the explicit <code>PUR-BIOMETRIC</code> choice.</td>
 </tr>
 <tr>
 <td>POST</td>
@@ -6804,28 +6814,28 @@ serving process until account erasure or restart.</p>
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/history/{user_id}</code></td>
-<td>User's content history; <code>limit</code> 1–200 (default 20)</td>
+<td><code>/history</code></td>
+<td>The caller's playback history. <code>limit</code> 1–200 (default 20)</td>
 </tr>
 <tr>
 <td>POST</td>
-<td><code>/favorites/{user_id}/{content_id}</code></td>
-<td>Add to favourites</td>
+<td><code>/favorites/{content_id}</code></td>
+<td>Toggle the item in the caller's favourites</td>
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/favorites/{user_id}</code></td>
-<td>List favourites</td>
+<td><code>/favorites</code></td>
+<td>List the caller's favourites</td>
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/recommendations/{user_id}</code></td>
-<td>Personalised content recommendations; <code>limit</code> 1–200 (default 5)</td>
+<td><code>/recommendations</code></td>
+<td>Recommendations for the caller. <code>limit</code> 1–200 (default 5)</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/playlists</code></td>
-<td>Create playlist (<code>PlaylistRequest</code>)</td>
+<td>Create playlist (<code>CreatePlaylistRequest</code>)</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -7032,8 +7042,8 @@ provenance and silence/refusal behaviour.</p>
 <p>Community profiles, a follow graph, a protocol marketplace, group sessions with chat, and community challenges.
 Everything is process state and is lost on restart.</p>
 <p><strong>Ending a group session.</strong> Only the host can end a session. Repeating
-<code>POST /sessions/{session_id}/end</code> leaves it closed. A later <code>/start</code> returns
-HTTP 403. Participants can still read the transcript or leave. To meet again,
+<code>POST /sessions/{session_id}/end</code> leaves it closed. A later
+<code>POST /sessions/{session_id}/start</code> returns HTTP 403. Participants can still read the transcript or leave. To meet again,
 create a new session.</p>
 <ul>
 <li>Under <code>/api/v3/community</code>, a late join or chat post returns HTTP 400.</li>
@@ -7450,8 +7460,11 @@ recent 500 commands per account.</p>
 </tr>
 </tbody>
 </table>
-<p>The <code>/api/v3/voice</code> compatibility routes (<code>/status</code>, <code>/parse</code>, <code>/execute</code>, <code>/suggestions</code>, <code>/history</code>) use the same
-parser and the same per-account history; <code>/status</code> reports the caller's own history size.</p>
+<p>The compatibility routes <code>POST /api/v3/voice/parse</code> and
+<code>POST /api/v3/voice/execute</code> use the same parser. Read the caller's
+history at <code>GET /api/v3/voice/history</code> and its size at
+<code>GET /api/v3/voice/status</code>. <code>GET /api/v3/voice/suggestions</code>
+lists example commands.</p>
 <h2 id="additional-domains">Additional Domains<a class="headerlink" href="#additional-domains" title="Permanent link">&para;</a></h2>
 <p>The following domains also expose REST endpoints. Each follows the standard engine pattern with full CRUD operations:</p>
 <table>

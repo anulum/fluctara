@@ -5890,8 +5890,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Intelligence API
@@ -6097,7 +6097,8 @@ alone need no biometric consent. In v1 the server checks the choice before
 converting reported stress and fatigue. Generation does not save these values
 or the resulting adjustments to learning history.</p>
 <p>The choice also applies to v1 recommendations with <code>biometrics</code> and to v3
-recommendations with <code>current_biometrics</code>, <code>/protocol/real-time-adjust</code> and
+recommendations with <code>current_biometrics</code>,
+<code>POST /api/v3/advanced-ai/protocol/real-time-adjust</code> and
 outcomes recorded with <code>biometrics</code>. Without a grant the server returns HTTP
 403 with <code>privacy_choice_required</code> and reason <code>missing_grant</code>. Withdrawing
 consent removes the readings from the caller's recorded outcomes and keeps
@@ -6671,8 +6672,10 @@ sessions both return 404 with <code>Adaptive session not found.</code> Outer req
 range and adaptation-mode validation deliberately retain framework 422 responses.
 Unexpected internal faults remain generic server errors. No hardware or production
 authorisation is added by accepting a sample.</p>
-<p><strong>Biometric choice.</strong> EEG supplied by the client is a person's reading, so <code>/baseline</code> with <code>eeg_samples</code> and
-<code>/sample</code> with <code>eeg_data</code> need the explicit <code>PUR-BIOMETRIC</code> choice and otherwise answer 403
+<p><strong>Biometric choice.</strong> <code>POST /session/{session_id}/baseline</code>
+with <code>eeg_samples</code> and <code>POST /session/{session_id}/sample</code>
+with <code>eeg_data</code> process EEG supplied by the client. Both require explicit
+<code>PUR-BIOMETRIC</code> consent. Without it the server returns HTTP 403
 <code>privacy_choice_required</code> (reason <code>missing_grant</code>); the simulated path needs no choice. Withdrawing <code>PUR-BIOMETRIC</code>
 drops the caller's adaptive sessions: a session can mix simulated and supplied snapshots, so the whole session goes.
 Until 2026-11-19 supplied EEG was taken without checking the choice.</p>
@@ -6932,7 +6935,7 @@ metadata and subjective ratings, with independent source-labelled statistics.</p
 <ul>
 <li><code>ARSISService.get_recommendations</code> now incorporates <code>ScoreSource.SESSION_EVS</code> observations alongside <code>ScoreSource.USER_RATING</code> (weighted <code>1.0</code> for user ratings and <code>0.7</code> for session EVS) while keeping <code>score_summaries</code> strictly separate by source and excluding unverified legacy scores. Each recommendation records <code>parameters.history_provenance</code> and explicit source-attributed reasoning.</li>
 <li>Stored <code>sensitivity_profile</code> preferences (<code>max_frequency_hz</code>, <code>high_frequency_sensitivity</code>, <code>gamma_sensitivity</code>) gently reduce editorial rank for protocols above preferred frequency bounds with an explicit reasoning entry.</li>
-<li><code>GET /api/v1/arsis-closedloop/status</code> and <code>/api/v2/arsis-closedloop/status</code> inspect live owner bridge state via <code>get_arsis_closedloop_status</code> without allocating persistent per-owner bridge entries on read-only checks.</li>
+<li><code>GET /api/v2/arsis-closedloop/status</code> reads the caller's bridge state via <code>get_arsis_closedloop_status</code> without creating a bridge.</li>
 </ul>
 
 

@@ -2028,6 +2028,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="WebSocket">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#example-exchange" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example exchange
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -5346,6 +5363,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="WebSocket">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#example-exchange" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example exchange
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -5364,6 +5398,16 @@
                   
 
 
+
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Entrainment Verification Score API
+-->
 
 <h1 id="entrainment-verification-score-evs">Entrainment Verification Score (EVS)<a class="headerlink" href="#entrainment-verification-score-evs" title="Permanent link">&para;</a></h1>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/evs.py</code> <strong>WebSocket:</strong> <code>src/fluctara/ws/evs.py</code> <strong>Prefix:</strong> <code>/api/v1/evs</code></p>
@@ -5423,7 +5467,7 @@
 <td>POST</td>
 <td><code>/session/stop</code></td>
 <td>—</td>
-<td>Stop the current session. Returns a summary including duration, average EVS, peak EVS, grade, and sample count.</td>
+<td>Stop the current session. Returns a summary including duration, average EVS, peak EVS, grade and snapshot count.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -5624,7 +5668,7 @@
 </tr>
 <tr>
 <td><code>baseline_finalized</code></td>
-<td>Confirms baseline is locked. Includes <code>baseline</code> band powers.</td>
+<td>Reports <code>baseline</code> (null on refusal) and <code>baseline_report</code>.</td>
 </tr>
 <tr>
 <td><code>session_started</code></td>
@@ -5632,7 +5676,7 @@
 </tr>
 <tr>
 <td><code>evs_snapshot</code></td>
-<td>A single EVS score snapshot produced during live scoring. Contains <code>data</code> with EVS value, grade, band powers, and timestamp.</td>
+<td>One update with <code>evs_score</code>, <code>is_verified</code> and <code>band_powers</code> in <code>data</code>.</td>
 </tr>
 <tr>
 <td><code>batch_complete</code></td>
@@ -5640,7 +5684,7 @@
 </tr>
 <tr>
 <td><code>session_summary</code></td>
-<td>Sent on <code>stop</code>. Contains <code>data</code> with duration, average EVS, peak EVS, grade, and total sample count.</td>
+<td>Sent on <code>stop</code>. Contains <code>data</code> with duration, average EVS, peak EVS, grade and snapshot count.</td>
 </tr>
 <tr>
 <td><code>reset</code></td>
@@ -5652,7 +5696,10 @@
 </tr>
 </tbody>
 </table>
-<p><strong>Example exchange:</strong></p>
+<h3 id="example-exchange">Example exchange<a class="headerlink" href="#example-exchange" title="Permanent link">&para;</a></h3>
+<p>Open an authenticated socket for an account that has granted
+<code>PUR-BIOMETRIC</code>. The following pairs show a client message followed by
+the server reply. Use one text frame for each JSON object.</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"configure"</span><span class="p">,</span><span class="w"> </span><span class="nt">"sample_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">256.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"target_hz"</span><span class="p">:</span><span class="w"> </span><span class="mf">10.0</span><span class="p">}</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"configured"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target_hz"</span><span class="p">:</span><span class="w"> </span><span class="mf">10.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"sample_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">256.0</span><span class="p">}</span>
@@ -5663,14 +5710,16 @@
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"samples"</span><span class="p">,</span><span class="w"> </span><span class="nt">"voltages"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.12</span><span class="p">,</span><span class="w"> </span><span class="mf">-0.05</span><span class="p">,</span><span class="w"> </span><span class="mf">0.33</span><span class="p">,</span><span class="w"> </span><span class="mf">0.21</span><span class="p">]}</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"evs_snapshot"</span><span class="p">,</span><span class="w"> </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"evs"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.72</span><span class="p">,</span><span class="w"> </span><span class="nt">"grade"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target_hz"</span><span class="p">:</span><span class="w"> </span><span class="mf">10.0</span><span class="p">}}</span>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"batch_complete"</span><span class="p">,</span><span class="w"> </span><span class="nt">"snapshots"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"samples"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">}</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"batch_complete"</span><span class="p">,</span><span class="w"> </span><span class="nt">"snapshots"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"samples"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">}</span>
-</code></pre></div>
+<p>Four samples cannot fill the initial window. As you send more batches,
+read every <code>evs_snapshot</code> before <code>batch_complete</code>. For example,
+<code>data.evs_score</code> is the score at that update.</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stop"</span><span class="p">}</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"session_summary"</span><span class="p">,</span><span class="w"> </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"duration_s"</span><span class="p">:</span><span class="w"> </span><span class="mf">120.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"evs_avg"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.68</span><span class="p">,</span><span class="w"> </span><span class="nt">"evs_peak"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.91</span><span class="p">,</span><span class="w"> </span><span class="nt">"grade"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B"</span><span class="p">,</span><span class="w"> </span><span class="nt">"samples"</span><span class="p">:</span><span class="w"> </span><span class="mi">30720</span><span class="p">}}</span>
-</code></pre></div>
+<p>The reply has type <code>session_summary</code>. Its <code>data.total_duration_s</code> depends
+on elapsed time. If you stop after just those four samples,
+<code>data.total_snapshots</code> is zero and <code>data.verification_grade</code> defaults to F.</p>
 
 
 

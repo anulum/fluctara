@@ -5624,8 +5624,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — analytics and reporting API documentation
@@ -5681,6 +5681,14 @@ Charts require a date. Neither report truncates the caller's history.
 Unknown or empty ranges return HTTP 422. The separate progress summary still
 uses the newest 100 records in storage order.</p>
 <h3 id="rest-endpoints">REST Endpoints<a class="headerlink" href="#rest-endpoints" title="Permanent link">&para;</a></h3>
+<p>For new requests use the account paths below. The older GET forms of
+<code>/metrics</code>, <code>/trends</code>, <code>/goals</code> and <code>/insights</code> with a trailing
+<code>/{user_id}</code> still return the signed-in account's data. Omit the user
+ID from the JSON body when recording a session or creating a goal.</p>
+<p>The metrics, trends and insights reads and the charts request require
+Premium or higher. A signed-in account without that access receives HTTP 402.
+The optional <code>target_days</code> field on goal creation does not change the
+stored goal.</p>
 <table>
 <thead>
 <tr>
@@ -5695,23 +5703,23 @@ uses the newest 100 records in storage order.</p>
 <td>POST</td>
 <td><code>/sessions/record</code></td>
 <td><code>RecordSessionRequest</code></td>
-<td>Record a completed session. Accepts <code>user_id</code>, <code>protocol_type</code>, <code>duration_seconds</code>, <code>completed</code> flag, optional <code>pre_rating</code> and <code>post_rating</code> (1--10), <code>biometrics</code> dict, and <code>tags</code> list. A unique <code>session_id</code> is generated automatically. A non-empty <code>biometrics</code> needs the explicit <code>PUR-BIOMETRIC</code> choice (403 <code>privacy_choice_required</code> without it, since 2026-11-19, also on the <code>/api/v3/analytics</code> path); withdrawing the choice empties the readings of the caller's recorded sessions and keeps the sessions.</td>
+<td>Record a completed session. Accepts <code>protocol_type</code>, <code>duration_seconds</code>, <code>completed</code> flag, optional <code>pre_rating</code> and <code>post_rating</code> (1--10), <code>biometrics</code> dict, and <code>tags</code> list. A unique <code>session_id</code> is generated automatically. A non-empty <code>biometrics</code> needs the explicit <code>PUR-BIOMETRIC</code> choice (403 <code>privacy_choice_required</code> without it, since 2026-11-19, also on the <code>/api/v3/analytics</code> path); withdrawing the choice empties the readings of the caller's recorded sessions and keeps the sessions.</td>
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/metrics/{user_id}</code></td>
+<td><code>/metrics</code></td>
 <td>Query params</td>
 <td>Return the caller’s total and completed sessions, total and average minutes, and completion fraction for the selected range.</td>
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/history/{user_id}</code></td>
+<td><code>/history</code></td>
 <td>Query params</td>
-<td>List session records for a user. <code>limit</code> controls the number returned (1–200, default 50). Returns sessions newest-first.</td>
+<td>List the caller's session records within the plan's history window. <code>limit</code> controls the number returned (1–200, default 50). Returns sessions newest-first.</td>
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/trends/{user_id}</code></td>
+<td><code>/trends</code></td>
 <td>Query params</td>
 <td>Compute trend data for a specific <code>metric</code> (default <code>"duration"</code>). Returns time-series data points suitable for charting.</td>
 </tr>
@@ -5719,29 +5727,29 @@ uses the newest 100 records in storage order.</p>
 <td>POST</td>
 <td><code>/goals</code></td>
 <td><code>CreateGoalRequest</code></td>
-<td>Create a user goal. Specify <code>goal_type</code> (e.g. <code>"meditation"</code>), <code>target_value</code>, <code>unit</code> (e.g. <code>"sessions"</code>), and <code>target_days</code>.</td>
+<td>Create a goal with <code>goal_type</code>, <code>target_value</code> and <code>unit</code>.</td>
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/goals/{user_id}</code></td>
+<td><code>/goals</code></td>
 <td>---</td>
-<td>List all goals for a user, including progress and status.</td>
+<td>List the caller's goals, including progress and status.</td>
 </tr>
 <tr>
 <td>PATCH</td>
-<td><code>/goals/{user_id}/{goal_id}</code></td>
+<td><code>/goals/{goal_id}</code></td>
 <td>Query params</td>
 <td>Update goal progress. Pass <code>current</code> (float) as a query parameter to set the current value. 404 if the goal does not exist.</td>
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/insights/{user_id}</code></td>
+<td><code>/insights</code></td>
 <td>Query params</td>
-<td>Retrieve AI-generated insights for a user. <code>limit</code> controls the count (1–200, default 10). Insights include personalised observations and protocol recommendations.</td>
+<td>List the caller's insights. <code>limit</code> controls the count (1–200, default 10). Insights include personalised observations and protocol recommendations.</td>
 </tr>
 <tr>
 <td>POST</td>
-<td><code>/insights/{user_id}/{insight_id}/dismiss</code></td>
+<td><code>/insights/{insight_id}/dismiss</code></td>
 <td>---</td>
 <td>Dismiss an insight so it is no longer returned. 404 if not found.</td>
 </tr>
@@ -5750,7 +5758,6 @@ uses the newest 100 records in storage order.</p>
 <h3 id="request-models">Request Models<a class="headerlink" href="#request-models" title="Permanent link">&para;</a></h3>
 <p><strong>RecordSessionRequest:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"user_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_42"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"protocol_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"instant_calm"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"duration_seconds"</span><span class="p">:</span><span class="w"> </span><span class="mi">600</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"completed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
@@ -5762,11 +5769,9 @@ uses the newest 100 records in storage order.</p>
 </code></pre></div>
 <p><strong>CreateGoalRequest:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"user_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_42"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"goal_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"meditation"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"target_value"</span><span class="p">:</span><span class="w"> </span><span class="mf">20.0</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sessions"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"target_days"</span><span class="p">:</span><span class="w"> </span><span class="mi">30</span>
+<span class="w">  </span><span class="nt">"unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sessions"</span>
 <span class="p">}</span>
 </code></pre></div>
 <h2 id="session-analytics-in-the-compatibility-api">Session analytics in the compatibility API<a class="headerlink" href="#session-analytics-in-the-compatibility-api" title="Permanent link">&para;</a></h2>

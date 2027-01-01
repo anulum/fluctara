@@ -11,12 +11,12 @@
 - [Overview — What Fluctara Is and Who It's For](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/overview.md): Most audio-entrainment tools play a fixed frequency from a look-up table and assume the brain follows.
 - [Installation](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/installation.md): Fluctara requires Python 3.14+ and optionally a Rust toolchain for the native computation extension.
 - [Quickstart](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/quickstart.md): This guide walks through the core operations in under 5 minutes.
-- [Your First Scored Session](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/first-session.md): This walkthrough takes you from zero to a complete scored entrainment session with EVS grading.
+- [Your First Scored Session](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/first-session.md): Try the Entrainment Verification Score (EVS) with a synthetic signal.
 
 ## Theory & Science
 
 - [SCPN — Self-Consistent Phenomenological Network](https://github.com/anulum/fluctara/blob/main/docs/manual/theory/scpn.md): The Self-Consistent Phenomenological Network is a 16-layer coupled oscillator framework that models neural synchronisation dynamics across biological, cognitive, and environmental timescales.
-- [Clinical Protocols](https://github.com/anulum/fluctara/blob/main/docs/manual/theory/clinical-protocols.md): Fluctara ships with clinically referenced entrainment protocols.
+- [Clinical Protocols](https://github.com/anulum/fluctara/blob/main/docs/manual/theory/clinical-protocols.md): Fluctara exposes a protocol catalogue, audio generators and measurement tools.
 - [EVS — Entrainment Verification Score](https://github.com/anulum/fluctara/blob/main/docs/manual/theory/evs.md): The Entrainment Verification Score is a composite metric (0–100) computed from an EEG signal against a target frequency.
 - [SSGF — Spectral Sampling Gradient Field](https://github.com/anulum/fluctara/blob/main/docs/manual/theory/ssgf.md): SSGF is an experimental compiled 16-layer numerical model linking fast phase updates to slower coupling topology updates.
 - [Consciousness Gates — TCBO & PGBO](https://github.com/anulum/fluctara/blob/main/docs/manual/theory/consciousness-gates.md): Fluctara implements two topological gating operators used as heuristic gates on session behaviour.
@@ -135,7 +135,7 @@
 - [Progress overview](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/progress.md): Open Progress from the Practice navigation or Discover after signing in.
 - [Evidence findings](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/evidence_findings.md): Open Evidence findings from Create & explore or Discover and sign in.
 - [Device Integration](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/devices.md): GET /api/v1/devices/catalog lists the device types.
-- [Protocol Reference](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/protocols.md): This page provides a practical reference for all entrainment protocols.
+- [Protocol Reference](https://github.com/anulum/fluctara/blob/main/docs/manual/userguide/protocols.md): Choose the operation for the result you need.
 
 ## Operations
 
@@ -156,8 +156,8 @@
 
 - [Tutorial: Binaural Beat Session](https://github.com/anulum/fluctara/blob/main/docs/manual/tutorials/binaural-session.md): This tutorial covers every aspect of generating and customising binaural beat audio, from basic generation through noise layering and spatial positioning.
 - [Tutorial: Closed-Loop Feedback](https://github.com/anulum/fluctara/blob/main/docs/manual/tutorials/closed-loop.md): This tutorial demonstrates real-time closed-loop entrainment — the system reads your biometrics and adapts the audio in response.
-- [Tutorial: Clinical Protocol Session](https://github.com/anulum/fluctara/blob/main/docs/manual/tutorials/clinical-protocol.md): This tutorial demonstrates running a clinically referenced protocol with outcome tracking and FHIR-compatible data export.
-- [Tutorial: SCPN Exploration](https://github.com/anulum/fluctara/blob/main/docs/manual/tutorials/scpn-exploration.md): This tutorial guides you through interacting with the 16-layer SCPN (Self-Consistent Phenomenological Network) physics engine — the theoretical core of Fluctara.
+- [Tutorial: Clinical Protocol Session](https://github.com/anulum/fluctara/blob/main/docs/manual/tutorials/clinical-protocol.md): Trace a synthetic gamma example from the catalogue to an outcome and its FHIR export.
+- [Tutorial: SCPN Exploration](https://github.com/anulum/fluctara/blob/main/docs/manual/tutorials/scpn-exploration.md): Follow the same 16 simulated oscillators from the first step to the phase ring and sound controls.
 
 ## Performance
 

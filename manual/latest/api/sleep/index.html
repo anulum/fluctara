@@ -6108,8 +6108,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Sleep, circadian and dream protocols documentation
@@ -6177,7 +6177,8 @@ N3/REM minute totals sum the minutes supplied for those labels, not detected sle
 <code>frequency_source: "editorial_catalogue"</code> identifies unvalidated tone choices in Hz.
 Historical dream frequencies remain <code>legacy_unknown</code>. <code>protocol</code> in a clock
 suggestion is <code>null</code>; no executable audio protocol is inferred.</p>
-<p>The historical <code>/cue</code> name records intent only: <code>cue_requests</code> increments,
+<p><code>POST /dreams/{session_id}/cue</code> records intent only.
+<code>cue_requests</code> increments,
 <code>cues_sent</code> and <code>lucidity_cues_sent</code> are zero, and <code>output_emitted</code> is false.
 No output transport is attached. Historical counters were not delivery receipts.</p>
 <h2 id="rest-operations">REST operations<a class="headerlink" href="#rest-operations" title="Permanent link">&para;</a></h2>

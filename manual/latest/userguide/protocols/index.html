@@ -4327,6 +4327,56 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Protocol-Specific Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#generating-wav-audio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generating WAV audio
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ans-selection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ANS selection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breath-pacer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breath pacer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#individual-alpha-frequency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Individual alpha frequency
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5357,6 +5407,56 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Protocol-Specific Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#generating-wav-audio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generating WAV audio
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ans-selection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ANS selection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breath-pacer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breath pacer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#individual-alpha-frequency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Individual alpha frequency
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5387,154 +5487,140 @@
 
 
 
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Protocol reference
+-->
+
 <h1 id="protocol-reference">Protocol Reference<a class="headerlink" href="#protocol-reference" title="Permanent link">&para;</a></h1>
-<p>This page provides a practical reference for all entrainment protocols. For the underlying science, see <a href="../../theory/clinical-protocols/">Clinical Protocols</a>.</p>
+<p>Choose the operation for the result you need. Recording a session, rendering
+audio and selecting a protocol are separate requests. Start with an
+authenticated test account. The examples use synthetic inputs.</p>
 <h2 id="protocol-overview">Protocol Overview<a class="headerlink" href="#protocol-overview" title="Permanent link">&para;</a></h2>
+<p>Use <code>GET /api/v1/protocols/types</code> to list built-in names. Inspect one with
+<code>GET /api/v1/protocols/info/gamma</code>. The catalogue describes a protocol.
+The length of a generated WAV comes from <code>duration_s</code> in the render request.</p>
 <table>
 <thead>
 <tr>
-<th>Protocol</th>
-<th>Target Hz</th>
-<th>Duration</th>
-<th>Device needed</th>
-<th>Primary use</th>
+<th>Goal</th>
+<th>Operation</th>
+<th>Result</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Gamma</td>
-<td>40</td>
-<td>60 min</td>
-<td>Optional</td>
-<td>Cognitive enhancement, Alzheimer's research</td>
+<td>Track a built-in protocol</td>
+<td><code>POST /api/v1/protocols/sessions/start</code></td>
+<td>Session record</td>
 </tr>
 <tr>
-<td>Vagus</td>
-<td>20</td>
-<td>30 min</td>
-<td>Optional</td>
-<td>Stress reduction, vagal tone</td>
+<td>Follow a template</td>
+<td><code>POST /api/v1/protocols/templates/{protocol_id}/session/start</code></td>
+<td>Guided session with steps</td>
 </tr>
 <tr>
-<td>HRV</td>
-<td>0.1</td>
-<td>20 min</td>
-<td>HR sensor</td>
-<td>Heart rate coherence training</td>
+<td>Create a gamma, vagus, HRV or tinnitus sound</td>
+<td><code>POST /api/v1/protocols/{gamma,vagus,hrv,tinnitus}/generate</code></td>
+<td>WAV audio</td>
 </tr>
 <tr>
-<td>Tinnitus</td>
-<td>Variable</td>
-<td>30 min</td>
-<td>Optional</td>
-<td>Tinnitus symptom management</td>
+<td>Select from autonomic nervous system (ANS) protocols</td>
+<td><code>POST /api/v1/protocols/ans/select</code></td>
+<td>Selection based on heart rate variability</td>
 </tr>
 <tr>
-<td>ANS</td>
-<td>Variable</td>
-<td>20 min</td>
-<td>HR sensor</td>
-<td>Autonomic nervous system balance</td>
+<td>Start a breathing pattern</td>
+<td><code>POST /api/v1/protocols/breath/start</code></td>
+<td>Breath pacer session</td>
 </tr>
 <tr>
-<td>Breath</td>
-<td>0.1</td>
-<td>15 min</td>
-<td>Optional</td>
-<td>Guided resonance breathing</td>
+<td>Estimate individual alpha frequency (IAF)</td>
+<td><code>POST /api/v1/protocols/iaf/estimate</code></td>
+<td>Estimate from a profile</td>
 </tr>
 <tr>
-<td>Chronotype</td>
-<td>Variable</td>
-<td>Variable</td>
-<td>None</td>
-<td>Session timing optimisation</td>
-</tr>
-<tr>
-<td>IAF</td>
-<td>Individual</td>
-<td>10 min</td>
-<td>EEG</td>
-<td>Individual alpha frequency calibration</td>
-</tr>
-<tr>
-<td>Cross-modal</td>
-<td>Variable</td>
-<td>Variable</td>
-<td>Multi-device</td>
-<td>Audio + visual + haptic entrainment</td>
+<td>Analyse an EEG recording</td>
+<td><code>POST /api/v1/protocols/iaf/from-eeg</code></td>
+<td>Estimate from a signal with confidence</td>
 </tr>
 </tbody>
 </table>
+<p>For chronotype, cross-modal timing and the evidence behind these protocols,
+see <a href="../../theory/clinical-protocols/">Clinical Protocols</a>.</p>
 <h2 id="starting-a-protocol">Starting a Protocol<a class="headerlink" href="#starting-a-protocol" title="Permanent link">&para;</a></h2>
-<p>All protocols follow the same API pattern:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Start with defaults</span>
-curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/protocols/<span class="o">{</span>protocol<span class="o">}</span>/start
-
-<span class="c1"># Start with custom duration</span>
-curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/protocols/<span class="o">{</span>protocol<span class="o">}</span>/start<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"duration_min": 30}'</span>
+<p>Send this JSON body to <code>POST /api/v1/protocols/sessions/start</code>. Save the
+returned <code>session_id</code>. This records the start time and any optional
+<code>config</code> object. Playback is a separate step.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"protocol_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gamma"</span><span class="p">}</span>
 </code></pre></div>
-<p>Replace <code>{protocol}</code> with: <code>gamma</code>, <code>vagus</code>, <code>hrv</code>, <code>tinnitus</code>, <code>ans</code>, <code>breath</code>.</p>
 <h2 id="managing-sessions">Managing Sessions<a class="headerlink" href="#managing-sessions" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><span class="c1"># List active sessions</span>
-curl<span class="w"> </span>http://localhost:8000/api/v1/protocols/sessions
-
-<span class="c1"># Get session details</span>
-curl<span class="w"> </span>http://localhost:8000/api/v1/protocols/session/<span class="o">{</span>session_id<span class="o">}</span>
-
-<span class="c1"># End a session early</span>
-curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/protocols/session/<span class="o">{</span>session_id<span class="o">}</span>/end
-</code></pre></div>
+<p>For a built-in protocol, use <code>GET /api/v1/protocols/sessions</code> to list
+your sessions, including stopped ones. Substitute the ID from the start
+response in <code>POST /api/v1/protocols/sessions/{session_id}/stop</code> to set
+<code>ended_at</code>.</p>
+<p>For a guided session, choose a template ID from
+<code>GET /api/v1/protocols/templates</code> and start it using the template path
+in the table. Use the resulting session ID with these singular paths.</p>
+<ul>
+<li><code>GET /api/v1/protocols/session/{session_id}</code> reads the current step.</li>
+<li><code>POST /api/v1/protocols/session/{session_id}/next</code> advances the session.</li>
+<li><code>POST /api/v1/protocols/session/{session_id}/stop</code> stops it.</li>
+</ul>
+<p>Keep the two kinds of session ID separate. A missing session or a session
+owned by another account returns HTTP 404.</p>
 <h2 id="protocol-specific-configuration">Protocol-Specific Configuration<a class="headerlink" href="#protocol-specific-configuration" title="Permanent link">&para;</a></h2>
-<p><strong>Tinnitus (requires tinnitus frequency):</strong></p>
-<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/protocols/tinnitus/start<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{</span>
-<span class="s1">    "method": "notched_music",</span>
-<span class="s1">    "tinnitus_hz": 6000,</span>
-<span class="s1">    "notch_width_hz": 500</span>
-<span class="s1">  }'</span>
+<h3 id="generating-wav-audio">Generating WAV audio<a class="headerlink" href="#generating-wav-audio" title="Permanent link">&para;</a></h3>
+<p>Choose one of the four generator names in the table. Set <code>Content-Type</code>
+to <code>application/json</code>. Send a fresh <code>Idempotency-Key</code> for each new render.
+Keep the same key and identical request body when retrying the same render.
+The <a href="../../api/audio/">audio API</a> explains admission, retries and receipts.</p>
+<p>For example, send the following body to
+<code>POST /api/v1/protocols/tinnitus/generate</code> to render a one-second test file.
+The two frequency fields are in hertz.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"duration_s"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"protocol"</span><span class="p">:</span><span class="w"> </span><span class="s2">"notched_music"</span><span class="p">,</span><span class="w"> </span><span class="nt">"tinnitus_frequency"</span><span class="p">:</span><span class="w"> </span><span class="mi">6000</span><span class="p">,</span><span class="w"> </span><span class="nt">"notch_width"</span><span class="p">:</span><span class="w"> </span><span class="mi">500</span><span class="p">}</span>
 </code></pre></div>
-<p>Methods: <code>notched_music</code>, <code>residual_inhibition</code>, <code>masking</code>. <code>neuromodulation</code> is refused with 422 and its reason: no cited protocol for sound aimed at the tinnitus pitch has been approved (since 2026-11-25).</p>
-<p><strong>ANS (requires mode selection):</strong></p>
-<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/protocols/ans/start<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"mode": "parasympathetic"}'</span>
+<p>The available sounds are <code>notched_music</code>, <code>residual_inhibition</code> and
+<code>masking</code>. The withdrawn <code>neuromodulation</code> option returns HTTP 422.
+See the <a href="../../api/protocols/">protocol API</a> for the fields of each generator.</p>
+<h3 id="ans-selection">ANS selection<a class="headerlink" href="#ans-selection" title="Permanent link">&para;</a></h3>
+<p><code>GET /api/v1/protocols/ans/protocols</code> lists the available modes.
+<code>POST /api/v1/protocols/ans/select</code> requires the account's explicit
+<code>PUR-BIOMETRIC</code> choice even for a single calculation. It uses four
+heart rate variability measurements. The example values below are
+synthetic. The selection does not start a session.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"rmssd_ms"</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span><span class="p">,</span><span class="w"> </span><span class="nt">"sdnn_ms"</span><span class="p">:</span><span class="w"> </span><span class="mi">55</span><span class="p">,</span><span class="w"> </span><span class="nt">"lf_power"</span><span class="p">:</span><span class="w"> </span><span class="mi">240</span><span class="p">,</span><span class="w"> </span><span class="nt">"hf_power"</span><span class="p">:</span><span class="w"> </span><span class="mi">200</span><span class="p">}</span>
 </code></pre></div>
-<p>Modes: <code>parasympathetic</code>, <code>sympathetic</code>, <code>balanced</code>, <code>vagal_tone</code>, <code>stress_recovery</code>.</p>
-<p><strong>Breath pacer (custom breathing rate):</strong></p>
-<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/protocols/breath/start<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{</span>
-<span class="s1">    "breaths_per_minute": 6.0,</span>
-<span class="s1">    "inhale_ratio": 0.4,</span>
-<span class="s1">    "exhale_ratio": 0.6</span>
-<span class="s1">  }'</span>
+<h3 id="breath-pacer">Breath pacer<a class="headerlink" href="#breath-pacer" title="Permanent link">&para;</a></h3>
+<p>Choose a pattern from <code>GET /api/v1/protocols/breath/patterns</code>.
+To start that pattern send its identifier to
+<code>POST /api/v1/protocols/breath/start</code>. The catalogue defines the phase lengths.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"coherence"</span><span class="p">}</span>
 </code></pre></div>
-<p><strong>IAF calibration (requires EEG):</strong></p>
-<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/protocols/iaf/calibrate<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"duration_s": 60, "eyes": "closed"}'</span>
+<h3 id="individual-alpha-frequency">Individual alpha frequency<a class="headerlink" href="#individual-alpha-frequency" title="Permanent link">&para;</a></h3>
+<p>For a profile estimate, send the following example to
+<code>POST /api/v1/protocols/iaf/estimate</code>. The answer includes <code>iaf_hz</code>,
+<code>bands</code> and <code>recommendation</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"age"</span><span class="p">:</span><span class="w"> </span><span class="mi">35</span><span class="p">,</span><span class="w"> </span><span class="nt">"cognitive_state"</span><span class="p">:</span><span class="w"> </span><span class="s2">"resting"</span><span class="p">}</span>
 </code></pre></div>
-<p>Returns the detected peak alpha frequency for the individual user.</p>
+<p>To analyse a recording, use <code>POST /api/v1/protocols/iaf/from-eeg</code>.
+Supply an array of numeric samples as <code>signal</code> and its rate in hertz as
+<code>sample_rate</code>. This also requires <code>PUR-BIOMETRIC</code>. Check <code>confidence</code>
+alongside <code>iaf_hz</code> and <code>bands</code>.</p>
 <h2 id="session-design-guide">Session Design Guide<a class="headerlink" href="#session-design-guide" title="Permanent link">&para;</a></h2>
-<p><strong>Morning focus protocol:</strong></p>
-<ol>
-<li>Breath pacer (5 min, 6 bpm) — parasympathetic activation</li>
-<li>Alpha entrainment (10 min, IAF) — calm alertness</li>
-<li>Beta entrainment (15 min, 16 Hz) — active focus</li>
-</ol>
-<p><strong>Evening wind-down:</strong></p>
-<ol>
-<li>Alpha entrainment (10 min) — transition from work</li>
-<li>Theta entrainment (10 min, 6 Hz) — deep relaxation</li>
-<li>Delta entrainment (10 min, 2 Hz) — sleep preparation</li>
-</ol>
-<p><strong>Clinical session:</strong></p>
-<ol>
-<li>HRV coherence training (10 min) — establish baseline coherence</li>
-<li>Gamma protocol (60 min) — clinical stimulation</li>
-<li>Post-session PHQ-9 assessment</li>
-</ol>
-<p>See <a href="../../tutorials/clinical-protocol/">Tutorial: Clinical Protocol Session</a> for the full clinical workflow.</p>
+<p>Test the steps separately. Inspect a protocol, render a short file,
+then start and stop a session record. Check the receipt for the render
+and the end time of the record. Neither one establishes whether someone
+listened or what effect the sound had.</p>
+<p><a href="../../tutorials/clinical-protocol/">Tutorial: Clinical Protocol Session</a>
+shows how to keep these records separate from a reported outcome.</p>
+<p>See <a href="../arsis/">ARSIS editorial listening</a> for playback controls,
+preferences and recovery after an interrupted save.</p>
 
 
 

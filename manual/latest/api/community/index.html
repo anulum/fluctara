@@ -5545,6 +5545,16 @@
 
 
 
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Community accounts and group sessions
+-->
+
 <h1 id="community-social">Community &amp; Social<a class="headerlink" href="#community-social" title="Permanent link">&para;</a></h1>
 <p><strong>Module:</strong> <code>src/fluctara/api/v1/community.py</code> <strong>Prefix:</strong> <code>/api/v1/community</code></p>
 <p>Social features: user profiles with badges, protocol marketplace, group entrainment sessions, and community challenges. All endpoints are backed by the <code>ORMCommunityStore</code>.</p>
@@ -5663,7 +5673,7 @@
 <tr>
 <td>POST</td>
 <td><code>/marketplace/{protocol_id}/download</code></td>
-<td>Query params</td>
+<td>---</td>
 <td>Download a protocol the caller may see, once per account for the count: a repeated download by the same account returns the protocol and adds nothing. 404 if not found or hidden.</td>
 </tr>
 <tr>
@@ -5680,9 +5690,9 @@
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/marketplace/user/{user_id}/library</code></td>
+<td><code>/marketplace/user/library</code></td>
 <td>---</td>
-<td>List all protocols a user has downloaded to their library.</td>
+<td>List the signed-in account's downloaded protocols.</td>
 </tr>
 </tbody>
 </table>
@@ -5690,7 +5700,6 @@
 <h3 id="request-models_1">Request Models<a class="headerlink" href="#request-models_1" title="Permanent link">&para;</a></h3>
 <p><strong>ShareProtocolRequest:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"creator_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_42"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"creator_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Alice"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Deep Focus Alpha"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"30-minute alpha entrainment for deep work"</span><span class="p">,</span>
@@ -5816,19 +5825,19 @@
 <td>POST</td>
 <td><code>/challenges</code></td>
 <td><code>CreateChallengeRequest</code></td>
-<td>Create a community challenge. Provide <code>creator_id</code>, <code>title</code>, <code>description</code>, <code>challenge_type</code> (<code>"streak"</code>, <code>"total"</code>, <code>"improvement"</code>), <code>goal_value</code>, <code>start_date</code>, <code>end_date</code>, and <code>rewards</code> list.</td>
+<td>Create a challenge for the signed-in account. The <code>challenge_type</code> can be <code>streak</code>, <code>duration</code>, <code>goal_completion</code>, <code>consistency</code> or <code>exploration</code>. Only <code>title</code> is required.</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/challenges/{challenge_id}/join</code></td>
-<td><code>JoinChallengeRequest</code></td>
-<td>Join a challenge. Provide <code>user_id</code>. 404 if the challenge does not exist.</td>
+<td>---</td>
+<td>Enrol the caller without a request body. A missing challenge returns HTTP 404.</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/challenges/{challenge_id}/progress</code></td>
 <td><code>UpdateProgressRequest</code></td>
-<td>Update progress toward a challenge goal. Provide <code>user_id</code> and <code>value</code> (the increment). 404 if the challenge or participant is not found.</td>
+<td>Increase the caller's progress by a positive, finite <code>value</code>. A missing challenge or participant returns HTTP 404.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -5838,16 +5847,15 @@
 </tr>
 <tr>
 <td>GET</td>
-<td><code>/challenges/user/{user_id}</code></td>
+<td><code>/challenges/user</code></td>
 <td>---</td>
-<td>List all challenges a user has joined, with progress.</td>
+<td>List the signed-in account's challenges and progress.</td>
 </tr>
 </tbody>
 </table>
 <h3 id="request-models_3">Request Models<a class="headerlink" href="#request-models_3" title="Permanent link">&para;</a></h3>
 <p><strong>CreateChallengeRequest:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"creator_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_42"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"7-Day Meditation Streak"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Meditate every day for a week"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"challenge_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"streak"</span><span class="p">,</span>
@@ -5859,7 +5867,6 @@
 </code></pre></div>
 <p><strong>UpdateProgressRequest:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"user_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_42"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"value"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span>
 <span class="p">}</span>
 </code></pre></div>

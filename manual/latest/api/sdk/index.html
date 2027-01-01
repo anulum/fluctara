@@ -5524,8 +5524,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — sdk documentation
@@ -5542,7 +5542,8 @@ Fluctara — sdk documentation
 <li>each record is owned by the account that registered its organisation, and another account's records answer 404;</li>
 <li>rows are sealed at rest (AES-GCM) when <code>FLUCTARA_PHI_ENCRYPTION_KEY</code> is set, and PHI writes fail closed in production without it;</li>
 <li>licence caps (clinicians, patients) are taken atomically, so concurrent requests cannot exceed them;</li>
-<li>replacing a licence (<code>/license/upgrade</code>) stops the old key validating at once;</li>
+<li><code>POST /organizations/{org_id}/license/upgrade</code>
+  replaces the licence and immediately invalidates the old key.</li>
 <li>account export and erasure cover the records through the rights component <code>CMP-GENERIC</code> (manifest <code>2026-11-26.1</code>), without the licence key in the export.</li>
 </ul>
 <h3 id="sdk-admin">SDK Admin<a class="headerlink" href="#sdk-admin" title="Permanent link">&para;</a></h3>

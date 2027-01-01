@@ -5499,6 +5499,16 @@
 
 
 
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Privacy and notifications
+-->
+
 <h1 id="privacy-notifications">Privacy &amp; Notifications<a class="headerlink" href="#privacy-notifications" title="Permanent link">&para;</a></h1>
 <p>This page covers the privacy-rights API and the notification delivery system. The controls described here support privacy operations; they are not, by themselves, a certification of legal compliance.</p>
 <h2 id="privacy-consent-management">Privacy &amp; Consent Management<a class="headerlink" href="#privacy-consent-management" title="Permanent link">&para;</a></h2>
@@ -5563,10 +5573,22 @@
 <td>Create or replay an idempotent access, portability, or erasure job. Purpose-specific and operator operations are rejected in favour of dedicated or future reviewed workflows.</td>
 </tr>
 <tr>
-<td>GET/POST/GET</td>
-<td><code>/rights/jobs/{job_id}</code>, <code>.../run</code>, <code>.../receipt</code></td>
+<td>GET</td>
+<td><code>/rights/jobs/{job_id}</code></td>
 <td>---</td>
-<td>Inspect, execute, or retrieve the value-free receipt for an owned job. Another user receives 404 rather than cross-account state.</td>
+<td>Inspect one of the signed-in account's jobs. Another account's job returns HTTP 404.</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/rights/jobs/{job_id}/run</code></td>
+<td>---</td>
+<td>Execute a pending job owned by the signed-in account.</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/rights/jobs/{job_id}/receipt</code></td>
+<td>---</td>
+<td>Retrieve the immutable, value-free receipt for a completed job. A missing receipt returns HTTP 404.</td>
 </tr>
 <tr>
 <td>GET</td>

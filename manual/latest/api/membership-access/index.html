@@ -5502,8 +5502,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — membership access documentation
@@ -5554,8 +5554,10 @@ A <code>tier</code> query parameter does not change the caller's rights.</p>
 This projection adds no new pricing, administrative role or hardware
 qualification. The routes of a paid item check the plan themselves; see
 <a href="../enterprise/#paid-routes">Paid routes</a>.
-The older <code>/check/feature</code> and <code>/check/path</code> endpoints compare supplied catalogue
-tiers; they are not authenticated-caller entitlement projections.</p>
+The older catalogue checks use the supplied tier, which defaults to <code>FREE</code>.
+<code>GET /api/v1/membership/check/feature/{feature}</code> needs the feature name in the path.
+<code>GET /api/v1/membership/check/path</code> needs a decoded path in the <code>path</code> query
+parameter. For the signed-in account’s rights, use <code>GET /api/v1/membership/access</code>.</p>
 <p>The UI retains membership information only in memory, discards obsolete account/route
 responses, and rechecks on navigation, window focus, reconnection, paid expiry and
 the versioned projection’s server-provided freshness boundary.

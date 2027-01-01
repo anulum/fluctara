@@ -6070,8 +6070,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — websockets documentation
@@ -6318,7 +6318,7 @@ endpoint, including a JSON boolean for <code>allow_unqualified_device</code>.</p
 <tr>
 <td><code>ingest_frame</code></td>
 <td><code>{"action": "ingest_frame", "frame": {...}}</code></td>
-<td>Validates a canonical <code>fluctara.frame.v1</code> <code>SignalFrame</code> (<code>1–4000 Hz</code>), runs <code>AcquisitionMonitor</code> + <code>ControlTrustGate</code> + <code>SensorBusRouter</code>, and responds with <code>{"type": "frame_ingested", "admitted": ..., "projection": ..., "adaptation": ...}</code>.</td>
+<td>Validates a canonical <code>fluctara.frame.v1</code> <code>SignalFrame</code> (<code>1–4000 Hz</code>), runs <code>AcquisitionMonitor</code> + <code>ControlTrustGate</code> + <code>SensorBusRouter</code> (an invalid channel that the loop does not read switches off only itself), and responds with <code>{"type": "frame_ingested", "admitted": ..., "projection": ..., "adaptation": ...}</code>.</td>
 </tr>
 <tr>
 <td><code>configure_sensor_bus</code></td>
@@ -6515,6 +6515,12 @@ the names, so give a sensor the same <code>stream_id</code> each time.</p>
 <p>Supported <code>goal</code> values: <code>relax</code>, <code>focus</code>, <code>sleep</code>, <code>meditate</code>, <code>create</code>, <code>flow</code>.</p>
 <h2 id="wsscpn">/ws/scpn<a class="headerlink" href="#wsscpn" title="Permanent link">&para;</a></h2>
 <p>Real-time UPDE (Universal Phase Dynamics Equation) evolution streaming. The client initializes an SCPN bridge, then steps the simulation forward and receives phase snapshots and audio parameter mappings.</p>
+<p>The classic <code>init</code> command requires <code>fluctara_engine</code> on the server.
+On success the server sends <code>initialized</code>. Without the extension
+it sends <code>type</code> equal to <code>error</code>, <code>code</code> equal to
+<code>scpn_engine_unavailable</code> and an explanation in <code>msg</code>. Display the
+message and stop the simulation controls. The server keeps the socket
+open and leaves any active compiled programme in place.</p>
 <p>For the theory behind SCPN, see <a href="../../theory/scpn/">SCPN — Self-Consistent Phenomenological Network</a>.</p>
 <h3 id="actions_5">Actions<a class="headerlink" href="#actions_5" title="Permanent link">&para;</a></h3>
 <table>
@@ -6528,13 +6534,13 @@ the names, so give a sensor the same <code>stream_id</code> each time.</p>
 <tbody>
 <tr>
 <td><code>init</code></td>
-<td><div id="cb1" class="sourceCode"><br>``` sourceCode<br>{<br>  "action": "init",<br>  "dt": 0.01,<br>  "field_pressure": 0.1,<br>  "noise_amplitude": 0.05<br>}<br></div></td>
-<td><code>{"type": "initialized"}</code></td>
+<td><code>{"action": "init", "dt": 0.01, "field_pressure": 0.1, "noise_amplitude": 0.05}</code></td>
+<td><code>{"type": "initialized"}</code> on success.</td>
 </tr>
 <tr>
 <td><code>step</code></td>
 <td><code>{"action": "step", "n_steps": 10}</code></td>
-<td><code>{"type": "upde_snapshot", "data": {...}}</code> with the 16-layer phase vector and coupling matrix, followed by <code>{"type": "audio_mapping", "data": {...}}</code> with the derived audio parameters (carrier frequencies, beat frequencies, amplitude envelope).</td>
+<td><code>upde_snapshot</code> with the 16 phases under <code>data.theta</code>, then <code>audio_mapping</code> with the current sound parameters.</td>
 </tr>
 <tr>
 <td><code>run</code></td>
@@ -6544,7 +6550,7 @@ the names, so give a sensor the same <code>stream_id</code> each time.</p>
 <tr>
 <td><code>sec</code></td>
 <td><code>{"action": "sec", "dt": 0.01}</code></td>
-<td><code>{"type": "sec_snapshot", "data": {...}}</code> with the Spectral Entropy of Coherence evaluation.</td>
+<td><code>{"type": "sec_snapshot", "data": {...}}</code> with the SEC functional and its change between evaluations.</td>
 </tr>
 <tr>
 <td><code>audio</code></td>
@@ -6558,19 +6564,25 @@ the names, so give a sensor the same <code>stream_id</code> each time.</p>
 </tr>
 </tbody>
 </table>
-<p>All actions except <code>init</code> and <code>reset</code> return <code>{"type": "error", "msg": "not initialized"}</code> if <code>init</code> has not been called.</p>
+<p>For classic <code>step</code> requests, read <code>upde_snapshot</code> followed by
+<code>audio_mapping</code>. Read the extra topology reply only when requested.
+For <code>run</code>, read snapshots until <code>run_complete</code>. The final frame
+contains <code>audio_mapping</code>. A compiled programme sends
+<code>compiled_snapshot</code> in place of <code>upde_snapshot</code>. If any operation
+returns <code>error</code>, handle <code>msg</code> before waiting for more frames.</p>
 <h3 id="upde-snapshot-data">UPDE snapshot data<a class="headerlink" href="#upde-snapshot-data" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code>{
-  "type": "upde_snapshot",
-  "data": {
-    "t": 1.0,
-    "phases": [0.12, 1.57, 3.14, ...],
-    "frequencies": [4.0, 8.0, 10.0, ...],
-    "order_parameter": 0.73,
-    "mean_field": 0.45
-  }
-}
-</code></pre></div>
+<p>The classic snapshot has four fields under <code>data</code>.</p>
+<ul>
+<li><code>theta</code> holds 16 layer angles in radians.</li>
+<li><code>t</code> measures elapsed simulation time in seconds.</li>
+<li><code>r_global</code> gives the Kuramoto order parameter from zero to one.</li>
+<li><code>step_count</code> counts integration steps, including earlier advances.</li>
+</ul>
+<p>Each <code>run</code> snapshot covers at most <code>emit_every</code> steps. The final
+batch can be shorter. Send <code>step</code>, <code>run</code>, <code>sec</code> or <code>audio</code>
+only after a successful <code>init</code> or <code>compile</code>. On a fresh socket
+without a solver these actions return <code>error</code> with <code>msg</code> equal
+to <code>not initialized</code>.</p>
 <h2 id="wsssgf">/ws/ssgf<a class="headerlink" href="#wsssgf" title="Permanent link">&para;</a></h2>
 <p>The Spectral Sampling Gradient Field streams an experimental compiled 16-layer
 simulation. PGBO means Phase–Geometry Bridge Operator. Logs expose spectral,
@@ -6656,6 +6668,12 @@ numerical observables in this twelve-field log are dimensionless model values.</
 other numbers/flags represent the simulation, not measured biological effects.</p>
 <h2 id="wsnotifications">/ws/notifications<a class="headerlink" href="#wsnotifications" title="Permanent link">&para;</a></h2>
 <p>Authenticated clients can read and update their durable inbox. Subscribe to receive live notifications on the connection. The server sends live events to the account's subscriptions on its own worker and relays them to other workers when Redis is configured.</p>
+<p>A notification's <code>context</code> and the <code>metadata</code> of a direct send must
+contain only finite numbers, including in nested objects and lists.
+The socket returns an <code>error</code> frame and stays open. The v1 and v3
+HTTP send routes return 422. No notification is stored or delivered
+on refusal. In earlier messages each non-finite number is read as
+<code>null</code> without changing the stored record or its other fields.</p>
 <p>The socket and REST API share the same database inbox, alert rules and
 preferences. For direct sends and alerts, <code>NotificationCenter</code> renders the
 message without adding it to its local inbox. Enabled channels and muted
@@ -6736,6 +6754,11 @@ to <code>none</code> remains available without a grant.</p>
 <p><strong>Who sees a score (since 2026-11-22).</strong> Each participant chooses with the <code>share</code> action (or <code>POST /api/v1/sessions/group/rooms/{room_id}/share</code>) whom their own score goes to: <code>none</code> (the default — nobody else), <code>aggregate</code> (only into the group average), <code>host</code> (the host) or <code>room</code> (every member). Anything but <code>none</code> needs the same choice. A score is a number from 0 to 100 (the session EVS scale); anything else answers <code>{"type": "error", "msg": "evs_score must be a number from 0 to 100"}</code> and stores nothing. An <code>evs_update</code> reaches the sender and whom they share with; the other members get <code>{"type": "group_update", "group_avg": …}</code> instead, only when the sender's score counts towards the average, meets a band the room was not told of yet (whoever released it — a read, a share change or a private member's score), and there is an average for them — an update from a participant who shares with nobody reaches nobody else, and nobody is told of each update. The <strong>group average</strong> is taken over the participants who share at all and have a score, exists from <strong>three</strong> of them, and is withheld from a viewer for whom exactly one of those scores is hidden (the viewer could otherwise subtract the scores they see and read that one off). <strong>Since 2026-11-23 it is never exact:</strong> it is released at most once per 30-second tick of the server clock, rounded to 5 points (62.4 → 60, 62.5 → 65), and after any change in who shares or with whom, one whole tick passes before the new set's first band. A band that covered a score no longer shared (its owner left, chose <code>none</code> or withdrew the choice) is dropped at once; a band is also withheld while fewer than three share now, or when exactly one sharer is hidden from the viewer either among those sharing now or in the set the band was released over. A read releases a band that is due, so no event is needed. The same rules apply to <code>status</code> (each member's roster: a score only where shared, the viewer's own <code>share</code>), <code>session_ended</code> and the REST room read and <code>GET …/rooms/{room_id}/evs</code>. Scores never cross the Redis backplane: other workers receive a score-free signal and read the room themselves.</p>
 <p><strong>Self-report (since 2026-11-23).</strong> A participant may also say how they feel: <code>calm</code> and <code>alert</code>, whole numbers from 1 to 5, during the session (<code>feeling</code>, not after the end) and in a check-in (<code>POST /api/v1/sessions/group/rooms/{room_id}/checkin</code> with <code>calm</code>, <code>alert</code> and a <code>note</code> of at most 280 characters once trimmed; while the room runs, is paused or after it ended; a waiting room answers <code>{"checked_in": false}</code>). This is not scored from a body signal, so it needs no biometric choice and a withdrawal of that choice leaves it alone. It has its <strong>own</strong> scope, <code>self_report_share</code> (<code>none</code> by default, <code>aggregate</code>, <code>host</code>, <code>room</code>; socket action <code>self_report_share</code> or <code>POST …/rooms/{room_id}/self-report-share</code>): calm and alert reach whom it says, exactly like a score; the <strong>note</strong> reaches only its writer and — under <code>host</code> or <code>room</code> — the host, never other members and never an aggregate. Calm and alert averages follow the score's rules (three sharers, the one-hidden rule, a 30-second tick, one whole tick after a change) in <strong>0.5-point</strong> bands: <code>status</code> carries <code>group_calm</code> and <code>group_alert</code>; a report reaches whom it is shared with as <code>{"type": "feeling_update", "user_id": …, "calm": …, "alert": …, "group_calm": …, "group_alert": …}</code>, the others get <code>{"type": "group_feeling", "group_calm": …, "group_alert": …}</code> only when a sharer's report of that value meets a band the room was not told of yet. A check-in with only a note tells no socket that it was written. Rosters (<code>status</code>, the REST room read) carry <code>calm</code>, <code>alert</code> and <code>note</code> where visible (else <code>null</code>), and the viewer's own row its <code>self_report_share</code>. Leaving gives the self-report up with the seat. <strong>Synchrony (since 2026-11-23).</strong> How together the room is: while a participant shares their score (any scope but <code>none</code>), each tick's last score enters a ring of their last ten ticks (shown to nobody else — only the participant's own data export holds it; cleared at once when they choose <code>none</code>, withdraw the biometric choice or leave). The <strong>synchrony index</strong> is the mean Pearson correlation of every pair of sharers over the ticks both have (at least six, neither series flat); only sharers in such a pair take part, and only they count for the one-hidden rule. It is released like the average — from three sharers taking part, under the one-hidden rule, a whole tick after the set changes — in tenths from −1 to 1: <code>group_sync</code> in <code>status</code> and in the host's responses, and <code>{"type": "group_sync", "group_sync": …}</code> to the viewers who may have it when a sharer's score meets a band the room was not told of yet. It appears after about three to four minutes of shared scores. <strong>History and deletion (since 2026-11-23).</strong> <code>GET /api/v1/sessions/group/history</code> lists the ended rooms the caller hosted or sits in, newest first: protocol, start, end, member count, the caller's own seat (or <code>null</code> for a host without one) and the bands the caller may receive now, from the room's live state — never another member's values. Rooms stay until their <strong>host deletes</strong> them (owner decision 2026-11-23): <code>DELETE …/rooms/{room_id}</code> (host only; a waiting or ended room — end a running one first) removes the room whole with its join code and invitations, answers <code>{"deleted": true}</code> (else <code>false</code>) and tells connected members <code>{"type": "room_deleted", "room_id": …}</code>. A member removes their own part of an ended room with <code>POST …/rooms/{room_id}/leave</code>; it then leaves their history. The host reads the room's responses in one place with <code>GET …/rooms/{room_id}/responses</code> (host only; anyone else gets the not-found body): every participant as shared with the host — score, calm, alert and note where the host may see them, else <code>null</code> — the released <code>group_avg</code>, <code>group_sync</code>, <code>group_calm</code> and <code>group_alert</code> (a read releases a band that is due) and the room's status and timing; the latest values only.</p>
 <h3 id="actions_8">Actions<a class="headerlink" href="#actions_8" title="Permanent link">&para;</a></h3>
+<p><code>create</code> accepts a text <code>protocol_id</code> or <code>null</code>. A chat message needs non-empty
+<code>text</code> of type string. A bad value returns an error to the sender and leaves the
+room unchanged. Older rooms with a non-text protocol show <code>null</code> until the host
+sets a protocol. A <code>ping</code> with a <code>t0</code> outside the finite range of a double still
+gets a <code>pong</code> with <code>t0</code> set to <code>null</code>.</p>
 <table>
 <thead>
 <tr>
@@ -6880,39 +6903,35 @@ input/model contract, result fields, limits and recovery behaviour.</p>
 one request. Results identify <code>fluctara.cymatics.v2</code> and their implementation;
 trace/spectrum disclose supplied versus generated sources. Missing spectrum
 input refuses; explicit silence has no peak. Fixed errors leave valid
-configuration usable. Text JSON is bounded to 8 MiB, expiry/revocation closes
-with 1008 and no caller input or exception text is reflected.</p>
+configuration usable. Text JSON is bounded to 8 MiB and a longer message closes
+with 1009. Expired access closes with 4401 when the next message arrives, and with
+1008 when it ends during a study; a revoked session closes with 1008. No caller
+input or exception text is reflected.</p>
 <h2 id="connection-example">Connection Example<a class="headerlink" href="#connection-example" title="Permanent link">&para;</a></h2>
-<p>A minimal Python client using the <code>websockets</code> library:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">websockets</span>
+<p>Open an authenticated <code>websockets</code> connection to <code>/ws/scpn</code> with
+Pro access. Pass it to <code>samples, audio = await run_scpn(ws)</code>.
+The last value of <code>samples[-1]["step_count"]</code> should be 100.
+The function stops on an error frame, including a request for
+membership or a missing native engine.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 
 
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
-    <span class="k">async</span> <span class="k">with</span> <span class="n">websockets</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s2">"ws://localhost:8000/ws/scpn"</span><span class="p">)</span> <span class="k">as</span> <span class="n">ws</span><span class="p">:</span>
-        <span class="c1"># Initialize</span>
-        <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"init"</span><span class="p">,</span> <span class="s2">"dt"</span><span class="p">:</span> <span class="mf">0.01</span><span class="p">}))</span>
-        <span class="nb">print</span><span class="p">(</span><span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">())</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">run_scpn</span><span class="p">(</span><span class="n">ws</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Collect ten native snapshots and the final audio mapping."""</span>
+    <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"init"</span><span class="p">,</span> <span class="s2">"dt"</span><span class="p">:</span> <span class="mf">0.01</span><span class="p">}))</span>
+    <span class="n">reply</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">())</span>
+    <span class="k">if</span> <span class="n">reply</span> <span class="o">!=</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"initialized"</span><span class="p">}:</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="n">reply</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"msg"</span><span class="p">,</span> <span class="n">reply</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]))</span>
 
-        <span class="c1"># Run 100 steps, emit every 10</span>
-        <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span>
-            <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span>
-                <span class="p">{</span>
-                    <span class="s2">"action"</span><span class="p">:</span> <span class="s2">"run"</span><span class="p">,</span>
-                    <span class="s2">"n_steps"</span><span class="p">:</span> <span class="mi">100</span><span class="p">,</span>
-                    <span class="s2">"emit_every"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span>
-                <span class="p">}</span>
-            <span class="p">)</span>
-        <span class="p">)</span>
-        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
-            <span class="n">msg</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">())</span>
-            <span class="nb">print</span><span class="p">(</span><span class="n">msg</span><span class="p">[</span><span class="s2">"type"</span><span class="p">],</span> <span class="n">end</span><span class="o">=</span><span class="s2">" "</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">msg</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"run_complete"</span><span class="p">:</span>
-                <span class="k">break</span>
-
-
-<span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
+    <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"run"</span><span class="p">,</span> <span class="s2">"n_steps"</span><span class="p">:</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">"emit_every"</span><span class="p">:</span> <span class="mi">10</span><span class="p">}))</span>
+    <span class="n">samples</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="n">frame</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">frame</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"run_complete"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">samples</span><span class="p">,</span> <span class="n">frame</span><span class="p">[</span><span class="s2">"audio_mapping"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">frame</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"upde_snapshot"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="n">frame</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"msg"</span><span class="p">,</span> <span class="n">frame</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]))</span>
+        <span class="n">samples</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">frame</span><span class="p">[</span><span class="s2">"data"</span><span class="p">])</span>
 </code></pre></div>
 
 

@@ -5368,8 +5368,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Native signal contracts
@@ -5389,11 +5389,11 @@ Fluctara — Native signal contracts
 <tbody>
 <tr>
 <td><code>fluctara-types</code></td>
-<td>Shared types, error definitions, and configuration structs used by all other crates. Owns frame, capability, qualification, delivery, evidence-graph, adapter replay-conformance, device-bench, privacy-sovereign edge-runtime and smartwatch edge-sync wire contracts.</td>
+<td>Shared types, error definitions, and configuration structs that cross the boundary to Python. Owns frame, capability, qualification, delivery, evidence-graph, adapter replay-conformance, device-bench, privacy-sovereign edge-runtime and smartwatch edge-sync wire contracts.</td>
 </tr>
 <tr>
 <td><code>fluctara-core</code></td>
-<td>Scoring engine, token gating, and safety kernel. Provides the foundational computation primitives that other crates depend on.</td>
+<td>Scoring engine, token gating, and safety kernel.</td>
 </tr>
 <tr>
 <td><code>fluctara-physics</code></td>
@@ -5448,39 +5448,57 @@ Fluctara — Native signal contracts
 <td>The one process-wide ONNX Runtime environment. <code>ort</code> allows one environment per process and has no public accessor for it, so the audio and LLM engines build every session on the environment this crate creates once. On x86-64 the shared accessor checks for AVX2 before entering the runtime and caches a refusal on unsupported hosts. Audio reports the model as unavailable, the language facade uses its fallback and configured biosignal sessions return an error.</td>
 </tr>
 <tr>
+<td><code>fluctara-dsp-core</code></td>
+<td>Allocation-free <code>no_std</code> DSP kernels shared by the audio, signal, physics, closed-loop and browser crates.</td>
+</tr>
+<tr>
+<td><code>fluctara-protocols</code></td>
+<td>Protocol computation: phase-locked loop, breath analysis, individual alpha frequency detection and phase-amplitude coupling.</td>
+</tr>
+<tr>
+<td><code>fluctara-analytics</code></td>
+<td>Deterministic analytics: correlation, distributions, differential-privacy helpers, federated aggregation, sensor fusion, temporal summaries and wellness scores.</td>
+</tr>
+<tr>
+<td><code>fluctara-host-core</code></td>
+<td>Native host core for desktop and mobile: a versioned C99 ABI and UniFFI bindings for Swift, Kotlin and Python. See <a href="../../api/closedloop/#native-host-core-fluctara-host-core">Native Host Core</a>.</td>
+</tr>
+<tr>
 <td><code>fluctara-python</code></td>
 <td>PyO3 bindings: exposes selected crate functions to Python via <code>maturin</code>. A narrow top-level initializer delegates registration to cohesive engine, physics, audio, signal/control, protocol, intelligence, scientific/analytics, and sonification modules. This is the only crate with I/O — it handles the Python ↔ Rust serialisation boundary.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="dependency-graph">Dependency Graph<a class="headerlink" href="#dependency-graph" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code>fluctara-python ─┬── fluctara-physics ────── fluctara-types
-                 ├── fluctara-signal ─────── num-complex
-                 ├── fluctara-audio ──────── fluctara-onnx (feature native) ── ort
-                 ├── fluctara-entrainment (standard library only)
-                 ├── fluctara-evs ─────────┬─ fluctara-signal
-                 │                         └─ fluctara-types
-                 ├── fluctara-ssgf ────────┬─ fluctara-physics
-                 │                         └─ fluctara-types
-                 ├── fluctara-consciousness ── fluctara-types
-                 ├── fluctara-closedloop ──┬─ fluctara-signal
-                 │                         ├─ fluctara-entrainment
-                 │                         └─ fluctara-types
-                 ├── fluctara-sc ──────────── fluctara-types
-                 ├── fluctara-llm ─────────┬─ fluctara-types
-                 │                         └─ fluctara-onnx ── ort
-                 └── fluctara-core ────────── fluctara-types
-
-fluctara-wasm ──────┬── fluctara-audio
-                    ├── fluctara-closedloop
-                    ├── fluctara-dsp-core
-                    ├── fluctara-physics
-                    └── fluctara-signal
-
-fluctara-worklet-wasm ──┬── fluctara-closedloop
-                        └── fluctara-signal
+<p>Each crate and the crates of this workspace that it uses directly:</p>
+<div class="highlight"><pre><span></span><code>fluctara-analytics     -&gt; fluctara-dsp-core
+fluctara-audio         -&gt; fluctara-dsp-core, fluctara-onnx
+fluctara-closedloop    -&gt; fluctara-dsp-core, fluctara-physics, fluctara-signal
+fluctara-consciousness -&gt; (none)
+fluctara-core          -&gt; fluctara-types
+fluctara-dsp-core      -&gt; (none)
+fluctara-entrainment   -&gt; (none)
+fluctara-evs           -&gt; fluctara-signal
+fluctara-host-core     -&gt; fluctara-audio, fluctara-closedloop, fluctara-signal
+fluctara-llm           -&gt; fluctara-onnx
+fluctara-onnx          -&gt; (none)
+fluctara-physics       -&gt; fluctara-dsp-core
+fluctara-protocols     -&gt; fluctara-signal
+fluctara-python        -&gt; fluctara-analytics, fluctara-audio,
+                          fluctara-closedloop, fluctara-consciousness,
+                          fluctara-core, fluctara-entrainment, fluctara-evs,
+                          fluctara-llm, fluctara-onnx, fluctara-physics,
+                          fluctara-protocols, fluctara-sc, fluctara-signal,
+                          fluctara-ssgf, fluctara-types
+fluctara-sc            -&gt; (none)
+fluctara-signal        -&gt; fluctara-dsp-core, fluctara-types
+fluctara-ssgf          -&gt; fluctara-consciousness, fluctara-physics
+fluctara-types         -&gt; (none)
+fluctara-wasm          -&gt; fluctara-audio, fluctara-closedloop,
+                          fluctara-dsp-core, fluctara-physics, fluctara-signal
+fluctara-worklet-wasm  -&gt; fluctara-audio, fluctara-closedloop, fluctara-signal
 </code></pre></div>
-<p>Most crates use <code>fluctara-types</code> for shared type definitions; <code>fluctara-entrainment</code> defines its own catalogue types without runtime dependencies. The <code>conformance</code> module validates replay-only suites and hash-bound receipts against the shared Python fixture; it cannot promote replay evidence into hardware qualification. The <code>device_bench</code> module validates session captures, bench records and unit inventory entries against the shared Python fixtures, reproducing their digests; it re-derives every check outcome and verdict and refuses a synthetic capture that claims a pass. The <code>edge_sync</code> module validates the official-source platform matrix, versioned edge-node replay suites and hash-bound receipts against the shared Python fixture. It keeps exact-device qualification false. The <code>edge_runtime</code> module owns monotonic package-update, selective-disclosure batch and exact acknowledgement records. It validates closed schemas, identifiers, bounds, ordering and canonical SHA-256 identities. Encryption, platform attestation verification and I/O remain in the approved edge client; Rust contract validity cannot authorise physical output or widen data purpose. The <code>fluctara-python</code> crate aggregates the entire workspace for the Python bridge. The <code>fluctara-wasm</code> crate provides browser-side bindings via <code>wasm-bindgen</code>.</p>
+<p><code>fluctara-types</code> holds the records that Rust and Python exchange; <code>fluctara-entrainment</code> defines its own catalogue types without runtime dependencies. The <code>conformance</code> module validates replay-only suites and hash-bound receipts against the shared Python fixture; it cannot promote replay evidence into hardware qualification. The <code>device_bench</code> module validates session captures, bench records and unit inventory entries against the shared Python fixtures, reproducing their digests; it re-derives every check outcome and verdict and refuses a synthetic capture that claims a pass. The <code>edge_sync</code> module validates the official-source platform matrix, versioned edge-node replay suites and hash-bound receipts against the shared Python fixture. It keeps exact-device qualification false. The <code>edge_runtime</code> module owns monotonic package-update, selective-disclosure batch and exact acknowledgement records. It validates closed schemas, identifiers, bounds, ordering and canonical SHA-256 identities. Encryption, platform attestation verification and I/O remain in the approved edge client; Rust contract validity cannot authorise physical output or widen data purpose. The <code>fluctara-python</code> crate aggregates the entire workspace for the Python bridge. The <code>fluctara-wasm</code> crate provides browser-side bindings via <code>wasm-bindgen</code>.</p>
 <h2 id="building">Building<a class="headerlink" href="#building" title="Permanent link">&para;</a></h2>
 <p>The Rust extension is built with <code>maturin</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Development build (debug, faster compile)</span>

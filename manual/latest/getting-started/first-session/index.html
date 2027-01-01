@@ -693,10 +693,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-1-start-the-server" class="md-nav__link">
+  <a href="#step-1-start-the-demo" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 1 — Start the Server
+        Step 1 — Start the demo
       
     </span>
   </a>
@@ -704,10 +704,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-2-set-the-target-frequency" class="md-nav__link">
+  <a href="#step-2-score-eight-seconds-of-generated-samples" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 2 — Set the Target Frequency
+        Step 2 — Score eight seconds of generated samples
       
     </span>
   </a>
@@ -715,10 +715,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-3-baseline-calibration" class="md-nav__link">
+  <a href="#step-3-read-the-result" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 3 — Baseline Calibration
+        Step 3 — Read the result
       
     </span>
   </a>
@@ -726,35 +726,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-4-start-the-session" class="md-nav__link">
+  <a href="#scoring-an-eeg-stream" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 4 — Start the Session
+        Scoring an EEG stream
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Scoring an EEG stream">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        REST
       
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#step-5-stream-eeg-samples" class="md-nav__link">
+        
+          <li class="md-nav__item">
+  <a href="#websocket" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 5 — Stream EEG Samples
+        WebSocket
       
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#step-6-review-the-session" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 6 — Review the Session
-      
-    </span>
-  </a>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -5360,10 +5366,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-1-start-the-server" class="md-nav__link">
+  <a href="#step-1-start-the-demo" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 1 — Start the Server
+        Step 1 — Start the demo
       
     </span>
   </a>
@@ -5371,10 +5377,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-2-set-the-target-frequency" class="md-nav__link">
+  <a href="#step-2-score-eight-seconds-of-generated-samples" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 2 — Set the Target Frequency
+        Step 2 — Score eight seconds of generated samples
       
     </span>
   </a>
@@ -5382,10 +5388,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-3-baseline-calibration" class="md-nav__link">
+  <a href="#step-3-read-the-result" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 3 — Baseline Calibration
+        Step 3 — Read the result
       
     </span>
   </a>
@@ -5393,35 +5399,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#step-4-start-the-session" class="md-nav__link">
+  <a href="#scoring-an-eeg-stream" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 4 — Start the Session
+        Scoring an EEG stream
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Scoring an EEG stream">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        REST
       
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#step-5-stream-eeg-samples" class="md-nav__link">
+        
+          <li class="md-nav__item">
+  <a href="#websocket" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 5 — Stream EEG Samples
+        WebSocket
       
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#step-6-review-the-session" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 6 — Review the Session
-      
-    </span>
-  </a>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -5453,123 +5465,103 @@
 
 
 
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Your first scored session
+-->
+
 <h1 id="your-first-scored-session">Your First Scored Session<a class="headerlink" href="#your-first-scored-session" title="Permanent link">&para;</a></h1>
-<p>This walkthrough takes you from zero to a complete scored entrainment session with EVS grading. You will:</p>
-<ol>
-<li>Start the server</li>
-<li>Set a target frequency</li>
-<li>Run baseline calibration</li>
-<li>Start an entrainment session</li>
-<li>Feed EEG samples</li>
-<li>Receive real-time EVS scores</li>
-<li>Review the session grade</li>
-</ol>
+<p>Try the Entrainment Verification Score (EVS) with a synthetic signal.
+The demo keeps its own baseline, history and clock. Its scores describe
+the generator and say nothing about a person.</p>
 <h2 id="prerequisites">Prerequisites<a class="headerlink" href="#prerequisites" title="Permanent link">&para;</a></h2>
-<ul>
-<li>Fluctara installed (see <a href="../installation/">Installation</a>)</li>
-<li>An EEG device (or use the synthetic data endpoint for testing)</li>
-</ul>
-<h2 id="step-1-start-the-server">Step 1 — Start the Server<a class="headerlink" href="#step-1-start-the-server" title="Permanent link">&para;</a></h2>
+<p>Install the API server and the matching <code>fluctara_engine</code> extension as
+described in <a href="../installation/">Installation</a>. Start the server locally.</p>
 <div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>serve
 </code></pre></div>
-<p>Verify readiness at <code>http://localhost:8000/ready</code>.</p>
-<h2 id="step-2-set-the-target-frequency">Step 2 — Set the Target Frequency<a class="headerlink" href="#step-2-set-the-target-frequency" title="Permanent link">&para;</a></h2>
-<p>Choose a brainwave target. For alpha relaxation:</p>
-<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/evs/target<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"target_hz": 10.0, "target_band": "alpha"}'</span>
+<p>Wait for <code>GET /ready</code> to succeed. In another Bash shell, sign in to a test
+account and use its access token as <code>TOKEN</code> for the examples below.
+See <a href="../../api/authentication/">Authentication</a> for the sign-in flow.
+Keep the same server process and account throughout this exercise.</p>
+<h2 id="step-1-start-the-demo">Step 1 — Start the demo<a class="headerlink" href="#step-1-start-the-demo" title="Permanent link">&para;</a></h2>
+<p>This example sets a 10 Hz target. The server supplies a synthetic baseline.
+The reply contains <code>source</code> set to <code>synthetic</code>, the target, the baseline and
+a status of <code>running</code>.</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-fsS<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/evs/demo/start<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-H<span class="w"> </span>@-<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"target_hz":10.0}'</span><span class="w"> </span><span class="o">&lt;&lt;&lt;</span><span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span>
 </code></pre></div>
-<h2 id="step-3-baseline-calibration">Step 3 — Baseline Calibration<a class="headerlink" href="#step-3-baseline-calibration" title="Permanent link">&para;</a></h2>
-<p>Record 30 seconds of resting EEG to establish per-band power baselines:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Start baseline recording</span>
-curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/evs/baseline/start
-
-<span class="c1"># Feed EEG samples (256 Hz × 30 s = 7680 samples)</span>
-<span class="c1"># Each sample is a multi-channel EEG reading</span>
-curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/evs/baseline/sample<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"samples": [12.3, 11.8, 13.1, ...]}'</span>
-
-<span class="c1"># Finalise baseline</span>
-curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/evs/baseline/finalize
+<h2 id="step-2-score-eight-seconds-of-generated-samples">Step 2 — Score eight seconds of generated samples<a class="headerlink" href="#step-2-score-eight-seconds-of-generated-samples" title="Permanent link">&para;</a></h2>
+<p>Send the steps in order, starting at one. Each request generates one second
+of signal at 256 Hz. With the default five-second setting the scorer
+rounds the requested 1,280 samples up to a 2,048-sample FFT window.
+The first seven steps return a null <code>snapshot</code>. Step eight supplies
+the last sample needed for the first score. Read <code>evs_score</code> and
+<code>is_verified</code> in that snapshot. A step number controls the waveform
+offset, so repeating a step repeats the same piece of signal.</p>
+<div class="highlight"><pre><span></span><code><span class="k">for</span><span class="w"> </span>step<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="m">5</span><span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="m">7</span><span class="w"> </span><span class="m">8</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span>curl<span class="w"> </span>-fsS<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/evs/demo/step<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-H<span class="w"> </span>@-<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-d<span class="w"> </span><span class="s2">"{\"actual_hz\":10.0,\"step\":</span><span class="nv">$step</span><span class="s2">}"</span><span class="w"> </span><span class="o">&lt;&lt;&lt;</span><span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">break</span>
+<span class="w">  </span><span class="nb">printf</span><span class="w"> </span><span class="s1">'\n'</span>
+<span class="k">done</span>
 </code></pre></div>
-<p>The finalised baseline stores per-band power values that EVS uses to compute <code>relative_increase</code> — the percentage change from resting state.</p>
-<h2 id="step-4-start-the-session">Step 4 — Start the Session<a class="headerlink" href="#step-4-start-the-session" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/evs/session/start<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"target_hz": 10.0, "target_band": "alpha"}'</span>
+<h2 id="step-3-read-the-result">Step 3 — Read the result<a class="headerlink" href="#step-3-read-the-result" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-fsS<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/evs/demo/stop<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-H<span class="w"> </span>@-<span class="w"> </span><span class="o">&lt;&lt;&lt;</span><span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span>
 </code></pre></div>
-<h2 id="step-5-stream-eeg-samples">Step 5 — Stream EEG Samples<a class="headerlink" href="#step-5-stream-eeg-samples" title="Permanent link">&para;</a></h2>
-<p>For real-time scoring, use the WebSocket endpoint:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">websockets</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-
-
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_session</span><span class="p">():</span>
-    <span class="k">async</span> <span class="k">with</span> <span class="n">websockets</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s2">"ws://localhost:8000/ws/evs"</span><span class="p">)</span> <span class="k">as</span> <span class="n">ws</span><span class="p">:</span>
-        <span class="c1"># Start EVS session</span>
-        <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"start"</span><span class="p">,</span> <span class="s2">"target_hz"</span><span class="p">:</span> <span class="mf">10.0</span><span class="p">,</span> <span class="s2">"sample_rate"</span><span class="p">:</span> <span class="mi">256</span><span class="p">}))</span>
-
-        <span class="c1"># Stream EEG data</span>
-        <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">eeg_data_source</span><span class="p">():</span>
-            <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"sample"</span><span class="p">,</span> <span class="s2">"data"</span><span class="p">:</span> <span class="n">chunk</span><span class="o">.</span><span class="n">tolist</span><span class="p">()}))</span>
-
-            <span class="c1"># Receive EVS snapshot</span>
-            <span class="n">response</span> <span class="o">=</span> <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">()</span>
-            <span class="n">snapshot</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
-            <span class="nb">print</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"EVS: </span><span class="si">{</span><span class="n">snapshot</span><span class="p">[</span><span class="s1">'evs_score'</span><span class="p">]</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> "</span>
-                <span class="sa">f</span><span class="s2">"| </span><span class="si">{</span><span class="n">snapshot</span><span class="p">[</span><span class="s1">'target_band'</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">snapshot</span><span class="p">[</span><span class="s1">'band_dominance'</span><span class="p">]</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> "</span>
-                <span class="sa">f</span><span class="s2">"| verified: </span><span class="si">{</span><span class="n">snapshot</span><span class="p">[</span><span class="s1">'is_verified'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
-            <span class="p">)</span>
-
-        <span class="c1"># Stop session</span>
-        <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"stop"</span><span class="p">}))</span>
-        <span class="n">summary</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">recv</span><span class="p">())</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Session grade: </span><span class="si">{</span><span class="n">summary</span><span class="p">[</span><span class="s1">'grade'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-
-
-<span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">stream_session</span><span class="p">())</span>
+<p>Check <code>summary.total_snapshots</code> before interpreting <code>summary.verification_grade</code>.
+With no completed snapshots, the grade defaults to F. The result also
+includes <code>avg_evs_score</code>, <code>peak_evs_score</code> and <code>time_verified_pct</code>.
+The elapsed time is the time between requests to start and stop.
+Running the loop quickly can process eight seconds of data in less wall time.</p>
+<h2 id="scoring-an-eeg-stream">Scoring an EEG stream<a class="headerlink" href="#scoring-an-eeg-stream" title="Permanent link">&para;</a></h2>
+<p>Actual EEG samples require the account's explicit <code>PUR-BIOMETRIC</code> choice.
+Choose one transport for the whole session. A REST baseline belongs to
+the account's REST scorer. A WebSocket has its own scorer.</p>
+<h3 id="rest">REST<a class="headerlink" href="#rest" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Set the target with <code>POST /api/v1/evs/target</code> and <code>{"hz":10.0}</code>.</li>
+<li>Call <code>POST /api/v1/evs/baseline/start</code>. Send ordered batches of voltages
+   to <code>POST /api/v1/evs/baseline/sample</code>. The body below illustrates the
+   shape of one small batch. Keep the sample rate fixed throughout.</li>
+<li>Call <code>POST /api/v1/evs/baseline/finalize</code> and inspect <code>baseline_report</code>
+   for accepted and rejected windows.</li>
+<li>Call <code>POST /api/v1/evs/session/start</code> with <code>{"hz":10.0}</code>. Send the
+   session batches to <code>POST /api/v1/evs/samples</code> in the same format as
+   the baseline. Each reply gives the number of samples processed and
+   the last snapshot produced by that batch, or null.</li>
+<li>Read <code>GET /api/v1/evs/session/summary</code> while the session runs.
+   Finish with <code>POST /api/v1/evs/session/stop</code> and keep the returned
+   <code>summary</code> with its final elapsed time.</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"sample_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">256.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"voltages"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">12.3</span><span class="p">,</span><span class="w"> </span><span class="mf">11.8</span><span class="p">,</span><span class="w"> </span><span class="mf">13.1</span><span class="p">,</span><span class="w"> </span><span class="mf">10.7</span><span class="p">]}</span>
 </code></pre></div>
-<p>Or via REST (polling):</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Feed samples</span>
-curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/evs/sample<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"data": [12.3, 11.8, 13.1, ...]}'</span>
-
-<span class="c1"># Check latest score</span>
-curl<span class="w"> </span>http://localhost:8000/api/v1/evs/snapshot
-</code></pre></div>
-<h2 id="step-6-review-the-session">Step 6 — Review the Session<a class="headerlink" href="#step-6-review-the-session" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><span class="c1"># Get session summary</span>
-curl<span class="w"> </span>http://localhost:8000/api/v1/evs/session-summary
-</code></pre></div>
-<p>Response includes the letter grade:</p>
-<div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"session_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a1b2c3d4e5f6"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"duration_s"</span><span class="p">:</span><span class="w"> </span><span class="mi">300</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"target_hz"</span><span class="p">:</span><span class="w"> </span><span class="mf">10.0</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"target_band"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alpha"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"evs_avg"</span><span class="p">:</span><span class="w"> </span><span class="mf">72.4</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"verified_pct"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.68</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"grade"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"snapshots_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">600</span>
-<span class="p">}</span>
-</code></pre></div>
-<p>Grading scale: A (≥80% verified), B (60–79%), C (40–59%), D (20–39%), F (\&lt;20%). See <a href="../../theory/evs/">EVS — Entrainment Verification Score</a> for the full scoring methodology.</p>
+<h3 id="websocket">WebSocket<a class="headerlink" href="#websocket" title="Permanent link">&para;</a></h3>
+<p>Open an authenticated connection to <code>/ws/evs</code> and follow the
+<a href="../../userguide/configuration/">configuration example</a>. Wait for
+<code>configured</code>, then use <code>baseline_start</code>, <code>baseline_data</code> and
+<code>baseline_finalize</code> for the baseline. Send <code>start</code> to begin scoring.
+Send each batch as a <code>samples</code> message with a <code>voltages</code> array.
+Read zero or more <code>evs_snapshot</code> messages followed by <code>batch_complete</code>
+for each accepted batch. Send <code>stop</code> and read the summary from <code>data</code>
+in the <code>session_summary</code> message.</p>
+<p>The <a href="../../api/evs/">EVS API</a> lists all the frames and limits.
+<a href="../../theory/evs/">Entrainment Verification Score</a> explains the calculation.</p>
 <h2 id="using-the-synthetic-device">Using the Synthetic Device<a class="headerlink" href="#using-the-synthetic-device" title="Permanent link">&para;</a></h2>
-<p>If you do not have an EEG device, the synthetic source generates test data:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Connect synthetic EEG</span>
-curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/api/v1/devices/connect<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"device_type": "synthetic_eeg", "eeg_frequency_hz": 10.0}'</span>
-
-<span class="c1"># Read the latest sample</span>
-curl<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span><span class="w"> </span>http://localhost:8000/api/v1/devices/data
+<p>To test the device adapter separately, use <code>POST /api/v1/devices/connect</code>
+with the body below. Save the returned <code>device_id</code>, read the stream
+with <code>GET /api/v1/devices/data</code> and send that ID in the JSON body of
+<code>POST /api/v1/devices/disconnect</code> as <code>device_id</code> when finished.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"device_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"synthetic_eeg"</span><span class="p">,</span><span class="w"> </span><span class="nt">"eeg_frequency_hz"</span><span class="p">:</span><span class="w"> </span><span class="mf">10.0</span><span class="p">}</span>
 </code></pre></div>
-<p>It produces, on eight channels at 256 Hz, a sine at <code>eeg_frequency_hz</code> with added noise. That exercises the full pipeline without hardware, but a grade earned on it describes the generator, not a person.</p>
+<p>The adapter produces eight channels at 256 Hz with a sine component
+and added noise. The three demo operations above need no connected device.</p>
 
 
 

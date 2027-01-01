@@ -1,0 +1,37 @@
+/*
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Accessible manual navigation, prose and code
+*/
+
+.md-tabs .md-tabs__link {
+    opacity: 1;
+}
+
+.md-typeset :is(p, li, td, dd) a:not(.headerlink) {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.md-copyright {
+    color: #b7b7b7;
+}
+
+/* Keep docstrings and word operators legible against the code background. */
+[data-md-color-scheme="default"] .highlight :is(.sd, .ow) {
+    color: #545d6b;
+}
+
+/* Numeric literals and built-ins share these colours across code languages. */
+[data-md-color-scheme="slate"] .highlight {
+    --md-code-hl-number-color: #ff9081;
+    --md-code-hl-constant-color: #baa9ff;
+}
+
+[data-md-color-scheme="slate"] .highlight :is(.sd, .ow) {
+    color: #bfd0e3;
+}

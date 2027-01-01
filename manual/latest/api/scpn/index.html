@@ -5546,8 +5546,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — SCPN knowledge base documentation
@@ -5667,7 +5667,15 @@ undo earlier steps. An empty observation list leaves existing slots alone.</p>
 </code></pre></div>
 <h2 id="websocket-wsscpn">WebSocket <code>/ws/scpn</code><a class="headerlink" href="#websocket-wsscpn" title="Permanent link">&para;</a></h2>
 <p><strong>Module:</strong> <code>src/fluctara/ws/scpn.py</code></p>
-<p>The WebSocket endpoint provides full-duplex, real-time SCPN streaming. The client sends JSON commands; the server replies with typed JSON frames.</p>
+<p>Use an authenticated connection with Pro access. Send one JSON command
+at a time. Each reply identifies its frame type. The connection has
+its own solver, separate from the account's HTTP simulation.</p>
+<p>The classic <code>init</code> command requires <code>fluctara_engine</code> on the server.
+On success the server sends <code>initialized</code>. Without the extension
+it sends <code>type</code> equal to <code>error</code>, <code>code</code> equal to
+<code>scpn_engine_unavailable</code> and an explanation in <code>msg</code>. Display the
+message and stop the simulation controls. The server keeps the socket
+open and leaves any active compiled programme in place.</p>
 <h3 id="connection">Connection<a class="headerlink" href="#connection" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code>ws://host:port/ws/scpn
 </code></pre></div>
@@ -5683,7 +5691,7 @@ undo earlier steps. An empty observation list leaves existing slots alone.</p>
 <tbody>
 <tr>
 <td><code>init</code></td>
-<td><code>dt</code>, <code>field_pressure</code>, <code>noise_amplitude</code> (all optional)</td>
+<td><code>dt</code>, <code>field_pressure</code>, <code>noise_amplitude</code>, <code>initial_theta</code> (all optional)</td>
 <td><code>{"type": "initialized"}</code></td>
 </tr>
 <tr>
@@ -5728,15 +5736,29 @@ undo earlier steps. An empty observation list leaves existing slots alone.</p>
 </tr>
 </tbody>
 </table>
-<p>Error frames have the shape <code>{"type": "error", "msg": "..."}</code> and are sent when the bridge has not been initialised or the action is unknown.</p>
+<p>For repeatable native starts, pass a list of 16 finite angles in radians
+as <code>initial_theta</code> and set <code>noise_amplitude</code> to zero. Without initial
+angles, <code>init</code> chooses a random phase for each layer. A <code>run</code> takes
+1 to 100,000 steps. A final partial batch still produces a snapshot.</p>
+<p>For classic <code>step</code> requests, read <code>upde_snapshot</code> followed by
+<code>audio_mapping</code>. Read the extra topology reply only when requested.
+For <code>run</code>, read snapshots until <code>run_complete</code>. The final frame
+contains <code>audio_mapping</code>. A compiled programme sends
+<code>compiled_snapshot</code> in place of <code>upde_snapshot</code>. If any operation
+returns <code>error</code>, handle <code>msg</code> before waiting for more frames.</p>
+<p>Classic snapshots carry the angle vector in <code>data.theta</code>, the order
+parameter in <code>data.r_global</code>, the elapsed seconds in <code>data.t</code> and
+the cumulative step count in <code>data.step_count</code>. A command that needs
+a solver before it exists returns <code>error</code> with <code>msg</code> equal to
+<code>not initialized</code>. Unknown commands also return <code>error</code>.</p>
 <h3 id="example-session">Example Session<a class="headerlink" href="#example-session" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code>&gt;&gt;&gt; {"action": "init", "dt": 0.01}
 &lt;&lt;&lt; {"type": "initialized"}
 &gt;&gt;&gt; {"action": "run", "n_steps": 200, "emit_every": 50}
-&lt;&lt;&lt; {"type": "upde_snapshot", "data": {"theta": [...], "r": 0.42, ...}}
-&lt;&lt;&lt; {"type": "upde_snapshot", "data": {"theta": [...], "r": 0.61, ...}}
-&lt;&lt;&lt; {"type": "upde_snapshot", "data": {"theta": [...], "r": 0.78, ...}}
-&lt;&lt;&lt; {"type": "upde_snapshot", "data": {"theta": [...], "r": 0.89, ...}}
+&lt;&lt;&lt; {"type": "upde_snapshot", "data": {"theta": [...], "r_global": 0.42, "step_count": 50, "t": 0.5}}
+&lt;&lt;&lt; {"type": "upde_snapshot", "data": {"theta": [...], "r_global": 0.61, "step_count": 100, "t": 1.0}}
+&lt;&lt;&lt; {"type": "upde_snapshot", "data": {"theta": [...], "r_global": 0.78, "step_count": 150, "t": 1.5}}
+&lt;&lt;&lt; {"type": "upde_snapshot", "data": {"theta": [...], "r_global": 0.89, "step_count": 200, "t": 2.0}}
 &lt;&lt;&lt; {"type": "run_complete", "total_steps": 200, "audio_mapping": {...}}
 </code></pre></div>
 <h2 id="source-files">Source Files<a class="headerlink" href="#source-files" title="Permanent link">&para;</a></h2>
