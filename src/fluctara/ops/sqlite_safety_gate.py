@@ -44,7 +44,7 @@ class SafetyGateError(RuntimeError):
 class CommandSpec:
     """One migration or smoke command and its individual time limit.
 
-    Parameters
+    Attributes
     ----------
     argv : tuple[str, ...]
         Executable and arguments, passed directly without a shell.

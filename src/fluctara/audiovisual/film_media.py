@@ -246,10 +246,10 @@ def encode_platform_derivative(
     timeout_seconds : float
         Time allowed for this command, positive and at most 900 seconds.
 
-    Raises
-    ------
-    FilmRenderError
-        If the deadline is invalid, the encoder fails or its time runs out.
+    Notes
+    -----
+    An invalid deadline, a failing encoder and a command that runs out of time end with
+    :class:`FilmRenderError`.
     """
     _run(
         [

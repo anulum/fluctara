@@ -68,7 +68,9 @@ def read_snapshots(paths: Iterable[Path]) -> Iterator[dict[Path, sqlite3.Connect
     Raises
     ------
     sqlite3.Error
-        If a file cannot be read or the sources keep changing between passes.
+        If a file cannot be read.
+    sqlite3.OperationalError
+        If the sources keep changing between the passes.
     """
     sources = tuple(dict.fromkeys(paths))
     for _ in range(_ACQUISITION_ATTEMPTS):
