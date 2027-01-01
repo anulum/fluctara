@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Listening entitlement resolution
-"""Resolve listening rights from payment and independent operator grants."""
+"""Resolve listening rights from subscriptions and independent operator grants."""
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -23,10 +24,18 @@ if TYPE_CHECKING:
 #: the provider names the next period only when it has charged for it.
 RENEWAL_GRACE = timedelta(hours=1)
 
+# Check the wire fields before fromisoformat can carry 24:00 or an offset of
+# 60 minutes into the next hour or day. The parser still validates the calendar.
+_TRIAL_END = re.compile(
+    r"\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?"
+    r"(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)",
+    re.ASCII,
+)
+
 
 @dataclass(frozen=True)
 class ListeningPolicy:
-    """An account's current listening caps and paid offline validity boundary."""
+    """An account's listening limits and the latest expiry of an offline lease."""
 
     tier: str
     max_duration_s: int
@@ -36,9 +45,13 @@ class ListeningPolicy:
 
 
 def _active(record: dict[str, Any] | None, now: datetime) -> tuple[Tier, str | None]:
-    if not record or record.get("status") not in {"active", "canceled", "cancelled"}:
+    if not record or record.get("status") not in {"active", "trialing", "canceled", "cancelled"}:
         return Tier.FREE, None
     end = record.get("current_period_end")
+    if record["status"] == "trialing" and (
+        not isinstance(end, str) or _TRIAL_END.fullmatch(end) is None
+    ):
+        raise BillingProviderError("Membership expiry is unavailable")
     if end:
         try:
             expiry = datetime.fromisoformat(end.replace("Z", "+00:00"))
@@ -47,8 +60,11 @@ def _active(record: dict[str, Any] | None, now: datetime) -> tuple[Tier, str | N
         except (ValueError, AttributeError) as exc:
             raise BillingProviderError("Membership expiry is unavailable") from exc
         if expiry <= now:
+            # Only a paid renewal can be waiting for the next period. A trial ends on time.
+            if record["status"] != "active" or record.get("renews") is not True:
+                return Tier.FREE, None
             expiry += RENEWAL_GRACE
-            if record.get("renews") is not True or expiry <= now:
+            if expiry <= now:
                 return Tier.FREE, None
             end = expiry.isoformat()
     elif record.get("source") != "granted_access":
@@ -66,7 +82,7 @@ def listening_policy(
     enterprise_allowlisted: bool = False,
     now: datetime | None = None,
 ) -> ListeningPolicy:
-    """Resolve effective paid/granted rights without treating provider errors as Free.
+    """Resolve subscription and grant rights without treating provider errors as Free.
 
     Parameters
     ----------

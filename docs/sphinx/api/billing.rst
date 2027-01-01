@@ -1,3 +1,12 @@
+..
+   SPDX-License-Identifier: AGPL-3.0-or-later
+   Commercial license available
+   © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+   © Code 2020–2027 Miroslav Šotek. All rights reserved.
+   ORCID: 0009-0009-3560-0851
+   Contact: www.anulum.li | protoscience@anulum.li
+   Fluctara — Billing and subscriptions
+
 Billing & Subscriptions
 ========================
 
@@ -34,6 +43,12 @@ It operates in three modes:
   folder), and webhooks require a verified ``Stripe-Signature`` header.
 
 In Polar mode, a successful customer-state read with no recognised active subscription (including an absent customer) does not reactivate a retained local subscription. Only an independent valid access grant may provide rights in that case. Local billing records remain historical evidence and are not deleted. Provider failures remain unavailable rather than being interpreted as Free; effective policy can still honour an independent valid grant. An answer from Polar that names a subscription is reused for 60 seconds instead of being fetched on every request (the provider call times out after 10 seconds); an answer that names none is not cached, so a new or renewed subscription counts at once, and it also forgets an older cached one. When Polar cannot be reached after the 60 seconds, a cached subscription whose current period has not ended is still served, so an outage does not stop a paying account's playback; an account without such an entry stays unavailable, so an outage grants nothing new. A membership that renews keeps its plan for up to one hour after the end of the paid period, because Polar names the next period only after charging for it; a cancelled one ends on time. A verified Polar webhook about the account, or a cancellation made here (also one for which Polar names no subscription), drops its cached answer at once, and a drop that lands while Polar is failing a read keeps that read from serving the older answer. The cache lives in each server process; with several workers, the ones that did not receive the webhook notice the change within the 60 seconds (since 2026-11-25).
+
+When Polar reports ``trialing`` for a recognised plan, the member can use that
+plan until ``current_period_end``. The end must include a time zone. If it is
+missing or invalid, the tier check returns ``503`` unless the account has an
+independent grant. A trial ends at that instant, with no extra hour for
+renewal. An independent grant still applies after the trial ends.
 
 Tiers and pricing
 -----------------
@@ -102,9 +117,8 @@ returns to the app's membership screen.
 
 In live mode, ``url`` is the provider checkout URL.
 
-An account that already has a paid Polar membership gets ``409`` instead of a
-second checkout, which would charge for both plans. Its plan is changed through
-``POST /portal``.
+An account with a Polar trial or a paid Polar membership gets ``409`` on a
+second checkout. Use ``POST /portal`` to manage the existing subscription.
 
 Subscriptions
 -------------
@@ -120,12 +134,12 @@ Subscriptions
    * - GET
      - ``/subscription``
      - ---
-     - Retrieve the caller's active subscription from the bearer token.
+     - Retrieve the caller's subscription, including a current trial.
        Returns ``{"tier": "FREE", "status": "none"}`` if no subscription.
    * - POST
      - ``/subscription/cancel``
      - ---
-     - Cancel an active subscription at the end of the paid period; access
+     - Schedule cancellation at the end of the current period. Access
        lasts until then. Returns ``{"ok": true}`` on success, ``{"ok": false}``
        if no active subscription found. In Polar and Stripe mode the provider
        schedules the end, and its ``subscription.canceled`` or
@@ -138,8 +152,8 @@ Subscriptions
    * - POST
      - ``/portal``
      - ---
-     - Return ``{"url": ...}``, the caller's own page at Polar, where a paid
-       membership moves to another plan. Polar shows the exact amount before the
+     - Return ``{"url": ...}``, the caller's own page at Polar, where a member
+       can manage a trial or change plans. Polar shows the exact amount before the
        change is confirmed, and the new plan replaces the present one. The
        address lives briefly and is sent with ``Cache-Control: private,
        no-store``. Returns 404 when Polar is not the active provider or does not
@@ -148,7 +162,7 @@ Subscriptions
      - ``/tier``
      - ---
      - Quick tier check. Returns ``{"tier": "PREMIUM"}`` for the
-       caller's effective tier (``FREE`` if no active subscription).
+       caller's effective tier (``FREE`` if no subscription or grant applies).
 
 Checkout, subscription, cancellation and tier routes answer ``503`` with a
 fixed sentence when the payment provider or its configuration fails, and the
@@ -343,8 +357,7 @@ Mode Detection
 Offline listening leases
 ------------------------
 
-A paid membership (Premium, Pro or Enterprise, the tiers whose listening
-policy allows offline listening) can ask
+Members with Premium, Pro or Enterprise access, including trials, can ask
 ``POST /api/v1/membership/listening/offline-lease`` for a lease that lets the
 app start a local plan while the device is offline. The answer carries
 ``payload_base64url`` (the signed UTF-8 JSON: ``schema_version``
@@ -355,7 +368,7 @@ client verifies the signature with a key from
 ``GET /api/v1/membership/listening/offline-keys``, then reads the fields from
 the signed bytes. The account appears only as
 ``sha256("fluctara.offline-account.v1:" + account id)``. A lease lasts at most
-24 hours and never beyond the membership's paid period.
+24 hours and never beyond the access expiry returned by the listening policy.
 
 Refusals are fixed sentences: 403 ``Current membership plan does not include
 offline session leases.`` for Free, 409 ``The membership period ends before an
