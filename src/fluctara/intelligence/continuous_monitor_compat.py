@@ -25,6 +25,7 @@ import importlib
 import math
 import threading
 import uuid
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -738,17 +739,15 @@ class SessionSummaryGenerator:
         return {"score": score, "rating": rating, "factors": factors}
 
 
-class ContinuousMonitorCompatibilityService:
-    """In-process continuous monitoring sessions, baselines and alerts."""
+class MonitorSessions(ABC):
+    """Coordinate account-scoped reads, deferred changes and erasure for both monitors.
+
+    This module also runs as a standalone monitor. It knows the sequence of the
+    last withdrawal, while the HTTP boundary owns the decision to use a reading.
+    """
 
     def __init__(self) -> None:
-        """Start with no sessions or baselines."""
-        self.sessions: dict[str, MonitoringSession] = {}
-        self.baselines: dict[str, BaselineMetrics] = {}
-        self.trend_analyzer = TrendAnalyzer()
-        self.aggregator = DataAggregator()
-        self.summary_generator = SessionSummaryGenerator()
-        self._alert_managers: dict[str, AlertManager] = {}
+        """Bound lock storage and keep a request's changes private until accepted."""
         self._locks = tuple(threading.RLock() for _ in range(64))
         self._withdrawals: dict[str, int] = {}
         self._pending: ContextVar[list[Callable[[], None]] | None] = ContextVar(
@@ -776,11 +775,11 @@ class ContinuousMonitorCompatibilityService:
                     raise MonitorChoiceChanged
                 self.forget(owner)
             pending: list[Callable[[], None]] = []
-            token = self._pending.set(pending)
+            previous_context = self._pending.set(pending)
             try:
                 yield
             finally:
-                self._pending.reset(token)
+                self._pending.reset(previous_context)
             for apply in pending:
                 apply()
             if last_denial is not None and previous != last_denial and self.has_readings(owner):
@@ -793,6 +792,35 @@ class ContinuousMonitorCompatibilityService:
             apply()
         else:
             pending.append(apply)
+
+    @abstractmethod
+    def has_readings(self, owner: str) -> bool:
+        """Whether this monitor holds a session or baseline for the account."""
+
+    @abstractmethod
+    def _clear(self, owner: str) -> int:
+        """Remove the owner's retained records under the account lock."""
+
+    def forget(self, user_id: str) -> int:
+        """Drop this account's retained records and its prior decision, returning the count."""
+        with self._owner_lock(user_id):
+            removed = self._clear(user_id)
+            self._withdrawals.pop(user_id, None)
+            return removed
+
+
+class ContinuousMonitorCompatibilityService(MonitorSessions):
+    """In-process continuous monitoring sessions, baselines and alerts."""
+
+    def __init__(self) -> None:
+        """Start with no sessions or baselines."""
+        super().__init__()
+        self.sessions: dict[str, MonitoringSession] = {}
+        self.baselines: dict[str, BaselineMetrics] = {}
+        self.trend_analyzer = TrendAnalyzer()
+        self.aggregator = DataAggregator()
+        self.summary_generator = SessionSummaryGenerator()
+        self._alert_managers: dict[str, AlertManager] = {}
 
     def has_readings(self, owner: str) -> bool:
         """Whether a session or a baseline is still retained for this account."""
@@ -1015,22 +1043,14 @@ class ContinuousMonitorCompatibilityService:
             return {"valid": False, "message": "No baseline set"}
         return baseline.to_dict()
 
-    def forget(self, user_id: str) -> int:
-        """Drop ``user_id``'s sessions with their samples and alerts, and their baseline.
-
-        Returns how many sessions and baselines went. Other accounts' sessions and baselines
-        stay untouched.
-        """
-        with self._owner_lock(user_id):
-            owned = [
-                sid for sid, session in tuple(self.sessions.items()) if session.user_id == user_id
-            ]
-            for sid in owned:
-                del self.sessions[sid]
-                self._alert_managers.pop(sid, None)
-            self._withdrawals.pop(user_id, None)
-            had_baseline = self.baselines.pop(user_id, None) is not None
-            return len(owned) + int(had_baseline)
+    def _clear(self, owner: str) -> int:
+        """Drop this account's sessions, samples, alerts and baseline."""
+        owned = [sid for sid, session in tuple(self.sessions.items()) if session.user_id == owner]
+        for sid in owned:
+            del self.sessions[sid]
+            self._alert_managers.pop(sid, None)
+        had_baseline = self.baselines.pop(owner, None) is not None
+        return len(owned) + int(had_baseline)
 
     def calculate_baseline_from_history(
         self,

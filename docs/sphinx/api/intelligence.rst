@@ -91,25 +91,25 @@ REST Endpoints
    * - POST
      - ``/monitor/sample``
      - ``MonitorSampleRequest``
-     - Submit a biometric sample to the monitor. Fields:
-       ``session_id``, ``heart_rate``, ``hrv_sdnn``, ``hrv_rmssd``,
-       ``stress_level``, ``coherence``, ``source``. Returns any
-       triggered ``alerts`` (threshold breaches, trend warnings).
+     - Submit a sample with ``session_id``, ``heart_rate``, ``hrv_sdnn``,
+       ``hrv_rmssd``, ``stress_level``, ``coherence`` and ``source``.
+       Returns threshold ``alerts`` for that sample.
    * - GET
      - ``/monitor/trends/{session_id}``
      - ---
-     - Retrieve computed trends for a monitoring session. Returns
-       time-series trend objects for each tracked metric.
+     - Compare the first and last three positive readings for each metric
+       with at least six. Returns the direction, percentage change and
+       both averages.
    * - GET
      - ``/monitor/state/{session_id}``
      - ---
-     - Get the current aggregated state of a monitoring session:
-       running averages, alert status, sample count.
+     - Get the latest values, sample count, trend summaries, elapsed
+       seconds and number of unacknowledged alerts.
    * - POST
      - ``/monitor/stop/{session_id}``
      - ---
-     - Stop a monitoring session and return the final summary with
-       aggregate statistics.
+     - End the session and return its duration, total samples, total
+       alerts and trend summaries.
 
 **Biometric choice.** ``/optimize/adapt``, ``/optimize/outcome`` with a
 ``biometric_state`` or ``next_biometric_state``, ``/monitor/start``,
@@ -121,6 +121,16 @@ Withdrawing ``PUR-BIOMETRIC`` drops the Q-table learned from the caller's states
 and the caller's monitoring sessions with their samples; bandits learned from
 rewards stay. Until 2026-11-19 these routes processed the states without
 checking the choice.
+
+**Monitor readings.** Pausing biometric processing or letting the
+grant expire blocks access to existing session state, trends and the
+final summary. The monitor checks permission again before it returns
+a result or saves a change. A refusal returns 403
+``privacy_choice_required`` and leaves the pending change unapplied.
+After lifting a pause or renewing an expired grant, you can resume
+the same session. Withdrawal removes it. A later grant cannot restore
+old readings or approve a request that started before withdrawal.
+The server marks successful monitor replies ``private, no-store``.
 
 **Request validation.** ``OptimizeRequest.goal`` and ``OutcomeRequest.goal``
 accept the five ``OptimizationGoal`` literals (``maximize_entrainment``,
@@ -817,6 +827,15 @@ counts sessions still running. ``total_sessions`` also includes completed
 sessions until they are removed. ``baselines_stored`` is 1 if the account has
 a baseline and 0 otherwise. Withdrawing biometric consent clears all three
 counts for that account.
+
+The same biometric choice covers retained session details, baselines,
+alert acknowledgements and the final summary. A pause or expired grant
+blocks access while keeping the session. Restore permission to continue.
+If a request loses permission while it runs, the monitor returns 403
+``privacy_choice_required`` and discards its pending change. After
+withdrawal, start a new session with a new grant. The ordinary counts
+and empty lookups remain available. Successful monitor responses carry
+``Cache-Control: private, no-store``.
 
 Opening Bio Monitor fetches the active session count. An available service
 can report zero. The panel clears the previous count while loading, on

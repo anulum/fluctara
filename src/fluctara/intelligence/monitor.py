@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Monitor
@@ -21,6 +21,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
+
+from fluctara.intelligence.continuous_monitor_compat import MonitorSessions
 
 if TYPE_CHECKING:
     from fluctara_engine import py_trend_metrics as _rust_trend
@@ -139,11 +141,12 @@ def _classify_trend(change: float, improving_at: float, declining_at: float) -> 
     return TrendDirection.STABLE
 
 
-class ContinuousMonitor:
+class ContinuousMonitor(MonitorSessions):
     """Monitors biometric samples per session: threshold alerts, trends and callbacks."""
 
     def __init__(self) -> None:
         """Start with no sessions and no callbacks."""
+        super().__init__()
         self._sessions: dict[str, MonitoringSession] = {}
         self._callbacks: list[Callable[[str, BiometricSample, list[Alert]], Any]] = []
 
@@ -154,7 +157,11 @@ class ContinuousMonitor:
             user_id=user_id,
             started_at=time.monotonic(),
         )
-        self._sessions[session.session_id] = session
+
+        def save_session() -> None:
+            self._sessions[session.session_id] = session
+
+        self._write(save_session)
         return session
 
     def _owned(self, session_id: str, user_id: str | None) -> MonitoringSession | None:
@@ -178,11 +185,15 @@ class ContinuousMonitor:
         session = self._owned(session_id, user_id)
         if not session or not session.is_active:
             return []
-        session.samples.append(sample)
         new_alerts = self._check_thresholds(sample)
-        session.alerts.extend(new_alerts)
-        for cb in self._callbacks:
-            cb(session_id, sample, new_alerts)
+
+        def save_sample() -> None:
+            session.samples.append(sample)
+            session.alerts.extend(new_alerts)
+            for cb in self._callbacks:
+                cb(session_id, sample, new_alerts)
+
+        self._write(save_sample)
         return new_alerts
 
     def get_trends(self, session_id: str, user_id: str | None = None) -> list[TrendResult]:
@@ -240,9 +251,13 @@ class ContinuousMonitor:
         session = self._owned(session_id, user_id)
         if not session:
             return {"error": "not found"}
-        session.is_active = False
+
+        def complete() -> None:
+            session.is_active = False
+
         elapsed = time.monotonic() - session.started_at
         trends = self.get_trends(session_id)
+        self._write(complete)
         return {
             "session_id": session.session_id,
             "duration_s": round(elapsed, 1),
@@ -254,9 +269,13 @@ class ContinuousMonitor:
             ],
         }
 
-    def forget(self, user_id: str) -> int:
-        """Drop every monitoring session of ``user_id`` with its samples; returns how many."""
-        owned = [sid for sid, session in self._sessions.items() if session.user_id == user_id]
+    def has_readings(self, owner: str) -> bool:
+        """Say whether this account has any active or completed sessions."""
+        return any(s.user_id == owner for s in tuple(self._sessions.values()))
+
+    def _clear(self, owner: str) -> int:
+        """Remove this account's sessions together with their samples and alerts."""
+        owned = [sid for sid, s in tuple(self._sessions.items()) if s.user_id == owner]
         for sid in owned:
             del self._sessions[sid]
         return len(owned)
@@ -266,9 +285,13 @@ class ContinuousMonitor:
         session = self._owned(session_id, user_id)
         if not session:
             return False
-        for a in session.alerts:
-            if a.alert_id == alert_id:
-                a.acknowledged = True
+        for alert in session.alerts:
+            if alert.alert_id == alert_id:
+
+                def acknowledge(target: Alert = alert) -> None:
+                    target.acknowledged = True
+
+                self._write(acknowledge)
                 return True
         return False
 

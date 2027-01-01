@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Intelligence
-"""REST endpoints for protocol intelligence, optimization, and monitoring.
+"""REST endpoints for protocol intelligence, optimisation and monitoring.
 
-Authorisation: every route is authenticated by the global middleware. The routes
-that touch per-user state also scope to the caller — the recommender's outcome
-history (``/recommend``, ``/insights/{id}``) is read for the caller only, and a
-monitoring session (``/monitor/sample|trends|state|stop``) is reachable only by
-the user who started it. A foreign or missing id is refused identically, so no
-cross-user read or write and no existence oracle. The optimiser routes were
-already keyed to ``Depends(get_current_user_id)``, and ``/optimize/adapt`` answers
-from the caller's own Q-table only (trained by the caller's reported transitions on
-``/optimize/outcome``); ``/effectiveness`` is a stateless calculator.
+The global middleware authenticates every route. Only the signed-in caller
+can access their outcome history or monitoring sessions. Unknown session ids
+and sessions belonging to a different account produce the same response.
+The monitor checks the current biometric choice before using readings and
+again before returning them.
+
+The optimiser routes use ``Depends(get_current_user_id)``. The adaptation
+route reads only the caller's Q-table, which learns from the transitions
+the caller submits to :func:`record_outcome`. The ``/effectiveness``
+calculator is stateless.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
+from fluctara.api.v1.monitor_access import monitor_access, prevent_monitor_storage
 from fluctara.api.v1.privacy import (
     get_rights_store,
     require_biometric_choice,
@@ -431,50 +433,52 @@ class MonitorSampleRequest(BaseModel):
     source: _Label = "api"
 
 
-@router.post("/monitor/start")
+@router.post("/monitor/start", dependencies=[Depends(prevent_monitor_storage)])
 def monitor_start(user_id: str = Depends(get_current_user_id)) -> Any:
     """Begin a continuous-monitoring session for live biometric sampling."""
-    _require_biometric_choice(user_id)
-    session = _lazy_monitor().start_session(user_id)
-    return {"status": "started", "session_id": session.session_id}
+    with monitor_access(user_id, _lazy_monitor, collect=_require_biometric_choice) as monitor:
+        session = monitor.start_session(user_id)
+        return {"status": "started", "session_id": session.session_id}
 
 
-@router.post("/monitor/sample")
+@router.post("/monitor/sample", dependencies=[Depends(prevent_monitor_storage)])
 def monitor_sample(req: MonitorSampleRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     """Ingest one biometric sample into the caller's active monitoring session."""
     import time
 
-    _require_biometric_choice(user_id)
-
     from fluctara.intelligence.monitor import BiometricSample
 
-    sample = BiometricSample(
-        timestamp=time.time(),
-        source=req.source,
-        heart_rate=req.heart_rate,
-        hrv_sdnn=req.hrv_sdnn,
-        hrv_rmssd=req.hrv_rmssd,
-        stress_level=req.stress_level,
-        coherence=req.coherence,
-    )
-    alerts = _lazy_monitor().add_sample(req.session_id, sample, user_id=user_id)
-    return {"alerts": [asdict(a) for a in alerts]}
+    with monitor_access(user_id, _lazy_monitor, collect=_require_biometric_choice) as monitor:
+        sample = BiometricSample(
+            timestamp=time.time(),
+            source=req.source,
+            heart_rate=req.heart_rate,
+            hrv_sdnn=req.hrv_sdnn,
+            hrv_rmssd=req.hrv_rmssd,
+            stress_level=req.stress_level,
+            coherence=req.coherence,
+        )
+        alerts = monitor.add_sample(req.session_id, sample, user_id=user_id)
+        return {"alerts": [asdict(a) for a in alerts]}
 
 
-@router.get("/monitor/trends/{session_id}")
+@router.get("/monitor/trends/{session_id}", dependencies=[Depends(prevent_monitor_storage)])
 def monitor_trends(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the trend summary for the caller's monitoring session."""
-    trends = _lazy_monitor().get_trends(session_id, user_id=user_id)
-    return {"trends": [asdict(t) for t in trends]}
+    with monitor_access(user_id, _lazy_monitor) as monitor:
+        trends = monitor.get_trends(session_id, user_id=user_id)
+        return {"trends": [asdict(t) for t in trends]}
 
 
-@router.get("/monitor/state/{session_id}")
+@router.get("/monitor/state/{session_id}", dependencies=[Depends(prevent_monitor_storage)])
 def monitor_state(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the current state of the caller's monitoring session."""
-    return _lazy_monitor().get_state(session_id, user_id=user_id)
+    with monitor_access(user_id, _lazy_monitor) as monitor:
+        return monitor.get_state(session_id, user_id=user_id)
 
 
-@router.post("/monitor/stop/{session_id}")
+@router.post("/monitor/stop/{session_id}", dependencies=[Depends(prevent_monitor_storage)])
 def monitor_stop(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     """Stop the caller's monitoring session and return its final summary."""
-    return _lazy_monitor().stop_session(session_id, user_id=user_id)
+    with monitor_access(user_id, _lazy_monitor) as monitor:
+        return monitor.stop_session(session_id, user_id=user_id)

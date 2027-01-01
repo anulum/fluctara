@@ -28,24 +28,18 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated, Any, Literal, NoReturn
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import (
-    get_rights_store,
-    require_biometric_choice,
-    require_processing_allowed,
-)
+from fluctara.api.v1.monitor_access import monitor_access, prevent_monitor_storage
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.intelligence.continuous_monitor_compat import (
     ContinuousMonitorCompatibilityService,
-    MonitorChoiceChanged,
     MonitorLimitError,
     SessionNotFoundError,
     get_continuous_monitor_compat_service,
 )
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction, notice_version_for
-from fluctara.privacy.rights import GrantStatus
 
 SourceName = Literal["apple_watch", "garmin", "whoop", "eeg", "manual"]
 HeartRate = Annotated[float, Field(ge=20.0, le=300.0)]
@@ -56,15 +50,10 @@ BreathingRate = Annotated[float, Field(ge=0.0, le=80.0)]
 MAX_BASELINE_HISTORY = 10_000
 
 
-def _prevent_storage(response: Response) -> None:
-    """Keep personal readings out of browser and intermediary caches."""
-    response.headers["Cache-Control"] = "private, no-store"
-
-
 router = APIRouter(
     prefix="/api/v2/monitor",
     tags=["Continuous Monitor"],
-    dependencies=[Depends(_prevent_storage)],
+    dependencies=[Depends(prevent_monitor_storage)],
 )
 
 
@@ -122,57 +111,19 @@ def _raise_monitor_error(exc: MonitorLimitError | SessionNotFoundError) -> NoRet
     raise HTTPException(status_code=status, detail=str(exc)) from None
 
 
-_PURPOSE = "PUR-BIOMETRIC"
-
-
-def _changed_choice() -> HTTPException:
-    """Keep internal journal sequences out of HTTP responses."""
-    return HTTPException(
-        403,
-        detail={
-            "code": "privacy_choice_required",
-            "purpose": _PURPOSE,
-            "reason": "choice_changed",
-            "registry_version": PURPOSE_REGISTRY_VERSION,
-            "notice_version": notice_version_for(_PURPOSE),
-        },
-    )
-
-
 @contextmanager
 def _monitor(
     owner: str, *, action: Literal["counts", "collect", "read"] = "read"
 ) -> Iterator[ContinuousMonitorCompatibilityService]:
-    """Discard stale process data even when another server recorded the withdrawal."""
-    store = get_rights_store()
-    notice = notice_version_for(_PURPOSE)
-    choice = store.write_choice(owner, _PURPOSE, notice)
-    status, restriction, denial = choice
-    if action == "collect":
-        require_biometric_choice(owner)
-    service = get_continuous_monitor_compat_service()
-    processing = ProcessingAction.COLLECT if action == "collect" else ProcessingAction.USE
-
-    def check_choice() -> None:
-        require_processing_allowed(owner, _PURPOSE, processing, store)
-        # A second server can record a withdrawal and renewal without using this lock.
-        if store.write_choice(owner, _PURPOSE, notice) != choice:
-            raise MonitorChoiceChanged
-
+    """Translate the standalone monitor's errors after closing its account reservation."""
     try:
-        with service.account(owner, denial):
-            # Keep the ordinary counts and missing lookups available without permission.
-            blocked = status is not GrantStatus.GRANTED or restriction is not None
-            if action == "counts" or (
-                action == "read" and blocked and not service.has_readings(owner)
-            ):
-                yield service
-                return
-            check_choice()
+        with monitor_access(
+            owner,
+            get_continuous_monitor_compat_service,
+            collect=require_biometric_choice if action == "collect" else None,
+            counts_only=action == "counts",
+        ) as service:
             yield service
-            check_choice()
-    except MonitorChoiceChanged:
-        raise _changed_choice() from None
     except (MonitorLimitError, SessionNotFoundError) as exc:
         _raise_monitor_error(exc)
 
