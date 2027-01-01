@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Monitor Compatibility
@@ -18,22 +18,34 @@ starting a session, adding a sample and setting or calculating a baseline need t
 ``PUR-BIOMETRIC`` choice and otherwise answer 403 ``privacy_choice_required``. Withdrawing the
 choice drops the caller's sessions, samples and baseline
 (:func:`fluctara.intelligence.continuous_monitor_compat.forget_monitor_readings`).
+The service checks permission to use retained readings before handling a detail request
+and again before returning the answer. Empty lookups keep their original responses.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any, Literal, NoReturn
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import (
+    get_rights_store,
+    require_biometric_choice,
+    require_processing_allowed,
+)
 from fluctara.intelligence.continuous_monitor_compat import (
+    ContinuousMonitorCompatibilityService,
+    MonitorChoiceChanged,
     MonitorLimitError,
     SessionNotFoundError,
     get_continuous_monitor_compat_service,
 )
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction, notice_version_for
+from fluctara.privacy.rights import GrantStatus
 
 SourceName = Literal["apple_watch", "garmin", "whoop", "eeg", "manual"]
 HeartRate = Annotated[float, Field(ge=20.0, le=300.0)]
@@ -43,7 +55,17 @@ BreathingRate = Annotated[float, Field(ge=0.0, le=80.0)]
 #: Most historical samples one baseline calculation reads.
 MAX_BASELINE_HISTORY = 10_000
 
-router = APIRouter(prefix="/api/v2/monitor", tags=["Continuous Monitor"])
+
+def _prevent_storage(response: Response) -> None:
+    """Keep personal readings out of browser and intermediary caches."""
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+router = APIRouter(
+    prefix="/api/v2/monitor",
+    tags=["Continuous Monitor"],
+    dependencies=[Depends(_prevent_storage)],
+)
 
 
 class MonitorSessionRequest(BaseModel):
@@ -100,19 +122,77 @@ def _raise_monitor_error(exc: MonitorLimitError | SessionNotFoundError) -> NoRet
     raise HTTPException(status_code=status, detail=str(exc)) from None
 
 
-def _require_biometric_choice(user_id: str) -> None:
-    """Refuse monitoring readings without the explicit biometric choice.
+_PURPOSE = "PUR-BIOMETRIC"
 
-    Monitoring sessions, samples and baselines hold heart-rate, heart-rate-variability,
-    stress, coherence and breathing values (see :func:`require_biometric_choice`).
+
+def _changed_choice() -> HTTPException:
+    """Keep internal journal sequences out of HTTP responses."""
+    return HTTPException(
+        403,
+        detail={
+            "code": "privacy_choice_required",
+            "purpose": _PURPOSE,
+            "reason": "choice_changed",
+            "registry_version": PURPOSE_REGISTRY_VERSION,
+            "notice_version": notice_version_for(_PURPOSE),
+        },
+    )
+
+
+@contextmanager
+def _monitor(
+    owner: str, *, action: Literal["counts", "collect", "read"] = "read"
+) -> Iterator[ContinuousMonitorCompatibilityService]:
+    """Discard stale process data even when another server recorded the withdrawal."""
+    store = get_rights_store()
+    notice = notice_version_for(_PURPOSE)
+    choice = store.write_choice(owner, _PURPOSE, notice)
+    status, restriction, denial = choice
+    if action == "collect":
+        require_biometric_choice(owner)
+    service = get_continuous_monitor_compat_service()
+    processing = ProcessingAction.COLLECT if action == "collect" else ProcessingAction.USE
+
+    def check_choice() -> None:
+        require_processing_allowed(owner, _PURPOSE, processing, store)
+        # A second server can record a withdrawal and renewal without using this lock.
+        if store.write_choice(owner, _PURPOSE, notice) != choice:
+            raise MonitorChoiceChanged
+
+    try:
+        with service.account(owner, denial):
+            # Keep the ordinary counts and missing lookups available without permission.
+            blocked = status is not GrantStatus.GRANTED or restriction is not None
+            if action == "counts" or (
+                action == "read" and blocked and not service.has_readings(owner)
+            ):
+                yield service
+                return
+            check_choice()
+            yield service
+            check_choice()
+    except MonitorChoiceChanged:
+        raise _changed_choice() from None
+    except (MonitorLimitError, SessionNotFoundError) as exc:
+        _raise_monitor_error(exc)
+
+
+@contextmanager
+def _require_biometric_choice(user_id: str) -> Iterator[ContinuousMonitorCompatibilityService]:
+    """Admit a collection request and keep its result conditional on the same choice.
+
+    Take the journal snapshot before calling :func:`require_biometric_choice`.
+    The account reservation checks that choice before use and again before storage.
     """
-    require_biometric_choice(user_id)
+    with _monitor(user_id, action="collect") as service:
+        yield service
 
 
 @router.get("/status")
 def get_monitor_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     """Return the caller's counts and the available monitoring features."""
-    return get_continuous_monitor_compat_service().status(owner=user_id)
+    with _monitor(user_id, action="counts") as service:
+        return service.status(owner=user_id)
 
 
 @router.post("/session/start")
@@ -121,15 +201,12 @@ def start_monitor_session(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Start a monitoring session for the caller."""
-    _require_biometric_choice(user_id)
-    try:
-        return get_continuous_monitor_compat_service().start_session(
+    with _require_biometric_choice(user_id) as service:
+        return service.start_session(
             user_id,
             request.sources,
             request.ccw_session_id,
         )
-    except (MonitorLimitError, SessionNotFoundError) as exc:
-        _raise_monitor_error(exc)
 
 
 @router.post("/session/{session_id}/sample")
@@ -139,9 +216,8 @@ def add_biometric_sample(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Add a reading to the caller's active session and return the alerts it raised."""
-    _require_biometric_choice(user_id)
-    try:
-        return get_continuous_monitor_compat_service().add_sample(
+    with _require_biometric_choice(user_id) as service:
+        return service.add_sample(
             session_id,
             {
                 "source": request.source,
@@ -154,8 +230,6 @@ def add_biometric_sample(
             },
             owner=user_id,
         )
-    except (MonitorLimitError, SessionNotFoundError) as exc:
-        _raise_monitor_error(exc)
 
 
 @router.get("/session/{session_id}/state")
@@ -164,10 +238,8 @@ def get_monitor_session_state(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Return the caller's session with current metrics, trends and recent alerts."""
-    try:
-        return get_continuous_monitor_compat_service().get_session_state(session_id, owner=user_id)
-    except (MonitorLimitError, SessionNotFoundError) as exc:
-        _raise_monitor_error(exc)
+    with _monitor(user_id) as service:
+        return service.get_session_state(session_id, owner=user_id)
 
 
 @router.post("/session/{session_id}/stop")
@@ -176,10 +248,8 @@ def stop_monitor_session(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Complete the caller's session and return its summary."""
-    try:
-        return get_continuous_monitor_compat_service().stop_session(session_id, owner=user_id)
-    except (MonitorLimitError, SessionNotFoundError) as exc:
-        _raise_monitor_error(exc)
+    with _monitor(user_id) as service:
+        return service.stop_session(session_id, owner=user_id)
 
 
 @router.post("/baseline")
@@ -188,18 +258,18 @@ def set_baseline(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Store the caller's baseline and apply it to their sessions."""
-    _require_biometric_choice(user_id)
-    return get_continuous_monitor_compat_service().set_baseline(
-        user_id,
-        {
-            "avg_hrv_sdnn": request.avg_hrv_sdnn,
-            "avg_hrv_rmssd": request.avg_hrv_rmssd,
-            "avg_heart_rate": request.avg_heart_rate,
-            "avg_stress": request.avg_stress,
-            "hrv_std": request.hrv_std,
-            "hr_std": request.hr_std,
-        },
-    )
+    with _require_biometric_choice(user_id) as service:
+        return service.set_baseline(
+            user_id,
+            {
+                "avg_hrv_sdnn": request.avg_hrv_sdnn,
+                "avg_hrv_rmssd": request.avg_hrv_rmssd,
+                "avg_heart_rate": request.avg_heart_rate,
+                "avg_stress": request.avg_stress,
+                "hrv_std": request.hrv_std,
+                "hr_std": request.hr_std,
+            },
+        )
 
 
 @router.get("/baseline/{path_user_id}")
@@ -210,7 +280,8 @@ def get_baseline(
     """Return the caller's baseline; the path user is ignored."""
     # A user's monitoring baseline is private; serve the token user's own.
     del path_user_id
-    return get_continuous_monitor_compat_service().get_baseline(user_id)
+    with _monitor(user_id) as service:
+        return service.get_baseline(user_id)
 
 
 @router.post("/baseline/calculate")
@@ -219,11 +290,11 @@ def calculate_baseline(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Calculate and store the caller's baseline from historical readings."""
-    _require_biometric_choice(user_id)
-    return get_continuous_monitor_compat_service().calculate_baseline_from_history(
-        user_id,
-        [sample.model_dump() for sample in request.samples],
-    )
+    with _require_biometric_choice(user_id) as service:
+        return service.calculate_baseline_from_history(
+            user_id,
+            [sample.model_dump() for sample in request.samples],
+        )
 
 
 @router.post("/session/{session_id}/alert/{alert_id}/acknowledge")
@@ -233,9 +304,5 @@ def acknowledge_alert(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Acknowledge an alert of the caller's session."""
-    try:
-        return get_continuous_monitor_compat_service().acknowledge_alert(
-            session_id, alert_id, owner=user_id
-        )
-    except (MonitorLimitError, SessionNotFoundError) as exc:
-        _raise_monitor_error(exc)
+    with _monitor(user_id) as service:
+        return service.acknowledge_alert(session_id, alert_id, owner=user_id)

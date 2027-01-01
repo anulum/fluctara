@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Readings of requests that a withdrawal overtakes
 """Leave no reading behind when a withdrawal overtakes the request that carries it.
 
 A real request is held right after its check of the choice. The withdrawal of the same
-account erases meanwhile, and it has to wait for the request and erase once more. One store
-keeps its readings in memory under a lock, one in memory without a lock, one in the database.
+account erases meanwhile, and it has to wait for the request and erase once more. The monitor
+rechecks the choice before storing a baseline and declines it during withdrawal. The other stores
+complete their admitted calls and erase the readings.
 """
 
 from __future__ import annotations
@@ -56,7 +57,7 @@ def _gaze(client: TestClient, _owner: str) -> _Reading:
 
 
 def _baseline(client: TestClient, owner: str) -> _Reading:
-    """Resting baseline of the monitor, kept in memory without a lock."""
+    """Resting baseline of the monitor, held in memory for the account."""
     return (
         _BASELINE,
         {"avg_heart_rate": 61.0},
@@ -99,7 +100,7 @@ def owner(client: TestClient, grant_biometrics: Callable[[str], None]) -> str:
 def test_reading_of_an_overtaken_request_is_erased(
     client: TestClient, owner: str, prepare: Callable[[TestClient, str], _Reading]
 ) -> None:
-    """The request ends as admitted, and its reading does not survive the withdrawal."""
+    """The monitor refuses the late write and no store keeps an overtaken reading."""
     path, body, stored = prepare(client, owner)
     assert client.post(path, json=body).status_code == 200
     assert stored() == 1
@@ -125,7 +126,13 @@ def test_reading_of_an_overtaken_request_is_erased(
             assert client.get(read).status_code == 503
             assert biometric_choice_refusal_reason(owner) == "withdrawn"
             resume.set()
-            assert request.result(_WAIT_SECONDS).status_code == 200
+            result = request.result(_WAIT_SECONDS)
+            if path == _BASELINE:
+                assert result.status_code == 403
+                assert result.json()["detail"]["reason"] == "withdrawn"
+                assert "avg_heart_rate" not in result.text
+            else:
+                assert result.status_code == 200
         reply = withdrawal.result(_WAIT_SECONDS)
     assert (reply.status_code, reply.json()) == (200, {"withdrawn": True})
     assert stored() == 0
@@ -145,7 +152,10 @@ def test_a_new_choice_waits_for_the_erasure(client: TestClient, owner: str) -> N
                 renewal.result(0.5)
             assert biometric_choice_refusal_reason(owner) == "withdrawn"
             resume.set()
-            assert request.result(_WAIT_SECONDS).status_code == 200
+            result = request.result(_WAIT_SECONDS)
+            assert result.status_code == 403
+            assert result.json()["detail"]["reason"] == "withdrawn"
+            assert "avg_heart_rate" not in result.text
         assert withdrawal.result(_WAIT_SECONDS).status_code == 200
         assert renewal.result(_WAIT_SECONDS).status_code == 200
     assert stored() == 0

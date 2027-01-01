@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Continuous Monitor Compatibility
@@ -25,8 +25,10 @@ import importlib
 import math
 import threading
 import uuid
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
@@ -59,6 +61,10 @@ class SessionNotFoundError(ValueError):
 
 class MonitorLimitError(ValueError):
     """A request would exceed a session or sample limit, or add to a completed session."""
+
+
+class MonitorChoiceChanged(ValueError):
+    """A delayed request predates the owner's current monitoring records."""
 
 
 class DataSource(StrEnum):
@@ -743,6 +749,56 @@ class ContinuousMonitorCompatibilityService:
         self.aggregator = DataAggregator()
         self.summary_generator = SessionSummaryGenerator()
         self._alert_managers: dict[str, AlertManager] = {}
+        self._locks = tuple(threading.RLock() for _ in range(64))
+        self._withdrawals: dict[str, int] = {}
+        self._pending: ContextVar[list[Callable[[], None]] | None] = ContextVar(
+            "monitor_changes", default=None
+        )
+
+    def _owner_lock(self, owner: str) -> threading.RLock:
+        """Use the same bounded set of locks for access and erasure."""
+        return self._locks[hash(owner) % len(self._locks)]
+
+    @contextmanager
+    def account(self, owner: str, last_denial: int | None) -> Iterator[None]:
+        """Keep retained sessions and baselines within one uninterrupted period of consent.
+
+        A withdrawal on a different process can leave this service holding old data.
+        Refreshing a grant without a withdrawal leaves the journal's last denial unchanged.
+        A delayed operation cannot remove or edit the new account state.
+        Prepare one operation per request. Apply its changes only after the caller's
+        final permission check. A refusal leaves the existing readings unchanged.
+        """
+        with self._owner_lock(owner):
+            previous = self._withdrawals.get(owner)
+            if previous != last_denial:
+                if previous is not None and (last_denial is None or previous > last_denial):
+                    raise MonitorChoiceChanged
+                self.forget(owner)
+            pending: list[Callable[[], None]] = []
+            token = self._pending.set(pending)
+            try:
+                yield
+            finally:
+                self._pending.reset(token)
+            for apply in pending:
+                apply()
+            if last_denial is not None and previous != last_denial and self.has_readings(owner):
+                self._withdrawals[owner] = last_denial
+
+    def _write(self, apply: Callable[[], None]) -> None:
+        """Keep direct Python calls immediate. A request waits for its final consent check."""
+        pending = self._pending.get()
+        if pending is None:
+            apply()
+        else:
+            pending.append(apply)
+
+    def has_readings(self, owner: str) -> bool:
+        """Whether a session or a baseline is still retained for this account."""
+        return owner in self.baselines or any(
+            session.user_id == owner for session in tuple(self.sessions.values())
+        )
 
     def status(self, *, owner: str | None = None) -> dict[str, Any]:
         """Return one account's counts and the service features.
@@ -806,7 +862,7 @@ class ContinuousMonitorCompatibilityService:
         ``ValueError`` — A source is unknown.
         """
         data_sources = [DataSource(source) for source in sources]
-        own = [item for item in self.sessions.values() if item.user_id == user_id]
+        own = [item for item in tuple(self.sessions.values()) if item.user_id == user_id]
         if (
             sum(item.state is MonitoringState.ACTIVE for item in own)
             >= MAX_ACTIVE_SESSIONS_PER_USER
@@ -815,10 +871,9 @@ class ContinuousMonitorCompatibilityService:
                 f"at most {MAX_ACTIVE_SESSIONS_PER_USER} monitoring sessions may be active at once"
             )
         completed = [item for item in own if item.state is not MonitoringState.ACTIVE]
-        for stale in sorted(completed, key=lambda item: item.start_time)[
+        evict = sorted(completed, key=lambda item: item.start_time)[
             : max(0, len(own) + 1 - MAX_RETAINED_SESSIONS_PER_USER)
-        ]:
-            del self.sessions[stale.session_id]
+        ]
         session = MonitoringSession(
             session_id=uuid.uuid4().hex,
             user_id=user_id,
@@ -828,8 +883,14 @@ class ContinuousMonitorCompatibilityService:
             sources=data_sources,
             baseline=self.baselines.get(user_id),
         )
-        self.sessions[session.session_id] = session
-        self._alert_managers[session.session_id] = AlertManager(baseline=session.baseline)
+
+        def save_session() -> None:
+            for stale in evict:
+                del self.sessions[stale.session_id]
+            self.sessions[session.session_id] = session
+            self._alert_managers[session.session_id] = AlertManager(baseline=session.baseline)
+
+        self._write(save_session)
         return session.to_dict()
 
     def add_sample(
@@ -870,14 +931,18 @@ class ContinuousMonitorCompatibilityService:
             )
         source = DataSource(sample_data.get("source", DataSource.MANUAL.value))
         sample = self._normalise_sample(source, sample_data, session.baseline)
-        session.samples.append(sample)
-
         alert_manager = self._alert_managers[session_id]
         alerts = alert_manager.check_sample(sample)
-        session.alerts.extend(alerts)
+
+        def save_sample() -> None:
+            session.samples.append(sample)
+            session.alerts.extend(alerts)
+
+        count = len(session.samples) + 1
+        self._write(save_sample)
         return {
             "sample_added": True,
-            "sample_count": len(session.samples),
+            "sample_count": count,
             "alerts": [alert.to_dict() for alert in alerts],
         }
 
@@ -905,11 +970,17 @@ class ContinuousMonitorCompatibilityService:
         session = self._require_session(session_id, owner)
         if session.state is MonitoringState.COMPLETED:
             return session.to_dict()
-        session.end_time = _now()
-        session.state = MonitoringState.COMPLETED
-        session.summary = self.summary_generator.generate(session, self.trend_analyzer)
-        self._alert_managers.pop(session_id, None)
-        return session.to_dict()
+        completed = replace(session, end_time=_now(), state=MonitoringState.COMPLETED)
+        completed.summary = self.summary_generator.generate(completed, self.trend_analyzer)
+
+        def complete() -> None:
+            session.end_time = completed.end_time
+            session.state = completed.state
+            session.summary = completed.summary
+            self._alert_managers.pop(session_id, None)
+
+        self._write(complete)
+        return completed.to_dict()
 
     def set_baseline(self, user_id: str, baseline_data: dict[str, Any]) -> dict[str, Any]:
         """Store the user's baseline and apply it to their sessions' alert thresholds."""
@@ -923,13 +994,18 @@ class ContinuousMonitorCompatibilityService:
             hr_std=float(baseline_data.get("hr_std", 10.0)),
             sample_count=int(baseline_data.get("sample_count", 0)),
         )
-        self.baselines[user_id] = baseline
-        for session in self.sessions.values():
-            if session.user_id != user_id:
-                continue
-            session.baseline = baseline
-            if session.session_id in self._alert_managers:
-                self._alert_managers[session.session_id].update_baseline(baseline)
+
+        def save_baseline() -> None:
+            self.baselines[user_id] = baseline
+            for session in tuple(self.sessions.values()):
+                if session.user_id != user_id:
+                    continue
+                session.baseline = baseline
+                manager = self._alert_managers.get(session.session_id)
+                if manager is not None:
+                    manager.update_baseline(baseline)
+
+        self._write(save_baseline)
         return baseline.to_dict()
 
     def get_baseline(self, user_id: str) -> dict[str, Any]:
@@ -945,12 +1021,16 @@ class ContinuousMonitorCompatibilityService:
         Returns how many sessions and baselines went. Other accounts' sessions and baselines
         stay untouched.
         """
-        owned = [sid for sid, session in self.sessions.items() if session.user_id == user_id]
-        for sid in owned:
-            del self.sessions[sid]
-            self._alert_managers.pop(sid, None)
-        had_baseline = self.baselines.pop(user_id, None) is not None
-        return len(owned) + int(had_baseline)
+        with self._owner_lock(user_id):
+            owned = [
+                sid for sid, session in tuple(self.sessions.items()) if session.user_id == user_id
+            ]
+            for sid in owned:
+                del self.sessions[sid]
+                self._alert_managers.pop(sid, None)
+            self._withdrawals.pop(user_id, None)
+            had_baseline = self.baselines.pop(user_id, None) is not None
+            return len(owned) + int(had_baseline)
 
     def calculate_baseline_from_history(
         self,
@@ -983,11 +1063,15 @@ class ContinuousMonitorCompatibilityService:
     ) -> dict[str, Any]:
         """Acknowledge an alert of the session, also after the session is completed."""
         session = self._require_session(session_id, owner)
-        for alert in session.alerts:
-            if alert.alert_id == alert_id:
-                alert.acknowledged = True
-                return {"acknowledged": True}
-        return {"acknowledged": False}
+        alert = next((item for item in session.alerts if item.alert_id == alert_id), None)
+        if alert is None:
+            return {"acknowledged": False}
+
+        def acknowledge() -> None:
+            alert.acknowledged = True
+
+        self._write(acknowledge)
+        return {"acknowledged": True}
 
     def _require_session(self, session_id: str, owner: str | None = None) -> MonitoringSession:
         """Resolve a session, enforcing ownership when a caller is supplied.
