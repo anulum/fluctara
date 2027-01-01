@@ -19,7 +19,7 @@ user, application tree, data, environment file and systemd units.
 
 | Concern | On the host |
 | --- | --- |
-| API service | `fluctara.service`: uvicorn on `127.0.0.1:8000`, `--proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130 --ws-max-size 4194304` |
+| API service | `fluctara.service`: uvicorn on `127.0.0.1:8000`, `--proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130 --ws-max-size 8388608` |
 | Resource limits | `MemoryHigh=2600M`, `MemoryMax=3G`, `CPUQuota=300%`, `CPUWeight=80`, `IOWeight=60` |
 | Mail drain | `fluctara-mail-deliver.timer` (every minute) |
 | User statistics | `fluctara-user-statistics.timer` (daily, 00:15 UTC) |

@@ -185,7 +185,7 @@ def test_the_container_migrates_before_it_serves() -> None:
         "alembic upgrade head",
         "exec uvicorn fluctara.server:create_app --factory --host 0.0.0.0 --port 8000 "
         '--proxy-headers --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}" '
-        "--timeout-keep-alive 130 --ws-max-size 4194304",
+        "--timeout-keep-alive 130 --ws-max-size 8388608",
     ]
 
 

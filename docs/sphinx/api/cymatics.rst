@@ -1,7 +1,7 @@
 .. SPDX-License-Identifier: AGPL-3.0-or-later
    Commercial license available
-   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+   © Code 2020–2027 Miroslav Šotek. All rights reserved.
    ORCID: 0009-0009-3560-0851
    Contact: www.anulum.li | protoscience@anulum.li
    Fluctara — Cymatics API and saved workspace contract
@@ -54,7 +54,7 @@ Geometry reports ``implementation: rust`` only when the compiled extension adver
 WebSocket
 ---------
 
-``/ws/cymatics`` accepts text JSON objects up to 8 MiB after shared access-cookie or query-token authentication. Actions are ``configure`` and the five generation names above. Configuration defaults to resolution 128 and stays local to the connection. Grid actions may override resolution for one request; this does not change subsequent configuration. A missing oscilloscope frequency list is a declared 10 Hz generated example. Spectrum always requires an explicit source.
+``/ws/cymatics`` accepts text JSON objects up to 8 MiB after shared access-cookie or query-token authentication. A longer message ends the connection with code 1009. Actions are ``configure`` and the five generation names above. Configuration defaults to resolution 128 and stays local to the connection. Grid actions may override resolution for one request; this does not change subsequent configuration. A missing oscilloscope frequency list is a declared 10 Hz generated example. Spectrum always requires an explicit source.
 
 .. code:: json
 
@@ -68,7 +68,7 @@ WebSocket
 
    {"action": "spectrum", "signal": [0.0, 0.0], "sample_rate": 16}
 
-Malformed/invalid requests return ``{"type":"error","msg":"Invalid cymatics request"}``; unknown actions return ``{"type":"error","msg":"Unknown cymatics action"}``. Refusals preserve the last valid configuration and usable connection. Unexpected kernel faults return the fixed ``Cymatics generation failed`` message and are logged internally. Access expiry closes with 1008 before work and before output; the existing epoch guard independently closes revoked account sessions. CPU work runs off the event loop and native kernels release the GIL.
+Malformed/invalid requests return ``{"type":"error","msg":"Invalid cymatics request"}``; unknown actions return ``{"type":"error","msg":"Unknown cymatics action"}``. Refusals preserve the last valid configuration and usable connection. Unexpected kernel faults return the fixed ``Cymatics generation failed`` message and are logged internally. Expired access closes with 4401 when the next message arrives, and with 1008 when it ends during a study. A revoked session closes with 1008. CPU work runs off the event loop and native kernels release the GIL.
 
 Still images and retained choices
 ---------------------------------

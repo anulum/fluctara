@@ -232,7 +232,7 @@ User=${APP_USER}
 Group=${APP_USER}
 WorkingDirectory=$2
 EnvironmentFile=$3
-ExecStart=$2/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130 --ws-max-size 4194304
+ExecStart=$2/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 130 --ws-max-size 8388608
 Restart=always
 RestartSec=5
 NoNewPrivileges=true

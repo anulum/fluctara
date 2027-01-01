@@ -384,7 +384,7 @@ class ServerProcess:
             "--timeout-keep-alive",
             "130",
             "--ws-max-size",
-            "4194304",
+            "8388608",
         ]
         return (["taskset", "-c", self._cpus] if self._cpus else []) + cmd
 

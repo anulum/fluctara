@@ -10,10 +10,10 @@
 # Like deploy/setup.sh and deploy/update.sh, bring the ORM database to the current
 # schema before the service starts; a failed migration stops the container. Idle
 # connections stay open longer than a proxy with a limit of 2 minutes keeps them.
-# A socket message ends its connection above 4 MiB; the longest command in use needs 2 MiB.
+# A socket message ends its connection above 8 MiB, the largest study that /ws/cymatics accepts.
 set -eu
 cd /app
 alembic upgrade head
 exec uvicorn fluctara.server:create_app --factory --host 0.0.0.0 --port 8000 \
     --proxy-headers --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}" \
-    --timeout-keep-alive 130 --ws-max-size 4194304
+    --timeout-keep-alive 130 --ws-max-size 8388608

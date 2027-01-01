@@ -498,8 +498,10 @@ Configuration is connection-local, default 128. Grid actions can override it for
 one request. Results identify `fluctara.cymatics.v2` and their implementation;
 trace/spectrum disclose supplied versus generated sources. Missing spectrum
 input refuses; explicit silence has no peak. Fixed errors leave valid
-configuration usable. Text JSON is bounded to 8 MiB, expiry/revocation closes
-with 1008 and no caller input or exception text is reflected.
+configuration usable. Text JSON is bounded to 8 MiB and a longer message closes
+with 1009. Expired access closes with 4401 when the next message arrives, and with
+1008 when it ends during a study; a revoked session closes with 1008. No caller
+input or exception text is reflected.
 
 ## Connection Example
 
