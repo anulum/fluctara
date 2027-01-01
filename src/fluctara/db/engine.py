@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Engine
@@ -26,10 +26,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from sqlalchemy import Engine, MetaData, create_engine, event
+from sqlalchemy import Engine, MetaData, create_engine, event, inspect
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import QueuePool, SingletonThreadPool
+
+from fluctara.db._schema_lock import lock_schema
 
 #: Persistent connection pool size for pooled engines (file SQLite / PostgreSQL).
 DEFAULT_DB_POOL_SIZE: int = 20
@@ -241,23 +243,26 @@ def _install_sqlite_pragmas(engine: Engine, *, use_wal: bool) -> None:
 
 
 def _create_schema(engine: Engine, metadata: MetaData) -> None:
-    """Create missing SQLite tables and indexes together without locking a ready database.
+    """Bootstrap unversioned stores and leave versioned tables to Alembic.
 
-    SQLite's legacy driver does not begin a transaction for DDL. An explicit
-    writer reservation batches the durable work and lets create_all recheck
-    table names after another process finishes initializing the same file.
+    Inspect a ready database without taking a writer lock. For an incomplete
+    database, recheck under the lock in case another process just migrated it.
     """
-    if engine.dialect.name != "sqlite":
-        metadata.create_all(bind=engine)
-        return
-    with engine.begin() as connection:
-        tables = connection.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='table'")
-        if metadata.tables.keys() <= set(tables.scalars()):
+    with engine.connect() as connection:
+        if metadata.tables.keys() <= set(inspect(connection).get_table_names()):
             return
-        driver = connection.connection.dbapi_connection
-        if not getattr(driver, "in_transaction", False):
-            connection.exec_driver_sql("BEGIN IMMEDIATE")
+        if engine.dialect.name == "sqlite":
+            driver = connection.connection.dbapi_connection
+            if not getattr(driver, "in_transaction", False):
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+        else:
+            lock_schema(connection, session=False)
+
+        tables = set(inspect(connection).get_table_names())
+        if "alembic_version" in tables and not metadata.tables.keys() <= tables:
+            raise RuntimeError("Incomplete versioned database. Run alembic upgrade head first.")
         metadata.create_all(bind=connection)
+        connection.commit()
 
 
 def init_db(db_url: str | None = None) -> None:

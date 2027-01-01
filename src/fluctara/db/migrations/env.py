@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Env
@@ -16,6 +16,7 @@ from typing import Any
 from alembic import context
 from sqlalchemy import create_engine, event, pool
 
+from fluctara.db._schema_lock import lock_schema
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
 
@@ -67,7 +68,14 @@ def run_migrations_online() -> None:
                 cursor.close()
 
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        # A dedicated connection holds the migration lock across commits,
+        # including concurrent index builds. NullPool closes it on every exit.
+        lock_schema(connection, session=True)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            transaction_per_migration=connection.dialect.name == "postgresql",
+        )
         with context.begin_transaction():
             context.run_migrations()
 

@@ -195,6 +195,26 @@ isolated backup/rehearsal gate below before any production migration.
 PostgreSQL retains its native foreign-key enforcement; offline SQL generation
 does not open a connection.
 
+When you start several replicas, run `alembic upgrade head` through a
+direct PostgreSQL connection or use session pooling. Each online upgrade
+holds one advisory lock per database and schema, including across commits.
+A second startup waits for the writer. A positive `lock_timeout` limits
+this wait. With the default setting of zero, the limit is five minutes.
+If startup times out, check the active migration before you retry.
+
+Revisions `d4e5f6a7b8c9` and `f6a7b8c9d0e1` build PostgreSQL indexes
+concurrently. The latter keeps the highest row ID for each combination
+of engine, entity type and entity ID. It commits after each batch of up
+to 1,000 removals. Pause writes to `generic_store` during this upgrade
+so a new duplicate cannot interrupt the unique index build.
+
+A failure can leave committed batches and indexes in place. Back up the
+database first. After an interruption, rerun the online upgrade. It checks
+each existing index before it advances the revision. If it reports an
+invalid index or different keys, inspect the named index and resolve the
+conflict before you retry. For offline SQL, arrange exclusive access to
+the migration process and preserve its transaction boundaries.
+
 ## Connection
 
 By default, Fluctara uses SQLite for development:
@@ -209,16 +229,32 @@ DATABASE_URL = "postgresql://user:pass@host/fluctara"
 
 The connection is managed via SQLAlchemy's `sessionmaker` with scoped sessions for request isolation.
 
-On first use, SQLite creates missing ORM tables, indexes and triggers in one
-transaction. A failure rolls back the schema changes and leaves the previous
-engine active. Opening an existing schema does not reserve a writer. Apply
-Alembic migrations separately to upgrade existing tables.
+On first use, the service can create missing tables in an unversioned
+database. SQLite groups the changes in one transaction. PostgreSQL uses
+the same writer lock as an online migration. Opening a complete schema
+needs no writer lock. If a database with `alembic_version` lacks a
+required table, startup stops. Run `alembic upgrade head` before you
+restart the service.
 
 ## Production SQLite Backup Gate
 
-Production SQLite databases must be backed up through the operator CLI before deployments and migrations. The CLI uses SQLite's online backup API, not raw file copying, so a running service can continue to hold read/write connections while the backup receives a consistent snapshot.
+Use the operator CLI before deployments and migrations. It opens each
+source for reading and compares its SQLite `data_version` twice on the
+same connection. The second read holds a transaction open. When the
+versions match, every file represents a committed state that existed at
+the same instant. The CLI checks all sources before copying the first
+file through SQLite's backup API.
 
-The snapshot is consistent within each database. The databases are copied one after another, so a set made beside a running service can hold a different moment of each. A restore from such a set could bring back data that a person had erased from one of the others. The deployment therefore stops the service and its timers before it makes the restore point.
+If a source stays busy or changes between the two reads, the CLI tries
+up to three times in total. If it cannot get a common snapshot, pause
+writers and retry in an empty directory. Writers can continue in WAL
+mode, but the log can grow until the copy finishes. With a rollback
+journal, commits can wait for readers.
+
+An operation that commits to two files separately can straddle the
+snapshot. The deployment still stops the service and its timers before
+it creates the restore point. Reconcile later erasures before you
+return restored data to service.
 
 Create a pre-deploy backup:
 

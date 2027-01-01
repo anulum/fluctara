@@ -257,6 +257,12 @@ uses SQLite's backup API, writes one backup file per role, and creates a
 ``manifest.json`` containing file sizes, SHA-256 checksums, integrity-check
 results, host, timestamp, and operational reason.
 
+The command holds a common read point across the files. If it cannot
+obtain one in three attempts, it stops before it copies any file. Pause
+writers and retry in an empty directory. For an operation that spans
+separate commits, stop the service and its jobs before taking the backup.
+Use only a complete set with a verified manifest.
+
 .. code-block:: bash
 
    fluctara ops sqlite-backup \

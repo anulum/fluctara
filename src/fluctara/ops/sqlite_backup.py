@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — SQLite online backup and restore safeguards
@@ -29,7 +29,9 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, NotRequired, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
+
+from fluctara.ops._sqlite_snapshot import read_snapshots
 
 ROLE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 MANIFEST_NAME = "manifest.json"
@@ -151,6 +153,10 @@ def create_sqlite_backups(
 ) -> Path:
     """Create online SQLite backups and write a verification manifest.
 
+    All files are read at a common point. A concurrent commit during
+    acquisition restarts that step before any database file is written.
+    If three attempts fail, pause writers and retry in an empty directory.
+
     Parameters
     ----------
     databases : list[DatabaseSpec]
@@ -176,20 +182,23 @@ def create_sqlite_backups(
     backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if (backup_root / MANIFEST_NAME).exists():
         raise BackupError(f"backup manifest already exists: {backup_root / MANIFEST_NAME}")
-    entries: list[BackupEntry] = []
-    seen_roles: set[str] = set()
-
-    for database in databases:
-        if database.role in seen_roles:
-            raise BackupError(f"duplicate database role: {database.role}")
-        seen_roles.add(database.role)
-        entries.append(_backup_one(database, backup_root))
+    sources = _backup_sources(databases, backup_root)
+    with (
+        _sqlite_errors("sqlite integrity check could not obtain a common snapshot of all sources"),
+        read_snapshots(sources.values()) as readers,
+    ):
+        for path, reader in readers.items():
+            integrity = str(next(reader.execute("PRAGMA integrity_check"))[0])
+            _require_result(integrity, "ok", f"source database failed integrity check: {path}")
+        entries = tuple(
+            _backup_one(role, path, backup_root, readers[path]) for role, path in sources.items()
+        )
 
     manifest = BackupManifest(
         created_at=_utc_timestamp(),
         host=socket.gethostname(),
         reason=reason,
-        entries=tuple(entries),
+        entries=entries,
     )
     manifest_path = backup_root / MANIFEST_NAME
     _write_manifest_atomic(manifest_path, manifest)
@@ -297,9 +306,8 @@ def _require_result(actual: str, expected: str, message: str) -> str:
     return actual
 
 
-def _read_database_setting(
+def _read_integrity(
     path: Path,
-    statement: Literal["PRAGMA integrity_check", "PRAGMA journal_mode"],
     *,
     staging: bool = False,
 ) -> str:
@@ -309,23 +317,22 @@ def _read_database_setting(
     disposable staging copies may be opened read-write, with SQL writes disabled.
     """
     uri = path.resolve().as_uri() + "?mode=rw" if staging else _readonly_uri(path)
-    check = statement.removeprefix("PRAGMA ").replace("_", " ")
     with (
-        _sqlite_errors(f"sqlite {check} could not open {path}"),
+        _sqlite_errors(f"sqlite integrity check could not open {path}"),
         closing(sqlite3.connect(uri, uri=True)) as conn,
     ):
         conn.execute("PRAGMA query_only=ON")
-        return str(next(conn.execute(statement))[0])
+        return str(next(conn.execute("PRAGMA integrity_check"))[0])
 
 
 def sqlite_integrity_check(path: Path) -> str:
     """Return SQLite's first integrity result without write access to the source."""
-    return _read_database_setting(path, "PRAGMA integrity_check")
+    return _read_integrity(path)
 
 
 def staging_integrity_check(path: Path) -> str:
     """Check a disposable staging database, including constraints on stored rows."""
-    return _read_database_setting(path, "PRAGMA integrity_check", staging=True)
+    return _read_integrity(path, staging=True)
 
 
 def _require_integrity(path: Path, message: str) -> str:
@@ -333,25 +340,35 @@ def _require_integrity(path: Path, message: str) -> str:
     return _require_result(sqlite_integrity_check(path), "ok", message)
 
 
-def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
-    """Back up one database and record its integrity result and journal mode."""
-    source = database.path.expanduser().resolve()
-    if not source.exists() or not source.is_file():
-        raise BackupError(f"source database does not exist: {source}")
-    _require_integrity(source, f"source database failed integrity check: {source}")
-    journal_mode = _read_database_setting(source, "PRAGMA journal_mode").lower()
+def _backup_sources(databases: list[DatabaseSpec], root: Path) -> dict[str, Path]:
+    """Validate every source and destination before publishing the first member."""
+    sources: dict[str, Path] = {}
+    for database in databases:
+        role = database.role
+        if role in sources:
+            raise BackupError(f"duplicate database role: {role}")
+        source = database.path.expanduser().resolve()
+        if not source.is_file():
+            raise BackupError(f"source database does not exist: {source}")
+        target = (root / f"{role}.sqlite3").resolve()
+        if source == target:
+            raise BackupError("backup target cannot be the source database")
+        if target.exists():
+            raise BackupError(f"backup file already exists for {role}: {target}")
+        sources[role] = source
+    return sources
 
-    backup_path = (backup_root / f"{database.role}.sqlite3").resolve()
-    if source == backup_path:
-        raise BackupError("backup target cannot be the source database")
-    if backup_path.exists():
-        raise BackupError(f"backup file already exists for {database.role}: {backup_path}")
-    _sqlite_backup(source, backup_path)
-    integrity = _require_integrity(
-        backup_path, f"backup failed integrity check for {database.role}"
-    )
+
+def _backup_one(
+    role: str, source: Path, backup_root: Path, reader: sqlite3.Connection
+) -> BackupEntry:
+    """Copy the pinned source and record its integrity result and journal mode."""
+    journal_mode = str(next(reader.execute("PRAGMA journal_mode"))[0]).lower()
+    backup_path = (backup_root / f"{role}.sqlite3").resolve()
+    _sqlite_backup(reader, source, backup_path)
+    integrity = _require_integrity(backup_path, f"backup failed integrity check for {role}")
     return BackupEntry(
-        role=database.role,
+        role=role,
         source_path=source,
         backup_path=backup_path,
         size_bytes=backup_path.stat().st_size,
@@ -364,7 +381,11 @@ def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
 def _restore_one(backup_path: Path, target_path: Path) -> None:
     """Restore the snapshot to the target and check the restored database for corruption."""
     target_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    _sqlite_backup(backup_path, target_path)
+    with (
+        _sqlite_errors(f"sqlite backup failed from {backup_path} to {target_path}"),
+        closing(sqlite3.connect(_readonly_uri(backup_path), uri=True)) as reader,
+    ):
+        _sqlite_backup(reader, backup_path, target_path)
     _require_integrity(target_path, f"restored database failed integrity check: {target_path}")
 
 
@@ -384,7 +405,7 @@ def _unlink_sqlite_sidecars(path: Path) -> None:
         path.with_name(f"{path.name}{suffix}").unlink(missing_ok=True)
 
 
-def _sqlite_backup(source: Path, target: Path) -> None:
+def _sqlite_backup(src: sqlite3.Connection, source: Path, target: Path) -> None:
     """Copy a read-only source via SQLite and check the temporary snapshot before replacement."""
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temporary = target.with_name(f".{target.name}.tmp")
@@ -394,7 +415,6 @@ def _sqlite_backup(source: Path, target: Path) -> None:
     try:
         with (
             _sqlite_errors(f"sqlite backup failed from {source} to {target}"),
-            closing(sqlite3.connect(_readonly_uri(source), uri=True)) as src,
             closing(sqlite3.connect(temporary)) as dst,
         ):
             src.backup(dst)

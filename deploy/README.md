@@ -127,6 +127,21 @@ databases. The update fails closed when any of the eight paths is missing from
 `/etc/fluctara/fluctara.env` and materialises the lazy authorities before the
 backup.
 
+Online backup also checks that all source snapshots share a common
+instant. A failed snapshot check leaves no copies in the new directory.
+Keep step 7 in place because an operation can commit to separate files
+at different times. The default backup directory is on this host. To
+survive loss of the host, arrange a protected copy on separate storage
+and verify a restore there. `FLUCTARA_BACKUP_BASE` selects the backup
+directory. It does not arrange replication.
+
+For PostgreSQL, use a direct connection or session pooling for the
+container startup migration. Replicas that share a schema wait for its
+active writer. Check the migration and the server's `lock_timeout` if
+a replica times out. The default wait with no configured timeout is
+five minutes. See the [database guide](../docs/manual/architecture/database.md)
+for interrupted concurrent index builds.
+
 Take a host snapshot before a release that touches data
 (`systemctl start anulum-backup-dump.service`, owned by the host operator).
 
