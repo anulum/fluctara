@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -101,3 +102,34 @@ def test_busy_file_exhausts_the_snapshot_budget_without_publication(tmp_path: Pa
                 app.execute("BEGIN EXCLUSIVE")
                 app.execute("INSERT INTO grants VALUES (1)")
     verify_backup_manifest(create_sqlite_backups(specs, backup))
+
+
+def test_backup_waits_for_a_pause_of_a_writer_that_commits_without_rest(tmp_path: Path) -> None:
+    """A busy service costs the backup some attempts, not the release that asked for it."""
+    stores = [tmp_path / f"store{number}.db" for number in range(9)]
+    for store in stores:
+        with closing(sqlite3.connect(store)) as database, database:
+            database.execute("PRAGMA journal_mode=WAL")
+            database.execute("CREATE TABLE marker (value INTEGER)")
+            database.execute("INSERT INTO marker VALUES (0)")
+    writing = threading.Event()
+
+    def write() -> int:
+        """Commit to the last store for half a second without a pause."""
+        value = 0
+        with closing(sqlite3.connect(stores[-1], autocommit=True)) as database:
+            database.execute("PRAGMA synchronous=OFF")
+            until = time.monotonic() + 0.5
+            while time.monotonic() < until:
+                value += 1
+                database.execute("UPDATE marker SET value = ?", (value,))
+                writing.set()
+        return value
+
+    specs = [DatabaseSpec(store.stem, store) for store in stores]
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        written = pool.submit(write)
+        assert writing.wait(timeout=120)
+        manifest = create_sqlite_backups(specs, tmp_path / "backup")
+        assert written.result(timeout=120) > 0
+    verify_backup_manifest(manifest)

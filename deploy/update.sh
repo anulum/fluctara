@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Production update script
@@ -115,8 +115,8 @@ main() {
     "${FLUCTARA_EVIDENCE_GRAPH_DB_PATH}" "${FLUCTARA_CLAIM_LIFECYCLE_DB_PATH}"
 
   # Try the backup while the service still runs and nothing has changed, so that a full disk
-  # or an unreadable database stops the release here. The copies are taken one after another
-  # under a writing service and may not fit together: never restore from this set.
+  # or an unreadable database stops the release here. The service goes on writing after it:
+  # never restore from this set.
   backup_databases trial "${VENV}"
   keep_previous_tree
 

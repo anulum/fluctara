@@ -10,13 +10,18 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from collections.abc import Iterable, Iterator
 from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 
-_ACQUISITION_ATTEMPTS = 3
+_BUSY_ATTEMPTS = 3
 # Divide the SQLite driver's normal five-second busy wait across attempts.
-_BUSY_SECONDS = 5.0 / _ACQUISITION_ATTEMPTS
+_BUSY_SECONDS = 5.0 / _BUSY_ATTEMPTS
+# A commit between the two passes costs one attempt, a few milliseconds. The next pause of the
+# writers lets one through, so sources are refused only after a minute without such a pause.
+_CHANGE_SECONDS = 60.0
+_PAUSE_SECONDS = 0.01
 
 
 def _version(database: sqlite3.Connection) -> int:
@@ -70,18 +75,23 @@ def read_snapshots(paths: Iterable[Path]) -> Iterator[dict[Path, sqlite3.Connect
     sqlite3.Error
         If a file cannot be read.
     sqlite3.OperationalError
-        If the sources keep changing between the passes.
+        If a source stays locked for five seconds, or the sources keep changing
+        between the passes for a minute.
     """
     sources = tuple(dict.fromkeys(paths))
-    for _ in range(_ACQUISITION_ATTEMPTS):
+    busy = 0
+    deadline = time.monotonic() + _CHANGE_SECONDS
+    while busy < _BUSY_ATTEMPTS and time.monotonic() < deadline:
         with ExitStack() as stack:
             try:
                 readers = _acquire(sources, stack)
             except sqlite3.Error as exc:
                 if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY:
                     raise
+                busy += 1
                 continue
             if readers is not None:
                 yield readers
                 return
+        time.sleep(_PAUSE_SECONDS)
     raise sqlite3.OperationalError("SQLite sources remained busy or changed between reads")
