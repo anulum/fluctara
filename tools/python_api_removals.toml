@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Approved removals of public Python names
@@ -11,67 +11,3 @@
 # a base class that a class no longer has as "module.Class(package.Base)".
 # tools/check_python_api.py refuses every other removal. The release that ships the removals
 # empties the list.
-
-[[removed]]
-name = "fluctara.middleware.observability.TraceparentMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
-reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
-
-[[removed]]
-name = "fluctara.middleware.observability.TraceparentMiddleware.dispatch"
-reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
-
-[[removed]]
-name = "fluctara.middleware.observability.RequestIDMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
-reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
-
-[[removed]]
-name = "fluctara.middleware.observability.RequestIDMiddleware.dispatch"
-reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
-
-[[removed]]
-name = "fluctara.middleware.observability.AccessLogMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
-reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
-
-[[removed]]
-name = "fluctara.middleware.observability.AccessLogMiddleware.dispatch"
-reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
-
-[[removed]]
-name = "fluctara.middleware.security_headers.SecurityHeadersMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
-reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
-
-[[removed]]
-name = "fluctara.middleware.security_headers.SecurityHeadersMiddleware.dispatch"
-reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
-
-[[removed]]
-name = "fluctara.telemetry.tracing.TracingMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
-reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
-
-[[removed]]
-name = "fluctara.telemetry.tracing.TracingMiddleware.dispatch"
-reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
-
-[[removed]]
-name = "fluctara.middleware.auth.AuthMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
-reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
-
-[[removed]]
-name = "fluctara.middleware.auth.AuthMiddleware.dispatch"
-reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
-
-[[removed]]
-name = "fluctara.middleware.input_validator.InputValidatorMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
-reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
-
-[[removed]]
-name = "fluctara.middleware.input_validator.InputValidatorMiddleware.dispatch"
-reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
-
-[[removed]]
-name = "fluctara.middleware.quota_manager.QuotaManagerMiddleware(starlette.middleware.base.BaseHTTPMiddleware)"
-reason = "Decided on 2026-12-31: the class speaks ASGI directly; the base opened a task and a queue for every request."
-
-[[removed]]
-name = "fluctara.middleware.quota_manager.QuotaManagerMiddleware.dispatch"
-reason = "Decided on 2026-12-31 with the base class: call the layer as an ASGI application."
