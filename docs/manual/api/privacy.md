@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Privacy and notifications
+-->
+
 # Privacy & Notifications
 
 This page covers the privacy-rights API and the notification delivery system. The controls described here support privacy operations; they are not, by themselves, a certification of legal compliance.
@@ -18,7 +28,9 @@ The privacy API is owner-scoped by the authenticated user. A versioned registry 
 | POST         | `/restrictions`                                   | `RestrictionRequest`          | Activate or release an owner-scoped restriction or objection for one purpose or `*`.                                                                                                                        |
 | POST         | `/processing/check`                               | `ProcessingCheckRequest`      | Evaluate purpose, notice, action, grant, retention, and restriction state before a server processing action.                                                                                                |
 | POST         | `/rights/jobs`                                    | `RightsJobRequest`            | Create or replay an idempotent access, portability, or erasure job. Purpose-specific and operator operations are rejected in favour of dedicated or future reviewed workflows.                              |
-| GET/POST/GET | `/rights/jobs/{job_id}`, `.../run`, `.../receipt` | ---                           | Inspect, execute, or retrieve the value-free receipt for an owned job. Another user receives 404 rather than cross-account state.                                                                           |
+| GET | `/rights/jobs/{job_id}` | --- | Inspect one of the signed-in account's jobs. Another account's job returns HTTP 404. |
+| POST | `/rights/jobs/{job_id}/run` | --- | Execute a pending job owned by the signed-in account. |
+| GET | `/rights/jobs/{job_id}/receipt` | --- | Retrieve the immutable, value-free receipt for a completed job. A missing receipt returns HTTP 404. |
 | GET          | `/export`                                         | ---                           | Execute an access export. Replays rehydrate current artefacts only when their SHA-256 digests match the originally completed job.                                                                           |
 | DELETE       | `/data?idempotency_key=...`                       | ---                           | Execute cross-store erasure. A controlled idempotency key is mandatory. Backup copies receive a tombstone for restore-time reconciliation.                                                                  |
 | PATCH        | `/rectification/profile`                          | `ProfileRectificationRequest` | Change only allowlisted profile fields and retain field names plus before/after digests, never the corrected values, as evidence.                                                                           |

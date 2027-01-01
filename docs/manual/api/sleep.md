@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Sleep, circadian and dream protocols documentation
@@ -87,7 +87,8 @@ N3/REM minute totals sum the minutes supplied for those labels, not detected sle
 Historical dream frequencies remain `legacy_unknown`. `protocol` in a clock
 suggestion is `null`; no executable audio protocol is inferred.
 
-The historical `/cue` name records intent only: `cue_requests` increments,
+`POST /dreams/{session_id}/cue` records intent only.
+`cue_requests` increments,
 `cues_sent` and `lucidity_cues_sent` are zero, and `output_emitted` is false.
 No output transport is attached. Historical counters were not delivery receipts.
 

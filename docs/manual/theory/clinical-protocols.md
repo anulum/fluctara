@@ -1,95 +1,113 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Clinical protocol signals and measurements
+-->
+
 # Clinical Protocols
 
-Fluctara ships with clinically referenced entrainment protocols. Each protocol defines target frequencies, session duration, modulation parameters, and literature references. All protocol definitions live in `src/fluctara/protocols/generator.py`.
+Fluctara exposes a protocol catalogue, audio generators and measurement
+tools. This page distinguishes what each request produces from the research
+that motivated it. Generating a file provides no evidence of a clinical
+effect in a listener.
+
+The four WAV generators below use `duration_s` in seconds. They default
+to 30 seconds and accept a positive duration up to 3,600 seconds.
+A catalogue entry can describe a longer session in minutes. See the
+[protocol API](../api/protocols.md) for render settings and the
+[Protocol Reference](../userguide/protocols.md) for session records.
 
 ## 40 Hz Gamma Stimulation
 
-**Reference:** Iaccarino et al., *Nature* 2016 — 40 Hz sensory stimulation reduces amyloid plaques and improves cognition in Alzheimer's mouse models. Subsequent human trials at MIT (Cognito Therapeutics) use daily 1-hour sessions of 40 Hz audio-visual entrainment.
+`POST /api/v1/protocols/gamma/generate` renders a carrier with a
+sinusoidal 40 Hz amplitude envelope. The default carrier is 250 Hz
+and the modulation depth is 0.8. With `include_binaural` enabled,
+the left and right channels also carry tones 40 Hz apart. The linear
+fade at each end lasts up to 30 seconds, capped at half the file length.
 
-|                  |                                        |
-|------------------|----------------------------------------|
-| Target frequency | 40 Hz (gamma band)                     |
-| Carrier          | 250 Hz (default)                       |
-| Modulation depth | 0.8                                    |
-| Session duration | 60 minutes (MIT standard)              |
-| Ramp time        | 30 seconds (raised cosine fade-in/out) |
-| Modalities       | Binaural + isochronic (simultaneous)   |
-
-The gamma protocol uses both binaural beats (left ear at carrier, right ear at carrier + 40 Hz) and isochronic amplitude modulation at 40 Hz with configurable duty cycle. The 30-second ramp prevents auditory startle artefacts.
-
-**API endpoint:** `POST /api/v1/protocols/gamma/start`
+[Iaccarino et al. (2016)](https://pubmed.ncbi.nlm.nih.gov/27929004/)
+studied mouse models and reported changes in amyloid after 40 Hz light
+flicker. [Chan et al. (2022)](https://pubmed.ncbi.nlm.nih.gov/36454969/)
+reported human feasibility and pilot studies of sensory stimulation.
+Neither study tested this WAV generator.
 
 ## Vagus Nerve Stimulation (tVNS-Inspired)
 
-These protocols target vagal afferent pathways through specific audio frequency and modulation parameters, and estimate autonomic state from HRV. Polyvagal Theory (Porges, 2011) is cited as the originating interpretive frame; note that the theory is scientifically debated, so the feature rests on the measurable HRV substrate rather than on the theory's specific neurophysiological claims.
+`POST /api/v1/protocols/vagus/generate` produces sound. The name refers
+to the inspiration for the presets. The renderer sends no electrical
+stimulus and measures no nerve activity. The response cannot establish
+vagal engagement. The preset names describe these signal patterns.
 
-|                  |                  |
-|------------------|------------------|
-| Base frequency   | 20 Hz            |
-| Frequency range  | 250–1000 Hz      |
-| Modulation rate  | 0.1 Hz           |
-| Session duration | 30 minutes       |
-| Intensity        | 0.7 (normalised) |
+| Mode | Rhythm |
+| --- | --- |
+| `ssp_inspired` | 0.1 Hz |
+| `low_frequency` | 1 Hz |
+| `anti_stress` | A sweep from 23.5 to 26.5 Hz and back over ten seconds |
+| `anti_inflammatory` | 10 Hz, gated for one second in each two-second cycle |
 
-**Modes:**
-
-1. **SSP-inspired** — Safe and Sound Protocol–inspired listening therapy using frequency-modulated carriers that emphasise the speech prosody range (250–1000 Hz), targeting the ventral vagal complex.
-2. **Low frequency** — Sub-40 Hz modulation targeting the auricular branch of the vagus nerve.
-3. **Anti-stress** — Emphasis on parasympathetic activation via slow modulation (0.1 Hz) synchronised with resonance breathing.
-4. **Anti-inflammatory** — Targeting the cholinergic anti-inflammatory pathway through specific pulse-rate modulation.
-
-**API endpoint:** `POST /api/v1/protocols/vagus/start`
+The carrier ranges from 100 to 600 Hz and defaults to 432 Hz. The
+`delivery` setting chooses amplitude modulation or a binaural frequency
+difference. The default `intensity` is 0.7 on the digital amplitude scale.
 
 ## HRV Coherence Training
 
-Heart rate variability coherence training targets the 0.1 Hz baroreflex resonance frequency, inducing maximal heart–brain synchronisation.
+`POST /api/v1/protocols/hrv/generate` renders a breathing guide.
+The pitch rises from 300 to 400 Hz and falls back over a cycle.
+At the default `breathing_rate` of six breaths per minute that cycle
+lasts ten seconds (0.1 Hz). The request accepts 3 to 12 breaths per
+minute. The renderer takes no heart rate input and keeps the requested
+rate throughout the file.
 
-**Reference:** Lehrer & Gevirtz, *Applied Psychophysiology and Biofeedback*, 2014 — systematic review establishing 0.1 Hz (6 breaths per minute) as the optimal resonance frequency for HRV biofeedback training. The LF/HF ratio guides sympathetic/parasympathetic balance assessment.
-
-|                     |                                                   |
-|---------------------|---------------------------------------------------|
-| Target frequency    | 0.1 Hz (baroreflex resonance)                     |
-| Breathing rate      | 6 breaths/minute                                  |
-| Session duration    | 20 minutes                                        |
-| Adaptive difficulty | Available (adjusts pacing based on real-time HRV) |
-
-The HRV protocol works in conjunction with the biometrics engine, consuming RR-interval data from a connected heart-rate sensor. The closed-loop controller adjusts audio pacing when the detected respiratory sinus arrhythmia drifts from the 0.1 Hz target.
-
-**API endpoint:** `POST /api/v1/protocols/hrv/start`
+[Lehrer and Gevirtz (2014)](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2014.00756/full)
+discuss resonance in heart rate variability (HRV) biofeedback.
+An individual's resonance frequency can differ from the default.
+The breath pacer below covers measurement with beat intervals.
 
 ## Tinnitus Management
 
-Three tinnitus sounds, selectable per session. Parameters are personalised based on the patient's tinnitus frequency and loudness profile.
+`POST /api/v1/protocols/tinnitus/generate` renders a noise signal.
+The digital peak specifies a sample amplitude. It cannot tell you
+the sound pressure at the ear or a person's tinnitus loudness.
 
-**Methods:**
+| Protocol | Signal | Digital peak |
+| --- | --- | --- |
+| `notched_music` | Pink noise with a band removed around `tinnitus_frequency` | 0.6 |
+| `residual_inhibition` | Pink noise for the first ten seconds of each 30-second cycle | 0.3 |
+| `masking` | Pink noise | 0.3 |
 
-| Method              | Principle                                                                                                               | Parameters                                                     |
-|---------------------|-------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------|
-| Notched music       | Remove energy at tinnitus frequency ± notch width from broadband audio, promoting lateral inhibition in auditory cortex | Default notch width: 500 Hz                                    |
-| Residual inhibition | Post-stimulus suppression — deliver masking tone, then silence, measuring tinnitus reduction duration                   | Stimulus duration configurable                                 |
-| Masking             | Amplitude-calibrated broadband masking above tinnitus loudness                                                          | Masking level: 0.3 (normalised above perceived tinnitus level) |
-
-Default session duration: 30 minutes.
+The default centre is 4,000 Hz. The default `notch_width` of 500 Hz
+means 250 Hz on each side of the centre. The lower edge must stay
+above zero. The response contains audio only. It records no change
+in symptoms.
 
 **Withdrawn: neuromodulation.** The native engine served brown noise under this name, described as frequency-specific neuromodulation of auditory-cortex plasticity, and the compatibility engine (`/api/v3/clinical-protocols/tinnitus`) played tones at the matched tinnitus pitch and at half of it under 8 Hz amplitude modulation. No cited protocol stood behind either. Since 2026-11-25 both refuse the mode with 422 and its reason. Sound aimed at or around the pitch (an acoustic coordinated-reset method, for example) waits for an approved, cited protocol and a research boundary.
 
-**API endpoint:** `POST /api/v1/protocols/tinnitus/start`
-
 ## Autonomic Nervous System Targeting
 
-Protocol for balancing sympathetic and parasympathetic tone, with selectable modes for specific clinical goals.
+`GET /api/v1/protocols/ans/protocols` lists the five preset modes,
+including `sympathetic`. The selector at
+`POST /api/v1/protocols/ans/select` requires `rmssd_ms`, `sdnn_ms`,
+`lf_power`, `hf_power` and the account's explicit `PUR-BIOMETRIC`
+choice. The server returns a protocol description. A supplied `goal`
+does not override the measurements.
 
-**Modes:**
+The selector divides LF power by HF power with a floor of 0.000001
+on the denominator and uses the first matching rule.
 
-| Mode            | Target                   | Mechanism                                         |
-|-----------------|--------------------------|---------------------------------------------------|
-| Parasympathetic | 0.1 Hz resonance (6 bpm) | Maximise vagal tone via respiratory coupling      |
-| Sympathetic     | Elevated LF power        | Controlled sympathetic activation for performance |
-| Balanced        | LF/HF ≈ 1.0              | Equilibrium between branches                      |
-| Vagal tone      | High HF power            | Deep parasympathetic engagement                   |
-| Stress recovery | Rapid HF recovery        | Post-stress parasympathetic rebound protocol      |
+| Condition | Selected mode |
+| --- | --- |
+| LF/HF above 2 | `stress_recovery` |
+| LF/HF above 1.5 | `parasympathetic` |
+| RMSSD below 20 ms | `vagal_tone` |
+| Otherwise | `balanced` |
 
-**API endpoint:** `POST /api/v1/protocols/ans/start`
+These thresholds implement the selection rule. Interpreting the
+ratio as a direct measure of autonomic balance has important limitations,
+as [Billman (2013)](https://pubmed.ncbi.nlm.nih.gov/23431279/) explains.
 
 ## Breath Pacer
 
@@ -151,16 +169,31 @@ The chronotype engine recommends optimal session windows and adjusts carrier fre
 
 ## Individual Alpha Frequency (IAF)
 
-The IAF protocol detects each user's peak alpha frequency (typically 8–13 Hz, with individual variation) via EEG spectral analysis. This personalised frequency replaces the generic 10 Hz default for alpha-targeting protocols.
+`POST /api/v1/protocols/iaf/estimate` uses age and optional meditation
+experience. It returns `iaf_hz`, `bands` and a `recommendation` for the
+requested cognitive state. This is a profile estimate.
 
-Detection (`POST /api/v1/protocols/iaf/from-eeg`) separates the alpha peak from the aperiodic background, following Donoghue et al. (2020). The spectrum averages Hann-windowed 2-second segments that overlap by half (a shorter recording is one periodogram); a straight line fitted in log-log space over 2–6 Hz and 14–30 Hz models the 1/f background; the IAF is the 7–13 Hz bin that rises most above it, refined by a parabola through it and its neighbours. It counts as measured only if it is a peak inside the band, at least 3 dB and three residual standard deviations above the background. Otherwise the result is the population 10 Hz with source `default` and confidence 0.3. Confidence is 0.5 + height/20 dB, at most 0.95. Before 2026-11-19 the highest 7–13 Hz bin was taken as the IAF whatever lay under it, so pink noise read as alpha at 7.25 Hz with confidence 0.94; on simulated white, pink and brown noise the corrected detector reports alpha in about 1 % of 8-second recordings.
+`POST /api/v1/protocols/iaf/from-eeg` analyses a supplied `signal`
+at its `sample_rate` and returns `iaf_hz`, `bands` and `confidence`.
+The recording requires the explicit `PUR-BIOMETRIC` choice. The request
+does not change an active scorer's target.
 
-All frequency-dependent protocols can use IAF as the anchor:
+The detector separates a possible peak from the aperiodic background.
+[Donoghue et al. (2020)](https://www.nature.com/articles/s41593-020-00744-x)
+explain why those components matter. Fluctara uses its own estimator.
 
-- Alpha training targets IAF ± 0.5 Hz
-- Theta-gamma cross-frequency coupling references IAF/2 (theta) and IAF × 4 (gamma)
+1. Average spectra of two-second Hann windows with 50% overlap.
+   A shorter recording supplies a single periodogram.
+2. Fit a line in log-log space over 2–6 Hz and 14–30 Hz to estimate
+   the background. Search the 7–13 Hz band for the largest excess.
+3. Require an interior peak at least 3 dB and three residual standard
+   deviations above the background. Refine its frequency with a parabola
+   through the peak and its neighbours.
 
-**API endpoint:** `POST /api/v1/protocols/iaf/calibrate`
+For a detected peak, confidence is 0.5 plus the peak height in dB
+divided by 20, capped at 0.95. When the detector cannot resolve a peak,
+it returns the population default of 10 Hz with confidence 0.3.
+Check both values before interpreting a frequency as a measurement.
 
 ## Cross-Modal Protocol
 

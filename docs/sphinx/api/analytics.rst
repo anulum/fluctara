@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Analytics, reporting and data collection
+
 Analytics, Reporting & Data Collection
 =======================================
 
@@ -13,8 +21,50 @@ Track session outcomes, compute user metrics and trends, manage goals,
 and surface AI-generated insights. All endpoints are backed by the
 ``ORMSessionAnalytics``.
 
+Dashboard ranges
+^^^^^^^^^^^^^^^^
+
+``GET /metrics``, ``GET /metrics/{user_id}`` and ``GET /users/{user_id}/metrics``
+always use the authenticated account. The last path wraps the result in
+``metrics``. Pass ``time_range`` in the query, or in the JSON body of ``POST /charts``.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Range
+     - Rolling window
+   * - ``today``
+     - 24 hours
+   * - ``week``
+     - 7 days
+   * - ``month`` (default)
+     - 30 days
+   * - ``quarter``
+     - 90 days
+   * - ``year``
+     - 365 days
+   * - ``all``, ``all_time``
+     - Full history
+
+Each bounded request includes both endpoints, from the UTC cutoff through
+request time. The server compares session start times, treating timestamps
+without an offset as UTC. Full-history totals include undated records.
+Charts require a date. Neither report truncates the caller's history.
+Unknown or empty ranges return HTTP 422. The separate progress summary still
+uses the newest 100 records in storage order.
+
 REST Endpoints
 ^^^^^^^^^^^^^^
+
+For new requests use the account paths below. The older GET forms of
+``/metrics``, ``/trends``, ``/goals`` and ``/insights`` with a trailing
+``/{user_id}`` still return the signed-in account's data. Omit the user
+ID from the JSON body when recording a session or creating a goal.
+
+The metrics, trends and insights reads and the charts request require
+Premium or higher. A signed-in account without that access receives HTTP 402.
+The optional ``target_days`` field on goal creation does not change the
+stored goal.
 
 .. list-table::
    :header-rows: 1
@@ -27,7 +77,7 @@ REST Endpoints
    * - POST
      - ``/sessions/record``
      - ``RecordSessionRequest``
-     - Record a completed session. Accepts ``user_id``, ``protocol_type``,
+     - Record a completed session. Accepts ``protocol_type``,
        ``duration_seconds``, ``completed`` flag, optional ``pre_rating``
        and ``post_rating`` (1--10), ``biometrics`` dict, and ``tags``
        list. A unique ``session_id`` is generated automatically. A non-empty
@@ -36,19 +86,17 @@ REST Endpoints
        ``/api/v3/analytics`` path); withdrawing the choice empties the
        readings of the caller's recorded sessions and keeps the sessions.
    * - GET
-     - ``/metrics/{user_id}``
+     - ``/metrics``
      - Query params
-     - Compute aggregate metrics for a user. ``time_range`` selects the
-       window (``"week"``, ``"month"``, ``"year"``, ``"all"``; default
-       ``"month"``). Returns total sessions, average duration, completion
-       rate, and rating delta.
+     - Return the caller's total and completed sessions, total and
+       average minutes, and completion fraction for the selected range.
    * - GET
-     - ``/history/{user_id}``
+     - ``/history``
      - Query params
-     - List session records for a user. ``limit`` controls the number
+     - List the caller's session records within the plan's history window. ``limit`` controls the number
        returned (1–200, default 50). Returns sessions newest-first.
    * - GET
-     - ``/trends/{user_id}``
+     - ``/trends``
      - Query params
      - Compute trend data for a specific ``metric`` (default
        ``"duration"``). Returns time-series data points suitable for
@@ -56,27 +104,25 @@ REST Endpoints
    * - POST
      - ``/goals``
      - ``CreateGoalRequest``
-     - Create a user goal. Specify ``goal_type`` (e.g. ``"meditation"``),
-       ``target_value``, ``unit`` (e.g. ``"sessions"``), and
-       ``target_days``.
+     - Create a goal with ``goal_type``, ``target_value`` and ``unit``.
    * - GET
-     - ``/goals/{user_id}``
+     - ``/goals``
      - ---
-     - List all goals for a user, including progress and status.
+     - List the caller's goals, including progress and status.
    * - PATCH
-     - ``/goals/{user_id}/{goal_id}``
+     - ``/goals/{goal_id}``
      - Query params
      - Update goal progress. Pass ``current`` (float) as a query
        parameter to set the current value. 404 if the goal does not
        exist.
    * - GET
-     - ``/insights/{user_id}``
+     - ``/insights``
      - Query params
-     - Retrieve AI-generated insights for a user. ``limit`` controls the
+     - List the caller's insights. ``limit`` controls the
        count (1–200, default 10). Insights include personalised observations and
        protocol recommendations.
    * - POST
-     - ``/insights/{user_id}/{insight_id}/dismiss``
+     - ``/insights/{insight_id}/dismiss``
      - ---
      - Dismiss an insight so it is no longer returned. 404 if not found.
 
@@ -88,7 +134,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "protocol_type": "instant_calm",
      "duration_seconds": 600,
      "completed": true,
@@ -103,11 +148,9 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "goal_type": "meditation",
      "target_value": 20.0,
-     "unit": "sessions",
-     "target_days": 30
+     "unit": "sessions"
    }
 
 Session analytics in the compatibility API

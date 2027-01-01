@@ -1,7 +1,7 @@
 .. SPDX-License-Identifier: AGPL-3.0-or-later
 .. Commercial license available
-.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
 .. ORCID: 0009-0009-3560-0851
 .. Contact: www.anulum.li | protoscience@anulum.li
 .. Fluctara — Configuration guide
@@ -435,20 +435,38 @@ Audio Defaults
      - Default noise mix level
 
 EVS Configuration
-------------------
+-----------------
 
-EVS parameters are configurable per-session via the API:
+Sign in and open the ``/ws/evs`` WebSocket. Send this JSON object as one text
+message. Set ``sample_rate`` to the EEG stream's actual rate in hertz (64 to
+4,096). At 256 Hz the requested five seconds correspond to 1,280 samples.
+The scorer rounds that count up to the next power of two for the FFT.
+The first score therefore needs 2,048 samples, or eight seconds of signal.
 
-.. code-block:: bash
+.. code-block:: json
 
-   curl -X PUT http://localhost:8000/api/v1/evs/config \
-     -H "Content-Type: application/json" \
-     -d '{
-       "sample_rate": 256,
-       "window_size": 5.0,
-       "fft_window": 2048,
-       "update_interval_ms": 500,
-       "artifact_threshold_uv": 150
-     }'
+   {
+     "action": "configure",
+     "sample_rate": 256.0,
+     "window_seconds": 5.0,
+     "update_interval_ms": 500,
+     "artifact_threshold_uv": 150.0,
+     "target_hz": 10.0
+   }
 
-See :doc:`../theory/evs` for parameter descriptions.
+Wait for the server's reply on the same connection.
+
+.. code-block:: json
+
+   {"type": "configured", "target_hz": 10.0, "sample_rate": 256.0}
+
+This creates a scorer for that connection. Reconnecting or sending another
+valid ``configure`` message starts with a fresh scorer. Keep the same socket
+open for the baseline and the session.
+
+Sending EEG voltages in ``baseline_data`` or ``samples`` requires the account's
+explicit ``PUR-BIOMETRIC`` choice. Withdrawing it discards the scorer. Once
+consent is granted again, configure a new scorer before sending readings.
+
+See the :doc:`EVS API <../api/evs>` for the full message sequence and parameter
+ranges, and :doc:`Entrainment Verification Score <../theory/evs>` for the calculation.

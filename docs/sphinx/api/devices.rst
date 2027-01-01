@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Devices and hardware integration
+
 Devices & Hardware Integration
 ===============================
 
@@ -250,9 +258,12 @@ owner policy decision between single-cycle whole-frame enforcement (which fails
 every delivered cymatic figure at some viewing distance) and a
 sustained-grating rule, ``MINIMUM_PROVOCATIVE_CYCLES`` currently requires five
 contiguous in-band cycles (matching the ``> 5``-pair broadcast trigger rather
-than acting as a stricter independent axis below six pairs). ``POST`` appends or
-exactly replays a revision, ``GET`` lists the authenticated owner's current
-profiles, and ``GET /visual-calibrations/{profile_id}`` remains owner scoped.
+than acting as a stricter independent axis below six pairs).
+
+Use ``POST /api/v1/capabilities/visual-calibrations`` to append or replay
+a revision. ``GET /api/v1/capabilities/visual-calibrations`` lists the
+signed-in account's current profiles. To read one of them, call
+``GET /api/v1/capabilities/visual-calibrations/{profile_id}``.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
@@ -340,11 +351,13 @@ one is disconnected.
 **Prefix:** ``/api/v1/hardwarev2``
 **Service:** ``src/fluctara/hardwarev2/wearables.py``
 
-The same routes are served under ``/api/v3/hardware-v2`` by
-``src/fluctara/api/v1/hardwarev2compat.py``, with ``POST /connect`` (provider
-in the body), ``DELETE /disconnect/{provider}`` and a root ``GET /status``.
-Both surfaces use one store and take the account from the token; a
-``user_id`` in a body or query is ignored.
+The compatibility module ``src/fluctara/api/v1/hardwarev2compat.py``
+also serves the hardware API under ``/api/v3/hardware-v2``. Use
+``POST /api/v3/hardware-v2/connect`` with the provider in the body,
+``DELETE /api/v3/hardware-v2/disconnect/{provider}`` to disconnect and
+``GET /api/v3/hardware-v2/status`` for the overall status. Both versions
+share one store and take the account from the token. They ignore a
+``user_id`` supplied in the body or query.
 
 These hardware routes have no Oura, WHOOP, Garmin, Polar AccessLink or
 HealthKit client, watchOS app or standalone recorder. The wellness tracker

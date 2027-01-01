@@ -1,7 +1,7 @@
 .. SPDX-License-Identifier: AGPL-3.0-or-later
 .. Commercial license available
-.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
 .. ORCID: 0009-0009-3560-0851
 .. Contact: www.anulum.li | protoscience@anulum.li
 .. Fluctara — sdk documentation
@@ -36,8 +36,8 @@ the application database:
   set, and PHI writes fail closed in production without it;
 - licence caps (clinicians, patients) are taken atomically, so concurrent
   requests cannot exceed them;
-- replacing a licence (``/license/upgrade``) stops the old key validating at
-  once;
+- ``POST /organizations/{org_id}/license/upgrade``
+  replaces the licence and immediately invalidates the old key.
 - account export and erasure cover the records through the rights component
   ``CMP-GENERIC`` (manifest ``2026-11-26.1``), without the licence key in the
   export.

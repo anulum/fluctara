@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Community accounts and group sessions
+
 Community & Social
 ===================
 
@@ -138,10 +146,9 @@ Marketplace
        and average rating. 404 if not found.
    * - POST
      - ``/marketplace/{protocol_id}/download``
-     - Query params
-     - Download a protocol to the user's library. Pass ``user_id`` as
-       a query parameter. Increments the download counter. 404 if the
-       protocol does not exist.
+     - ---
+     - Download a visible protocol. The server counts each account once.
+       A missing or hidden protocol returns HTTP 404.
    * - POST
      - ``/marketplace/{protocol_id}/like``
      - ---
@@ -153,9 +160,9 @@ Marketplace
      - Rate a protocol (1.0--5.0), once per account: a repeated rating
        replaces the caller's earlier one. 404 if not found.
    * - GET
-     - ``/marketplace/user/{user_id}/library``
+     - ``/marketplace/user/library``
      - ---
-     - List all protocols a user has downloaded to their library.
+     - List the signed-in account's downloaded protocols.
 
 Likes and ratings counted before 2026-11-24, when every call added one, stay
 in the counts as their baseline; ``rating_count`` and ``likes`` count accounts
@@ -169,7 +176,6 @@ Request Models
 .. code-block:: json
 
    {
-     "creator_id": "user_42",
      "creator_name": "Alice",
      "name": "Deep Focus Alpha",
      "description": "30-minute alpha entrainment for deep work",
@@ -307,29 +313,27 @@ Challenges
    * - POST
      - ``/challenges``
      - ``CreateChallengeRequest``
-     - Create a community challenge. Provide ``creator_id``, ``title``,
-       ``description``, ``challenge_type`` (``"streak"``, ``"total"``,
-       ``"improvement"``), ``goal_value``, ``start_date``, ``end_date``,
-       and ``rewards`` list.
+     - Create a challenge for the signed-in account. The
+       ``challenge_type`` can be ``streak``, ``duration``, ``goal_completion``,
+       ``consistency`` or ``exploration``. Only ``title`` is required.
    * - POST
      - ``/challenges/{challenge_id}/join``
-     - ``JoinChallengeRequest``
-     - Join a challenge. Provide ``user_id``. 404 if the challenge does
-       not exist.
+     - ---
+     - Enrol the caller without a request body.
+       A missing challenge returns HTTP 404.
    * - POST
      - ``/challenges/{challenge_id}/progress``
      - ``UpdateProgressRequest``
-     - Update progress toward a challenge goal. Provide ``user_id`` and
-       ``value`` (the increment). 404 if the challenge or participant
-       is not found.
+     - Increase the caller's progress by a positive, finite ``value``.
+       A missing challenge or participant returns HTTP 404.
    * - GET
      - ``/challenges/active``
      - ---
      - List all currently active challenges.
    * - GET
-     - ``/challenges/user/{user_id}``
+     - ``/challenges/user``
      - ---
-     - List all challenges a user has joined, with progress.
+     - List the signed-in account's challenges and progress.
 
 Request Models
 ^^^^^^^^^^^^^^
@@ -339,7 +343,6 @@ Request Models
 .. code-block:: json
 
    {
-     "creator_id": "user_42",
      "title": "7-Day Meditation Streak",
      "description": "Meditate every day for a week",
      "challenge_type": "streak",
@@ -354,7 +357,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "value": 1.0
    }
 

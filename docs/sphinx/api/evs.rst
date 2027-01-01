@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Entrainment Verification Score API
+
 Entrainment Verification Score (EVS)
 =====================================
 
@@ -91,7 +99,7 @@ REST Endpoints
      - ``/session/stop``
      - —
      - Stop the current session. Returns a summary including duration,
-       average EVS, peak EVS, grade, and sample count.
+       average EVS, peak EVS, grade and snapshot count.
    * - GET
      - ``/session/summary``
      - —
@@ -295,13 +303,11 @@ the account.
    * - ``baseline_data_received``
      - Confirms receipt of baseline samples. Includes ``count``.
    * - ``baseline_finalized``
-     - Confirms baseline is locked. Includes ``baseline`` band powers.
+     - Reports ``baseline`` (null on refusal) and ``baseline_report``.
    * - ``session_started``
      - Confirms the scoring session has started.
    * - ``evs_snapshot``
-     - A single EVS score snapshot produced during live scoring.
-       Contains ``data`` with EVS value, grade, band powers, and
-       timestamp.
+     - One update with ``evs_score``, ``is_verified`` and ``band_powers`` in ``data``.
    * - ``batch_complete``
      - Sent after all snapshots from a ``samples`` batch. Includes
        ``snapshots`` count and ``samples`` count.
@@ -313,7 +319,12 @@ the account.
    * - ``error``
      - Contains a ``msg`` field describing the error.
 
-**Example exchange:**
+Example exchange
+~~~~~~~~~~~~~~~~
+
+Open an authenticated socket for an account that has granted
+``PUR-BIOMETRIC``. The following pairs show a client message followed by
+the server reply. Use one text frame for each JSON object.
 
 .. code-block:: json
 
@@ -337,16 +348,16 @@ the account.
 
 .. code-block:: json
 
-   {"type": "evs_snapshot", "data": {"evs": 0.72, "grade": "B", "target_hz": 10.0}}
+   {"type": "batch_complete", "snapshots": 0, "samples": 4}
 
-.. code-block:: json
-
-   {"type": "batch_complete", "snapshots": 1, "samples": 4}
+Four samples cannot fill the initial window. As you send more batches,
+read every ``evs_snapshot`` before ``batch_complete``. For example,
+``data.evs_score`` is the score at that update.
 
 .. code-block:: json
 
    {"action": "stop"}
 
-.. code-block:: json
-
-   {"type": "session_summary", "data": {"duration_s": 120.0, "evs_avg": 0.68, "evs_peak": 0.91, "grade": "B", "samples": 30720}}
+The reply has type ``session_summary``. Its ``data.total_duration_s`` depends
+on elapsed time. If you stop after just those four samples,
+``data.total_snapshots`` is zero and ``data.verification_grade`` defaults to F.

@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Entrainment Verification Score API
+-->
+
 # Entrainment Verification Score (EVS)
 
 **Module:** `src/fluctara/api/v1/evs.py` **WebSocket:** `src/fluctara/ws/evs.py` **Prefix:** `/api/v1/evs`
@@ -22,7 +32,7 @@ Every signed-in account has its own scorer and session clock, created on the acc
 | POST   | `/baseline/finalize` | —                | Finalise the baseline with window-level artefact rejection (non-finite samples, peak-to-peak amplitude > `artifact_threshold_uv`, absolute single-channel excess kurtosis > `5.0`, calibrated for 8 s windows: 0 false rejections on synthetic 1/f + alpha resting EEG and 80–100% detection of 80–120 µV 250 ms blinks; small blinks <= 60 µV mostly pass). Averages clean windows only, refuses baselines with `< 50%` clean windows (leaving any prior baseline intact), and returns `baseline` plus `baseline_report` (`evaluated_windows`, `accepted_windows`, `rejected_windows`, `accepted`, `refusal_reason`). |
 | POST   | `/baseline/stop`     | —                | Alias of `/baseline/finalize` returning `{"status": "ok", "baseline_powers": …, "baseline_report": …}`, or `{"status": "error", "error": …, "baseline_report": …}` with a caller-safe refusal reason when too short or too artefactual. |
 | POST   | `/session/start`     | `TargetRequest`  | Start a scored EVS session at the given target frequency. Begins the session timer.                                          |
-| POST   | `/session/stop`      | —                | Stop the current session. Returns a summary including duration, average EVS, peak EVS, grade, and sample count.              |
+| POST   | `/session/stop`      | —                | Stop the current session. Returns a summary including duration, average EVS, peak EVS, grade and snapshot count.              |
 | GET    | `/session/summary`   | —                | Return the current session summary without stopping the session.                                                            |
 | POST   | `/sample`            | `SampleRequest`  | Feed a single voltage sample into the live scoring pipeline at an optional `sample_rate` (64–4 096 Hz; defaults to 256 Hz). Returns the latest snapshot if an update interval has elapsed; mismatched rates return HTTP 409. |
 | POST   | `/samples`           | `SamplesRequest` | Feed a batch of voltage samples at an optional `sample_rate` (64–4 096 Hz; defaults to 256 Hz). Returns the last snapshot produced and the total number of samples processed; mismatched rates return HTTP 409. |
@@ -106,15 +116,19 @@ The WebSocket interface is designed for high-throughput, low-latency EVS scoring
 | `configured`             | Confirms engine configuration. Includes `target_hz` and `sample_rate`.                                                       |
 | `baseline_started`       | Confirms baseline collection has begun.                                                                                      |
 | `baseline_data_received` | Confirms receipt of baseline samples. Includes `count`.                                                                      |
-| `baseline_finalized`     | Confirms baseline is locked. Includes `baseline` band powers.                                                                |
+| `baseline_finalized`     | Reports `baseline` (null on refusal) and `baseline_report`.                                                                |
 | `session_started`        | Confirms the scoring session has started.                                                                                    |
-| `evs_snapshot`           | A single EVS score snapshot produced during live scoring. Contains `data` with EVS value, grade, band powers, and timestamp. |
+| `evs_snapshot`           | One update with `evs_score`, `is_verified` and `band_powers` in `data`. |
 | `batch_complete`         | Sent after all snapshots from a `samples` batch. Includes `snapshots` count and `samples` count.                             |
-| `session_summary`        | Sent on `stop`. Contains `data` with duration, average EVS, peak EVS, grade, and total sample count.                         |
+| `session_summary`        | Sent on `stop`. Contains `data` with duration, average EVS, peak EVS, grade and snapshot count.                         |
 | `reset`                  | Confirms the engine has been reset.                                                                                          |
 | `error`                  | Contains a `msg` field describing the error.                                                                                 |
 
-**Example exchange:**
+### Example exchange
+
+Open an authenticated socket for an account that has granted
+`PUR-BIOMETRIC`. The following pairs show a client message followed by
+the server reply. Use one text frame for each JSON object.
 
 ``` json
 {"action": "configure", "sample_rate": 256.0, "target_hz": 10.0}
@@ -137,17 +151,17 @@ The WebSocket interface is designed for high-throughput, low-latency EVS scoring
 ```
 
 ``` json
-{"type": "evs_snapshot", "data": {"evs": 0.72, "grade": "B", "target_hz": 10.0}}
+{"type": "batch_complete", "snapshots": 0, "samples": 4}
 ```
 
-``` json
-{"type": "batch_complete", "snapshots": 1, "samples": 4}
-```
+Four samples cannot fill the initial window. As you send more batches,
+read every `evs_snapshot` before `batch_complete`. For example,
+`data.evs_score` is the score at that update.
 
 ``` json
 {"action": "stop"}
 ```
 
-``` json
-{"type": "session_summary", "data": {"duration_s": 120.0, "evs_avg": 0.68, "evs_peak": 0.91, "grade": "B", "samples": 30720}}
-```
+The reply has type `session_summary`. Its `data.total_duration_s` depends
+on elapsed time. If you stop after just those four samples,
+`data.total_snapshots` is zero and `data.verification_grade` defaults to F.

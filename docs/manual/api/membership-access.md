@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — membership access documentation
@@ -40,8 +40,10 @@ Catalogue eligibility is distinct from runtime readiness and execution admission
 This projection adds no new pricing, administrative role or hardware
 qualification. The routes of a paid item check the plan themselves; see
 [Paid routes](enterprise.md#paid-routes).
-The older `/check/feature` and `/check/path` endpoints compare supplied catalogue
-tiers; they are not authenticated-caller entitlement projections.
+The older catalogue checks use the supplied tier, which defaults to `FREE`.
+`GET /api/v1/membership/check/feature/{feature}` needs the feature name in the path.
+`GET /api/v1/membership/check/path` needs a decoded path in the `path` query
+parameter. For the signed-in account’s rights, use `GET /api/v1/membership/access`.
 
 The UI retains membership information only in memory, discards obsolete account/route
 responses, and rechecks on navigation, window focus, reconnection, paid expiry and

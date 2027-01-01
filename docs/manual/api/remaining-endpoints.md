@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Additional API domains
+-->
+
 # Additional API Domains
 
 This page covers API endpoints for domains not detailed in their own
@@ -406,7 +416,7 @@ V3 selects by framework alone. Neither route stores these reports.
 | POST | `/session/{session_id}/end` | End the caller's session. |
 | GET | `/session/{session_id}` | Return the caller's session. |
 | POST | `/analyze/text` | Word-list analysis of `text`: valence, arousal, tone, distortion cues (whole-word phrases) and `crisis_indicated`. `biometrics` sent with the text are echoed and need the explicit `PUR-BIOMETRIC` choice (since 2026-11-19). |
-| POST | `/analyze/biometric-fusion` | The same analysis with the required `biometrics` echoed; 400 without them, and they need the explicit `PUR-BIOMETRIC` choice (since 2026-11-19). |
+| POST | `/api/v3/therapy/analyze/biometric-fusion` | The v3 route echoes the supplied biometrics. An empty or missing value returns HTTP 400. Supplying readings requires the explicit `PUR-BIOMETRIC` choice. |
 | POST | `/interventions/recommend` | Up to four exercises of a framework; a low state keeps only regulation exercises. |
 | GET | `/exercises` | The exercise library, optionally filtered by `framework`. |
 | GET | `/exercises/categories` | Exercise categories. |
@@ -459,11 +469,11 @@ serving process until account erasure or restart.
 | GET    | `/featured`                                 | Get featured content                                   |
 | POST   | `/items/{content_id}/rate`                  | Rate content (`RateRequest`)                           |
 | POST   | `/play`                                     | Record content play event (`PlayRequest`)              |
-| GET    | `/history/{user_id}`                        | User's content history; `limit` 1–200 (default 20)     |
-| POST   | `/favorites/{user_id}/{content_id}`         | Add to favourites                                      |
-| GET    | `/favorites/{user_id}`                      | List favourites                                        |
-| GET    | `/recommendations/{user_id}`                | Personalised content recommendations; `limit` 1–200 (default 5) |
-| POST   | `/playlists`                                | Create playlist (`PlaylistRequest`)                    |
+| GET    | `/history`                        | The caller's playback history. `limit` 1–200 (default 20)     |
+| POST   | `/favorites/{content_id}`         | Toggle the item in the caller's favourites                                      |
+| GET    | `/favorites`                      | List the caller's favourites                                        |
+| GET    | `/recommendations`                | Recommendations for the caller. `limit` 1–200 (default 5) |
+| POST   | `/playlists`                                | Create playlist (`CreatePlaylistRequest`)                    |
 | GET    | `/playlists`                                | List playlists                                         |
 | GET    | `/playlists/{playlist_id}`                  | Get playlist details                                   |
 | POST   | `/playlists/{playlist_id}/add/{content_id}` | Add item to playlist                                   |
@@ -531,8 +541,8 @@ Community profiles, a follow graph, a protocol marketplace, group sessions with 
 Everything is process state and is lost on restart.
 
 **Ending a group session.** Only the host can end a session. Repeating
-`POST /sessions/{session_id}/end` leaves it closed. A later `/start` returns
-HTTP 403. Participants can still read the transcript or leave. To meet again,
+`POST /sessions/{session_id}/end` leaves it closed. A later
+`POST /sessions/{session_id}/start` returns HTTP 403. Participants can still read the transcript or leave. To meet again,
 create a new session.
 
 - Under `/api/v3/community`, a late join or chat post returns HTTP 400.
@@ -818,8 +828,11 @@ recent 500 commands per account.
 | GET    | `/categories`       | Category catalogue                                                       |
 | GET    | `/suggest`          | Example commands (POST alias for the legacy dashboard)                  |
 
-The `/api/v3/voice` compatibility routes (`/status`, `/parse`, `/execute`, `/suggestions`, `/history`) use the same
-parser and the same per-account history; `/status` reports the caller's own history size.
+The compatibility routes `POST /api/v3/voice/parse` and
+`POST /api/v3/voice/execute` use the same parser. Read the caller's
+history at `GET /api/v3/voice/history` and its size at
+`GET /api/v3/voice/status`. `GET /api/v3/voice/suggestions`
+lists example commands.
 
 ## Additional Domains
 

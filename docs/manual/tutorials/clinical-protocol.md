@@ -1,136 +1,120 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Clinical protocol session tutorial
+-->
+
 # Tutorial: Clinical Protocol Session
 
-This tutorial demonstrates running a clinically referenced protocol with outcome tracking and FHIR-compatible data export.
+Trace a synthetic gamma example from the catalogue to an outcome and its
+FHIR export. Use a local test account with access to audio rendering and
+send authenticated requests throughout. The exercise creates test records.
+Keep them out of participant data and clinical systems.
 
-## What You'll Learn
+## Step 1 — Inspect the catalogue
 
-- Starting the 40 Hz gamma protocol (MIT Alzheimer's research)
-- Recording clinical outcomes (PHQ-9, GAD-7, ISI)
-- Reviewing compliance
-- Exporting FHIR R4–compatible clinical records
+Call `GET /api/v1/protocols/info/gamma`. The response includes `name`,
+`duration_minutes`, `frequency`, `references` and `contraindications`.
+The 60 minutes on this catalogue card describe the reference schedule.
+You can test the file format with one second of generated sound.
 
-## Step 1 — Choose a Protocol
+## Step 2 — Generate a test file
 
-List available protocols:
+Send the following request once. Choose a fresh `Idempotency-Key` for a
+new render and reuse it with the same payload for a retry. Include the
+test account's authentication header in addition to the headers shown here.
 
-``` bash
-curl http://localhost:8000/api/v1/protocols/info/gamma
+``` text
+POST /api/v1/protocols/gamma/generate
+Content-Type: application/json
+Idempotency-Key: gamma-example-01
+
+{"duration_s": 1, "carrier_frequency": 250, "modulation_depth": 0.8, "include_binaural": true}
 ```
 
-Response includes protocol parameters and literature references:
+On success, check for HTTP 200, `Content-Type: audio/wav` and the
+`X-Fluctara-Operation-Id` response header. This file has two channels
+and 44,100 frames. You can verify the header without playing the sound.
+See [Audio operations](../api/audio.md) for retries and receipts.
+
+## Step 3 — Track a session
+
+Send this body to `POST /api/v1/protocols/sessions/start`.
 
 ``` json
-{
-  "protocol": "gamma",
-  "name": "40Hz Gamma Stimulation",
-  "target_hz": 40.0,
-  "carrier_hz": 250.0,
-  "modulation_depth": 0.8,
-  "duration_minutes": 60,
-  "ramp_seconds": 30,
-  "reference": "Iaccarino et al., Nature 2016"
-}
+{"protocol_type": "gamma"}
 ```
 
-## Step 2 — Start the Protocol
+Use the returned `session_id` in
+`POST /api/v1/protocols/sessions/{session_id}/stop`.
+Look for `ended_at` in the response. The session record tracks time.
+It cannot establish whether anyone played the WAV.
 
-``` bash
-curl -X POST http://localhost:8000/api/v1/protocols/gamma/start \
-  -H "Content-Type: application/json" \
-  -d '{"duration_min": 60}'
+## Step 4 — Record an example outcome
+
+Use `POST /api/v1/clinical/record` with the synthetic body below.
+The required fields are a protocol identifier and a positive duration in
+seconds. The authenticated account determines who owns the record.
+
+``` json
+{"protocol_id": "manual-gamma-example", "duration_s": 1}
 ```
 
-The protocol generates audio with:
+Save the **outcome's own** `session_id` from this response for the export.
+It is independent of the audio operation ID and the session ID in step 3.
 
-- 30-second raised-cosine fade-in
-- 40 Hz binaural + isochronic stimulation for 59 minutes
-- 30-second raised-cosine fade-out
+The example supplies no readings. The API fills in defaults, including
+grade F and an average EVS of zero. They represent missing input here.
+Sending an EVS grade or score, band powers or heart rate variability data
+requires the explicit `PUR-BIOMETRIC` choice. This endpoint records a
+session outcome and has no questionnaire scoring fields.
 
-## Step 3 — Record Clinical Outcomes
+## Step 5 — Check the account history
 
-After the session, record a clinical assessment:
+Use `GET /api/v1/clinical/outcomes` to find the outcome.
+`GET /api/v1/clinical/compliance` summarises the account's recorded
+outcomes. For this example expect `total_sessions`, `avg_duration`,
+`avg_evs` and `grade_distribution`. Existing records and default scores
+can affect these aggregates. A session count alone cannot tell you how
+many planned sessions were missed.
 
-``` bash
-curl -X POST http://localhost:8000/api/v1/clinical/record \
-  -H "Content-Type: application/json" \
-  -d '{
-    "user_id": "u1",
-    "instrument": "PHQ-9",
-    "score": 12,
-    "items": [2, 1, 2, 1, 2, 1, 1, 1, 1],
-    "notes": "Post-session assessment"
-  }'
-```
+## Step 6 — Inspect the FHIR R4 export
 
-Supported instruments:
+Replace the path parameter in `GET /api/v1/clinical/fhir/{session_id}`
+with the **outcome ID from step 4**. Check that `resourceType` is
+`Observation` and `id` matches the outcome. The export describes a
+single score and carries the default values in this example.
+A missing outcome or another account's outcome returns HTTP 404.
 
-| Instrument | Full name                      | Score range | Measures            |
-|------------|--------------------------------|-------------|---------------------|
-| PHQ-9      | Patient Health Questionnaire-9 | 0–27        | Depression severity |
-| GAD-7      | Generalised Anxiety Disorder-7 | 0–21        | Anxiety severity    |
-| ISI        | Insomnia Severity Index        | 0–28        | Sleep disturbance   |
+## Reference material
 
-## Step 4 — Track Compliance
-
-Over a multi-session programme, monitor adherence:
-
-``` bash
-curl http://localhost:8000/api/v1/clinical/compliance?user_id=u1
-```
-
-Response tracks session count, average duration, missed sessions, and overall compliance percentage.
-
-## Step 5 — FHIR R4 Export
-
-Export clinical records in FHIR R4 format for integration with EHR systems:
-
-``` bash
-curl http://localhost:8000/api/v1/clinical/fhir/{session_id}
-```
-
-Returns a FHIR Bundle containing:
-
-- `Observation` resources for each clinical outcome
-- `Procedure` resource for the entrainment session
-- `Device` resource for the audio delivery system
-
-This enables interoperability with hospital information systems and research databases that accept FHIR.
-
-## Step 6 — Regulatory Pathways
-
-For clinical deployments, the certification API provides regulatory guidance:
-
-``` bash
-# FDA 510(k) checklist
-curl http://localhost:8000/api/v1/clinicalcert/regulatory/510k/checklist
-
-# CE marking requirements
-curl http://localhost:8000/api/v1/clinicalcert/regulatory/ce/requirements
-
-# Check insurance reimbursement codes
-curl http://localhost:8000/api/v1/clinicalcert/insurance/codes/neurostimulation
-```
+The certification API exposes stored reference lists at
+`GET /api/v1/clinicalcert/regulatory/510k/checklist` and
+`GET /api/v1/clinicalcert/regulatory/ce/requirements`.
+`GET /api/v1/clinicalcert/insurance/codes/neurostimulation` filters the
+stored code directory. These lists cannot establish approval, eligibility
+for reimbursement or the suitability of a protocol for an individual.
 
 ## Other Clinical Protocols
 
-The same workflow applies to all protocols:
+The other three WAV generators accept the same duration field and
+require a separate key per render. These are example request bodies
+for testing the files.
 
-``` bash
-# Vagus nerve stimulation (30 min)
-curl -X POST http://localhost:8000/api/v1/protocols/vagus/start
-
-# HRV coherence training (20 min, requires HR sensor)
-curl -X POST http://localhost:8000/api/v1/protocols/hrv/start
-
-# Tinnitus management
-curl -X POST http://localhost:8000/api/v1/protocols/tinnitus/start \
-  -d '{"method": "notched_music", "tinnitus_hz": 6000}'
-```
-
-See [Clinical Protocols](../theory/clinical-protocols.md) for the full clinical reference.
+| Operation | JSON body |
+| --- | --- |
+| `POST /api/v1/protocols/vagus/generate` | `{"duration_s":1,"mode":"low_frequency"}` |
+| `POST /api/v1/protocols/hrv/generate` | `{"duration_s":1,"breathing_rate":6}` |
+| `POST /api/v1/protocols/tinnitus/generate` | `{"duration_s":1,"protocol":"masking"}` |
 
 ## Next Steps
 
-- [Tutorial: SCPN Exploration](scpn-exploration.md) — explore the SCPN physics layer
-- [Clinical Outcomes, Certification & Validation](../api/clinical.md) — full clinical API reference
-- [Clinical Protocols](../api/protocols.md) — protocol API reference
+- [Clinical Protocols](../theory/clinical-protocols.md) explains the signals and evidence.
+- [Protocol Reference](../userguide/protocols.md) covers guided sessions and calibration.
+- [Clinical Outcomes, Certification & Validation](../api/clinical.md) lists the clinical routes.
+- [Protocol API](../api/protocols.md) describes the generator request fields.
+- [Tutorial: SCPN Exploration](scpn-exploration.md) explores the SCPN physics layer.

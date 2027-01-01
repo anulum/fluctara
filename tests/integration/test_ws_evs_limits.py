@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Limits of the EVS socket
@@ -14,6 +14,7 @@ import math
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, suppress
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -41,6 +42,56 @@ def socket(
     token = create_token(ACCOUNT, get_auth_secret())
     with client.websocket_connect(f"/ws/evs?token={token}") as ws:
         yield ws
+
+
+def _batch_reply(ws: WebSocketTestSession) -> tuple[int, dict[str, Any]]:
+    """Count score messages and return the first response that ends the batch."""
+    snapshots = 0
+    reply: dict[str, Any] = ws.receive_json()
+    while reply["type"] == "evs_snapshot":
+        snapshots += 1
+        reply = ws.receive_json()
+    return snapshots, reply
+
+
+@pytest.mark.parametrize(
+    "manual", ["manual/userguide/configuration.md", "sphinx/userguide/configuration.rst"]
+)
+def test_manual_configuration(socket: WebSocketTestSession, manual: str) -> None:
+    """Send the printed configuration and compare the actual acknowledgement with the guide."""
+    text = (Path(__file__).resolve().parents[2] / "docs" / manual).read_text(encoding="utf-8")
+    section = text.split("EVS Configuration\n", 1)[1]
+    decoder = json.JSONDecoder()
+    frame, end = decoder.raw_decode(section, section.index("{"))
+    reply, _ = decoder.raw_decode(section, section.index("{", end))
+    socket.send_text(json.dumps(frame))
+    assert socket.receive_json() == reply
+
+    # The requested 1,280 samples round up to the 2,048 used by the FFT.
+    socket.send_json({"action": "start"})
+    assert socket.receive_json()["type"] == "session_started"
+    signal = _alpha(2048, 256.0)
+    socket.send_json({"action": "samples", "voltages": signal[:-1]})
+    assert _batch_reply(socket) == (0, {"type": "batch_complete", "snapshots": 0, "samples": 2047})
+    socket.send_json({"action": "samples", "voltages": signal[-1:]})
+    assert _batch_reply(socket) == (1, {"type": "batch_complete", "snapshots": 1, "samples": 1})
+
+
+@pytest.mark.parametrize("manual", ["manual/api/evs.md", "sphinx/api/evs.rst"])
+def test_manual_scoring_exchange(socket: WebSocketTestSession, manual: str) -> None:
+    """A four-sample batch completes without inventing a score or a passing grade."""
+    text = (Path(__file__).resolve().parents[2] / "docs" / manual).read_text(encoding="utf-8")
+    section = text.split("Example exchange\n", 1)[1]
+    messages = [json.loads(line) for line in section.splitlines() if line.lstrip().startswith("{")]
+    assert len(messages) == 7
+    for command, reply in zip(messages[:-1:2], messages[1::2], strict=True):
+        socket.send_json(command)
+        assert socket.receive_json() == reply
+    socket.send_json(messages[-1])
+    result = socket.receive_json()
+    assert result["type"] == "session_summary"
+    assert result["data"]["total_snapshots"] == 0
+    assert result["data"]["verification_grade"] == "F"
 
 
 def _ask(ws: WebSocketTestSession, frame: dict[str, Any]) -> dict[str, Any]:
@@ -185,8 +236,7 @@ def test_a_choice_withdrawn_during_the_scoring_sends_nothing_of_it(
         socket.send_json(batch)
         url = "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
         assert client.post(url, headers=headers).status_code == 200
-        while (reply := socket.receive_json())["type"] == "evs_snapshot":
-            pass
+        _, reply = _batch_reply(socket)
     assert _ask(socket, {"action": "stop"}) == NOT_CONFIGURED
 
 

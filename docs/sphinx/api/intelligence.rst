@@ -1,8 +1,8 @@
 ..
    SPDX-License-Identifier: AGPL-3.0-or-later
    Commercial license available
-   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+   © Code 2020–2027 Miroslav Šotek. All rights reserved.
    ORCID: 0009-0009-3560-0851
    Contact: www.anulum.li | protoscience@anulum.li
    Fluctara — Intelligence API
@@ -279,7 +279,8 @@ converting reported stress and fatigue. Generation does not save these values
 or the resulting adjustments to learning history.
 
 The choice also applies to v1 recommendations with ``biometrics`` and to v3
-recommendations with ``current_biometrics``, ``/protocol/real-time-adjust`` and
+recommendations with ``current_biometrics``,
+``POST /api/v3/advanced-ai/protocol/real-time-adjust`` and
 outcomes recorded with ``biometrics``. Without a grant the server returns HTTP
 403 with ``privacy_choice_required`` and reason ``missing_grant``. Withdrawing
 consent removes the readings from the caller's recorded outcomes and keeps
@@ -944,9 +945,10 @@ adaptation-mode validation deliberately retain framework 422 responses.
 Unexpected internal faults remain generic server errors. No hardware or
 production authorisation is added by accepting a sample.
 
-**Biometric choice.** EEG supplied by the client is a person's reading, so
-``/baseline`` with ``eeg_samples`` and ``/sample`` with ``eeg_data`` need the
-explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403
+**Biometric choice.** ``POST /session/{session_id}/baseline``
+with ``eeg_samples`` and ``POST /session/{session_id}/sample``
+with ``eeg_data`` process EEG supplied by the client. Both require explicit
+``PUR-BIOMETRIC`` consent. Without it the server returns HTTP 403
 ``privacy_choice_required`` (reason ``missing_grant``); the simulated path
 needs no choice. Withdrawing ``PUR-BIOMETRIC`` drops the caller's adaptive
 sessions: a session can mix simulated and supplied snapshots, so the whole
@@ -1139,5 +1141,5 @@ source-separated and excluding legacy unverified rows. Each recommendation emits
 ``parameters.history_provenance`` and explicit source-attributed reasoning. Stored
 ``sensitivity_profile`` preferences (``max_frequency_hz``, ``high_frequency_sensitivity``,
 ``gamma_sensitivity``) reduce editorial rank for protocols above preferred frequency bounds.
-Read-only ``GET /arsis-closedloop/status`` queries inspect state via
+Read-only ``GET /api/v2/arsis-closedloop/status`` queries inspect state via
 ``get_arsis_closedloop_status`` without allocating cached per-owner bridges on read.
