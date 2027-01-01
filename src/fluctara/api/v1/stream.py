@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Stream
@@ -20,14 +20,15 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.listening import get_listening_store, resolve_listening_policy
+from fluctara.billing.admitted_file import AdmittedFileResponse
 from fluctara.billing.listening_store import ListeningDenied
 from fluctara.platform.membership import Tier
 from fluctara.platform.stream_tokens import (
@@ -171,8 +172,12 @@ def activate_stream(body: StreamActivationRequest, request: Request) -> StreamTo
 
 
 @router.get("/audio")
-def stream_audio(token: str, request: Request) -> FileResponse:
-    """Serve an admitted stream's WAV from the render cache with Range support."""
+def stream_audio(token: str, request: Request) -> AdmittedFileResponse:
+    """Serve an admitted stream's WAV from the render cache with Range support.
+
+    The admission records what is served. From half of the file on, cancelling the preparation
+    gives no place back; a preparation that was cancelled before is not served further.
+    """
     secret: str = request.app.state.stream_secret
     claims = _verified_claims(token, secret)
     if claims is None:
@@ -205,4 +210,8 @@ def stream_audio(token: str, request: Request) -> FileResponse:
     prune_cache(request.app.state.stream_token_ttl * 2)
     # No filename → no Content-Disposition: attachment, so the <audio> element
     # streams inline rather than triggering a download.
-    return FileResponse(str(path), media_type="audio/wav")
+    return AdmittedFileResponse(
+        path,
+        serve=partial(store.serve, admission.admission_id, admission.user_id),
+        media_type="audio/wav",
+    )

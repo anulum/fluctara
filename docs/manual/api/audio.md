@@ -140,6 +140,8 @@ connection and the previous state intact.
 
 `GET /api/v1/stream/audio` serves an admitted stream from an on-disk cache. A cache miss renders the same template stream block by block into a temporary file, published atomically; concurrent Range requests for the same file wait for one render. `POST /api/v1/stream/tokens` refuses with 422 a stream that could not be written as one WAV file.
 
+The admission records each part of the file before it is sent. `POST /api/v1/membership/listening/admissions/{admission_id}/cancel` gives the place of a Free account back only while less than half of the file, or of the metered ambient audio, was served; a preparation cancelled earlier is not sent to its end.
+
 ### Queued immersive renders
 
 `POST /api/v3/immersive/spatial-audio` (`duration_minutes` 1–60, `journey_type` `orbit`/`spiral`/`random_walk`/`figure_eight`/`vertical`, `base_frequency` 50–500 Hz), `/colored-noise` (`duration_minutes` 1–120, `noise_color` `white`/`pink`/`brown`/`blue`/`violet`/`grey`, `volume` 0.1–1), `/asmr` (`duration_minutes` 5–60, `trigger_type` `tapping`/`scratching`/`water`/`rain`/`whisper`/`nature`/`fire`, `intensity` 0.1–1) and `/journey` (`duration_minutes` 10–60, `theme` `forest`/`ocean`/`space`/`temple`/`cave`/`mountain`, `intensity` 0.3–1) are queued generators under the same contract, rendered block by block as 44.1 kHz stereo 16-bit PCM and validated before admission (422). A request always renders the same file: every random choice is seeded from the request (the previous renderer seeded some sounds from Python's per-process string hash).

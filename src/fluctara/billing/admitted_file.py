@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Files served against a listening admission
+"""Serve a file and tell its listening admission how much of it goes out.
+
+A listener may give a prepared session back when it did not start. Without this record a whole
+recording could be fetched and the place still be given back.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from collections.abc import Callable
+from pathlib import Path
+
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
+from starlette.types import Message, Receive, Scope, Send
+
+from fluctara.billing.listening_store import REFUND_SHARE
+
+STEPS = 20
+"""A file is recorded in steps of at least a twentieth, each before its bytes are sent."""
+DISCONNECT_GRACE_S = 5.0
+"""How long a cancelled response waits for its client to leave before the server closes it."""
+
+
+class _CancelledError(Exception):
+    """The admission was cancelled while its file was being sent."""
+
+
+class AdmittedFileResponse(FileResponse):
+    """A file response, with Range support, that records each part before it is sent."""
+
+    def __init__(
+        self, path: Path, *, serve: Callable[[float], float | None], media_type: str
+    ) -> None:
+        """Prepare the file at ``path``.
+
+        Parameters
+        ----------
+        path : Path
+            Complete file to serve.
+        serve : Callable[[float], float | None]
+            Records the next share of the file (0 to 1) and returns the share served in all
+            responses so far, or ``None`` when nothing more may be served.
+        media_type : str
+            Content type of the file.
+        """
+        super().__init__(str(path), media_type=media_type)
+        self._size = path.stat().st_size
+        self._serve = serve
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Send the response; stop it when the admission is cancelled meanwhile."""
+        recorded = 0
+        left = self._size
+        settled = False
+
+        async def recording(message: Message) -> None:
+            nonlocal recorded, left, settled
+            if message["type"] == "http.response.start":
+                left = int(dict(message["headers"]).get(b"content-length", self._size))
+            size = len(message.get("body", b""))
+            if size > recorded and not settled:
+                step = min(max(size, self._size // STEPS), left)
+                served = await run_in_threadpool(self._serve, step / self._size)
+                if served is None:
+                    raise _CancelledError
+                settled = served >= REFUND_SHARE
+                recorded += step
+            recorded -= size
+            left -= size
+            await send(message)
+
+        # The body has to pass through here, so the server may not send the file by its path.
+        extensions = {
+            name: value
+            for name, value in scope.get("extensions", {}).items()
+            if name != "http.response.pathsend"
+        }
+        try:
+            await super().__call__({**scope, "extensions": extensions}, receive, recording)
+        except _CancelledError:
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(DISCONNECT_GRACE_S):
+                    while (await receive())["type"] != "http.disconnect":
+                        pass

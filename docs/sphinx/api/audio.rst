@@ -1,8 +1,8 @@
 ..
    SPDX-License-Identifier: AGPL-3.0-or-later
    Commercial license available
-   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+   © Code 2020–2027 Miroslav Šotek. All rights reserved.
    ORCID: 0009-0009-3560-0851
    Contact: www.anulum.li | protoscience@anulum.li
    Fluctara — Audio generation API reference
@@ -332,6 +332,12 @@ cache miss renders the same template stream block by block into a temporary
 file, published atomically; concurrent Range requests for the same file wait for
 one render. ``POST /api/v1/stream/tokens`` refuses with 422 a stream that could
 not be written as one WAV file.
+
+The admission records each part of the file before it is sent. ``POST
+/api/v1/membership/listening/admissions/{admission_id}/cancel`` gives the
+place of a Free account back only while less than half of the file, or of the
+metered ambient audio, was served; a preparation cancelled earlier is not sent
+to its end.
 
 Queued immersive renders
 ~~~~~~~~~~~~~~~~~~~~~~~~

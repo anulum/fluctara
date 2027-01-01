@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Listening admission ledger
@@ -60,6 +60,10 @@ def _week(now: datetime) -> tuple[str, str]:
     return start.isoformat(), (start + timedelta(days=7)).isoformat()
 
 
+REFUND_SHARE = 0.5
+"""A preparation gives its place back only while less than this share of its audio was served."""
+
+
 class ListeningStore:
     """Serialise admission across threads and SQLite connections/workers."""
 
@@ -92,6 +96,7 @@ class ListeningStore:
                 created_at TEXT NOT NULL,
                 week_start TEXT NOT NULL,
                 ambient_seconds_used REAL NOT NULL DEFAULT 0.0,
+                served_share REAL NOT NULL DEFAULT 0.0,
                 UNIQUE(user_id, intent_id)
             );
             CREATE INDEX IF NOT EXISTS listening_admissions_week
@@ -102,12 +107,13 @@ class ListeningStore:
             str(row["name"])
             for row in self._connection.execute("PRAGMA table_info(listening_admissions)")
         }
-        if "ambient_seconds_used" not in columns:
-            self._connection.execute(
-                "ALTER TABLE listening_admissions "
-                "ADD COLUMN ambient_seconds_used REAL NOT NULL DEFAULT 0.0"
-            )
-            self._connection.commit()
+        for column in ("ambient_seconds_used", "served_share"):
+            if column not in columns:
+                self._connection.execute(
+                    "ALTER TABLE listening_admissions "
+                    f"ADD COLUMN {column} REAL NOT NULL DEFAULT 0.0"
+                )
+                self._connection.commit()
 
     def close(self) -> None:
         """Release this store's SQLite connection."""
@@ -252,14 +258,46 @@ class ListeningStore:
             return cursor.rowcount == 1
 
     def cancel(self, admission_id: str, user_id: str) -> bool:
-        """Release a failed start idempotently without deleting its audit record."""
+        """Release a failed start idempotently without deleting its audit record.
+
+        A preparation of which :data:`REFUND_SHARE` or more was served keeps its place, whether
+        or not the client has confirmed the start.
+        """
         with self._lock, self._connection:
             cursor = self._connection.execute(
                 "UPDATE listening_admissions SET status='cancelled' "
-                "WHERE admission_id=? AND user_id=? AND status='reserved'",
-                (admission_id, user_id),
+                "WHERE admission_id=? AND user_id=? AND status='reserved' "
+                "AND served_share < ? AND ambient_seconds_used < ? * duration_s",
+                (admission_id, user_id, REFUND_SHARE, REFUND_SHARE),
             )
             return cursor.rowcount == 1
+
+    def serve(self, admission_id: str, user_id: str, share: float) -> float | None:
+        """Record a share of the audio just before it is served.
+
+        Parameters
+        ----------
+        admission_id : str
+            Admission that the audio belongs to.
+        user_id : str
+            Account that owns the admission.
+        share : float
+            Part of the whole file that is served next, from 0 to 1.
+
+        Returns
+        -------
+        float | None
+            The share served so far with this one, or ``None`` when the admission was
+            cancelled, so that nothing more may be served.
+        """
+        with self._lock, self._connection:
+            row = self._connection.execute(
+                "UPDATE listening_admissions SET served_share = MIN(1.0, served_share + ?) "
+                "WHERE admission_id=? AND user_id=? AND status!='cancelled' "
+                "RETURNING served_share",
+                (share, admission_id, user_id),
+            ).fetchone()
+            return float(row["served_share"]) if row is not None else None
 
     def meter_ambient_chunk(
         self,
