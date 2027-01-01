@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Production update script tests
@@ -457,8 +457,8 @@ stores = [sqlite3.connect(path, isolation_level=None) for path in sys.argv[1:]]
 for store in stores:
     store.execute("PRAGMA journal_mode=WAL")
     store.execute("PRAGMA synchronous=OFF")
-    store.execute("CREATE TABLE marker (value INTEGER)")
-    store.execute("INSERT INTO marker VALUES (0)")
+    # One statement: a reader that sees the table finds its row too.
+    store.execute("CREATE TABLE marker AS SELECT 0 AS value")
 value = 0
 while not stopped:
     value += 1
