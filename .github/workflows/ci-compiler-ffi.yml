@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Compiler and FFI Validation
@@ -288,6 +288,7 @@ jobs:
             tests/integration/test_evs_without_rust.py \
             tests/integration/test_evs_account_routes.py::test_every_route_answers_503_without_the_engine \
             tests/integration/test_scpn_without_rust.py \
+            tests/integration/test_ws_scpn_engine_choice.py \
             tests/integration/test_closedloop_without_rust.py \
             "$runner::test_engine_construction_raises" \
             "$runner::test_engine_construction_with_explicit_protocol_raises" \
