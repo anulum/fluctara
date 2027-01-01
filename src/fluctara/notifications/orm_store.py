@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — ORM Notification Store
@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -197,7 +198,13 @@ class ORMNotificationStore:
 
 def _json_dump(value: Any) -> str:
     """Serialize notification context and channel lists deterministically."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _stored_number(text: str) -> float | None:
+    """Read an old non-finite number as null and preserve the rest of its metadata."""
+    number = float(text)
+    return number if math.isfinite(number) else None
 
 
 def _json_load(value: str | None, fallback: Any) -> Any:
@@ -205,7 +212,7 @@ def _json_load(value: str | None, fallback: Any) -> Any:
     if not value:
         return fallback
     try:
-        return json.loads(value)
+        return json.loads(value, parse_float=_stored_number, parse_constant=_stored_number)
     except json.JSONDecodeError:
         return fallback
 

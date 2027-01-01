@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Group Session
@@ -85,7 +85,7 @@ Rooms hold 2 to 10 participants.
 from __future__ import annotations
 
 import asyncio
-import math
+import sys
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -627,12 +627,16 @@ _ActionHandler = Callable[
 def _send_pong(conn: _GroupConnection, msg: dict[str, Any]) -> None:
     """Answer a clock ping with the server time and the client's finite ``t0`` echoed."""
     t0 = msg.get("t0")
+    # Comparing the bounds also handles integers too large to convert to a float.
+    finite = (
+        isinstance(t0, int | float)
+        and not isinstance(t0, bool)
+        and -sys.float_info.max <= t0 <= sys.float_info.max
+    )
     conn.mailbox.send_direct(
         {
             "type": "pong",
-            "t0": t0
-            if isinstance(t0, (int, float)) and not isinstance(t0, bool) and math.isfinite(t0)
-            else None,
+            "t0": t0 if finite else None,
             "server_ms": epoch_ms(datetime.now(UTC)),
         }
     )
@@ -717,6 +721,9 @@ async def _action_create(
         return
     conn.user_id = conn.auth_user_id
     protocol_id = msg.get("protocol_id")
+    if not isinstance(protocol_id, str | None):
+        conn.refuse("protocol_id must be a string or null")
+        return
     max_p = msg.get("max_participants", MAX_PARTICIPANTS)
     if (
         not isinstance(max_p, int)
@@ -868,8 +875,8 @@ async def _action_evs_update(
 def _share_scope(conn: _GroupConnection, msg: dict[str, Any]) -> str | None:
     """Return the requested share scope, or refuse and return ``None`` when it is unknown."""
     scope = msg.get("share")
-    if scope in SHARE_SCOPES:
-        return str(scope)
+    if isinstance(scope, str) and scope in SHARE_SCOPES:
+        return scope
     conn.refuse(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
     return None
 
@@ -950,7 +957,7 @@ async def _action_chat(
         conn.refuse("not in a room")
         return
     text = msg.get("text", "")
-    if not text:
+    if not isinstance(text, str) or not text:
         conn.refuse("text required")
         return
     await _broadcast_room(

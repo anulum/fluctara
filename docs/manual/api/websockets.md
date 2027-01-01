@@ -373,6 +373,13 @@ other numbers/flags represent the simulation, not measured biological effects.
 
 Authenticated clients can read and update their durable inbox. Subscribe to receive live notifications on the connection. The server sends live events to the account's subscriptions on its own worker and relays them to other workers when Redis is configured.
 
+A notification's `context` and the `metadata` of a direct send must
+contain only finite numbers, including in nested objects and lists.
+The socket returns an `error` frame and stays open. The v1 and v3
+HTTP send routes return 422. No notification is stored or delivered
+on refusal. In earlier messages each non-finite number is read as
+`null` without changing the stored record or its other fields.
+
 The socket and REST API share the same database inbox, alert rules and
 preferences. For direct sends and alerts, `NotificationCenter` renders the
 message without adding it to its local inbox. Enabled channels and muted
@@ -424,6 +431,12 @@ to `none` remains available without a grant.
 **Self-report (since 2026-11-23).** A participant may also say how they feel: `calm` and `alert`, whole numbers from 1 to 5, during the session (`feeling`, not after the end) and in a check-in (`POST /api/v1/sessions/group/rooms/{room_id}/checkin` with `calm`, `alert` and a `note` of at most 280 characters once trimmed; while the room runs, is paused or after it ended; a waiting room answers `{"checked_in": false}`). This is not scored from a body signal, so it needs no biometric choice and a withdrawal of that choice leaves it alone. It has its **own** scope, `self_report_share` (`none` by default, `aggregate`, `host`, `room`; socket action `self_report_share` or `POST …/rooms/{room_id}/self-report-share`): calm and alert reach whom it says, exactly like a score; the **note** reaches only its writer and — under `host` or `room` — the host, never other members and never an aggregate. Calm and alert averages follow the score's rules (three sharers, the one-hidden rule, a 30-second tick, one whole tick after a change) in **0.5-point** bands: `status` carries `group_calm` and `group_alert`; a report reaches whom it is shared with as `{"type": "feeling_update", "user_id": …, "calm": …, "alert": …, "group_calm": …, "group_alert": …}`, the others get `{"type": "group_feeling", "group_calm": …, "group_alert": …}` only when a sharer's report of that value meets a band the room was not told of yet. A check-in with only a note tells no socket that it was written. Rosters (`status`, the REST room read) carry `calm`, `alert` and `note` where visible (else `null`), and the viewer's own row its `self_report_share`. Leaving gives the self-report up with the seat. **Synchrony (since 2026-11-23).** How together the room is: while a participant shares their score (any scope but `none`), each tick's last score enters a ring of their last ten ticks (shown to nobody else — only the participant's own data export holds it; cleared at once when they choose `none`, withdraw the biometric choice or leave). The **synchrony index** is the mean Pearson correlation of every pair of sharers over the ticks both have (at least six, neither series flat); only sharers in such a pair take part, and only they count for the one-hidden rule. It is released like the average — from three sharers taking part, under the one-hidden rule, a whole tick after the set changes — in tenths from −1 to 1: `group_sync` in `status` and in the host's responses, and `{"type": "group_sync", "group_sync": …}` to the viewers who may have it when a sharer's score meets a band the room was not told of yet. It appears after about three to four minutes of shared scores. **History and deletion (since 2026-11-23).** `GET /api/v1/sessions/group/history` lists the ended rooms the caller hosted or sits in, newest first: protocol, start, end, member count, the caller's own seat (or `null` for a host without one) and the bands the caller may receive now, from the room's live state — never another member's values. Rooms stay until their **host deletes** them (owner decision 2026-11-23): `DELETE …/rooms/{room_id}` (host only; a waiting or ended room — end a running one first) removes the room whole with its join code and invitations, answers `{"deleted": true}` (else `false`) and tells connected members `{"type": "room_deleted", "room_id": …}`. A member removes their own part of an ended room with `POST …/rooms/{room_id}/leave`; it then leaves their history. The host reads the room's responses in one place with `GET …/rooms/{room_id}/responses` (host only; anyone else gets the not-found body): every participant as shared with the host — score, calm, alert and note where the host may see them, else `null` — the released `group_avg`, `group_sync`, `group_calm` and `group_alert` (a read releases a band that is due) and the room's status and timing; the latest values only.
 
 ### Actions
+
+`create` accepts a text `protocol_id` or `null`. A chat message needs non-empty
+`text` of type string. A bad value returns an error to the sender and leaves the
+room unchanged. Older rooms with a non-text protocol show `null` until the host
+sets a protocol. A `ping` with a `t0` outside the finite range of a double still
+gets a `pong` with `t0` set to `null`.
 
 | Action | Client sends | Server responds |
 |---|---|---|

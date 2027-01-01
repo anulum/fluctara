@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Notifications
@@ -26,7 +26,7 @@ from fluctara.notifications.channel_policy import (
     validate_legacy_notification_channels,
 )
 from fluctara.notifications.delivery import store_notification, store_triggered_alerts
-from fluctara.notifications.metadata_keys import nested_keys
+from fluctara.notifications.metadata_keys import metadata_number_problem, nested_keys
 from fluctara.notifications.orm_escalation import ORMNotificationEscalationStore
 from fluctara.notifications.orm_preferences import ORMNotificationPreferenceStore
 from fluctara.notifications.orm_rules import ORMNotificationRuleStore
@@ -136,6 +136,8 @@ def send_notification(
     """
     if any(is_biometric_name(key) for key in nested_keys(req.context)):
         require_biometric_choice(user_id)
+    if problem := metadata_number_problem(req.context):
+        raise HTTPException(status_code=422, detail=problem)
     channels = _validated_channels(req.channels)
     rendered = _get_inmem().render(
         user_id,

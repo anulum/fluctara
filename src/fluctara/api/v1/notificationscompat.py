@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Notification & Alerting Standalone Compatibility
@@ -59,7 +59,7 @@ from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.notifications.compat_v3_store import V3NotificationCompatStore
-from fluctara.notifications.metadata_keys import nested_keys
+from fluctara.notifications.metadata_keys import metadata_number_problem, nested_keys
 from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.privacy.biometric_routes import is_biometric_name
 
@@ -385,6 +385,8 @@ def send_notification(
     """
     if any(is_biometric_name(key) for key in nested_keys(request.metadata)):
         require_biometric_choice(user_id)
+    if problem := metadata_number_problem(request.metadata):
+        raise HTTPException(status_code=422, detail=problem)
     channel = _parse_enum(request.channel, DeliveryChannel, "channel").value
     priority = _parse_enum(request.priority, NotifPriority, "priority").value
     record = _store_notification(

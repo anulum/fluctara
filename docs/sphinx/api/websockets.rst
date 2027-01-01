@@ -739,6 +739,13 @@ to receive live notifications on the connection. The server sends live
 events to the account's subscriptions on its own worker and relays them
 to other workers when Redis is configured.
 
+A notification's ``context`` and the ``metadata`` of a direct send must
+contain only finite numbers, including in nested objects and lists.
+The socket returns an ``error`` frame and stays open. The v1 and v3
+HTTP send routes return 422. No notification is stored or delivered
+on refusal. In earlier messages each non-finite number is read as
+``null`` without changing the stored record or its other fields.
+
 The socket and REST API share the same database inbox, alert rules and
 preferences. For direct sends and alerts, ``NotificationCenter`` renders
 the message without adding it to its local inbox. Enabled channels and
@@ -928,6 +935,12 @@ timing; the latest values only.
 
 Actions
 ~~~~~~~
+
+``create`` accepts a text ``protocol_id`` or ``null``. A chat message needs non-empty
+``text`` of type string. A bad value returns an error to the sender and leaves the
+room unchanged. Older rooms with a non-text protocol show ``null`` until the host
+sets a protocol. A ``ping`` with a ``t0`` outside the finite range of a double still
+gets a ``pong`` with ``t0`` set to ``null``.
 
 .. list-table::
    :header-rows: 1

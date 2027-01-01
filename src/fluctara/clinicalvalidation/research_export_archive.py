@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Research archive formats
@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import tempfile
 import uuid
 import zipfile
@@ -99,12 +100,27 @@ def build_archive(
     return result
 
 
+_INVALID_NUMBER = "Export records must contain only finite numbers"
+
+
+def _record_json(value: object, *, cell: bool) -> str:
+    """Encode selected records once, preserving the formatting of each archive format."""
+    try:
+        if cell:
+            return json.dumps(value, sort_keys=True, allow_nan=False)
+        return json.dumps(value, indent=2, default=str, allow_nan=False)
+    except ValueError as exc:
+        raise ResearchExportRefusal(_INVALID_NUMBER) from exc
+
+
 def _stringify_cell(value: Any) -> str:
     """Encode nested values as JSON and leave null CSV cells empty."""
     if value is None:
         return ""
     if isinstance(value, (dict, list)):
-        return json.dumps(value, sort_keys=True)
+        return _record_json(value, cell=True)
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ResearchExportRefusal(_INVALID_NUMBER)
     return str(value)
 
 
@@ -160,15 +176,14 @@ def _export_json(
     """Write records and configuration to data.json and return the file summary."""
     file_path = export_path / "data.json"
     file_path.write_text(
-        json.dumps(
+        _record_json(
             {
                 "export_timestamp": _iso(_now()),
                 "format": ExportFormat.JSON.value,
                 "config": config.delivery_options(),
                 "data": data,
             },
-            indent=2,
-            default=str,
+            cell=False,
         ),
         encoding="utf-8",
     )

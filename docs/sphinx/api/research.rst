@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Research platform and exports
+
 Research Platform
 =================
 
@@ -499,6 +507,12 @@ Research archive API
 Use the authenticated ``/api/v2/research-export`` routes to download a ZIP
 of records you supply. Consent records, pseudonyms and the audit log
 belong to the calling account and live in the server process.
+
+Numbers in a JSON or CSV export must be finite. This includes nested
+objects and lists in CSV cells and the CSV files supplied for Excel.
+If a selected record still contains a non-finite number after filtering
+and de-identification, the server returns HTTP 400. It records no export
+and spends no export unit. The text ``"NaN"`` remains a string.
 
 A grant belongs to the exact pair of participant and study IDs. Colons in
 either ID are literal characters. Granting consent for another pair cannot

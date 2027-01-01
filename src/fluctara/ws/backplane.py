@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — WebSocket Redis Backplane
@@ -76,6 +76,14 @@ _active: WsBackplane | None = None
 def room_channel(room_id: str, *, base_channel: str = CHANNEL) -> str:
     """Return the sharded Redis pub/sub channel name for ``room_id``."""
     return f"{base_channel}:room:{room_id}"
+
+
+def _finite_number(text: str) -> float:
+    """Refuse non-finite constants and exponents outside the range of a float."""
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError("A broadcast must contain only finite numbers")
+    return number
 
 
 class WsBackplane:
@@ -257,7 +265,7 @@ class WsBackplane:
         }
         channel = self.channel_for(kind, target)
         try:
-            await client.publish(channel, json.dumps(envelope))
+            await client.publish(channel, json.dumps(envelope, allow_nan=False))
         except Exception:
             logger.exception("ws backplane: publish failed")
 
@@ -306,7 +314,9 @@ class WsBackplane:
         try:
             if isinstance(raw, bytes):
                 raw = raw.decode()
-            envelope = json.loads(str(raw))
+            envelope = json.loads(
+                str(raw), parse_float=_finite_number, parse_constant=_finite_number
+            )
         except ValueError, UnicodeDecodeError:
             logger.warning("ws backplane: discarding undecodable envelope")
             return

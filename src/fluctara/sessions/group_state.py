@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Group room state
@@ -606,10 +606,12 @@ class GroupRoom:
 
 def _room_from_dict(data: dict[str, Any]) -> GroupRoom:
     """Rebuild a :class:`GroupRoom` snapshot from its stored payload."""
+    # Older sockets could save a number or an object in place of a protocol name.
+    protocol_id = data["protocol_id"]
     return GroupRoom(
         room_id=data["room_id"],
         host_user_id=data["host_user_id"],
-        protocol_id=data["protocol_id"],
+        protocol_id=protocol_id if isinstance(protocol_id, str) else None,
         max_participants=data["max_participants"],
         status=RoomStatus(data["status"]),
         participants=[Participant(**p) for p in data["participants"]],

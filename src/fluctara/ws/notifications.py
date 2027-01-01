@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Notifications
@@ -23,7 +23,7 @@ from fluctara.db.engine import get_session
 from fluctara.first_use import made_once
 from fluctara.notifications.center import NotificationCenter
 from fluctara.notifications.delivery import store_notification, store_triggered_alerts
-from fluctara.notifications.metadata_keys import nested_keys
+from fluctara.notifications.metadata_keys import metadata_number_problem, nested_keys
 from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.privacy.biometric_routes import is_biometric_name
 from fluctara.ws import backplane
@@ -169,6 +169,8 @@ async def _on_send(user_id: str, mailbox: ClientMailbox, msg: dict[str, Any]) ->
     refusal = await _choice_refusal(user_id, context)
     if refusal is not None:
         return refusal
+    if problem := metadata_number_problem(context):
+        return _refused(problem)
     template_id = str(msg.get("template_id", "system_alert"))
     notification = await run_in_threadpool(_send_notification, user_id, template_id, context)
     await _announce(user_id, mailbox, notification)
