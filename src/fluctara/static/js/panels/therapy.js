@@ -1,8 +1,10 @@
-// Replies are templates, not a therapist; every server or user string is escaped before it
-// reaches innerHTML.
-function therapyEscape(value) {
-    return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-}
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Scripted replies, exercises and mood journal
 
 const moodField = id => document.getElementById('th-mood-' + id);
 const moodInputs = ['score', 'energy', 'anxiety', 'sleep'];
@@ -22,7 +24,7 @@ window.therapyPanel = {
         try {
             const d = await api.get('/api/v1/therapy/frameworks');
             const sel = document.getElementById('th-framework');
-            sel.innerHTML = d.frameworks.map(f => `<option value="${therapyEscape(f.id)}">${therapyEscape(f.name)}</option>`).join('');
+            sel.replaceChildren(...d.frameworks.map(f => new Option(f.name, f.id)));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -32,7 +34,7 @@ window.therapyPanel = {
             const d = await api.post('/api/v1/therapy/session/start', { user_id: 'demo_user', framework });
             this._sessionId = d.id;
             document.getElementById('th-session-id').textContent = d.id;
-            document.getElementById('th-messages').innerHTML = '';
+            document.getElementById('th-messages').replaceChildren();
             toast('Session started', 'success');
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -46,10 +48,11 @@ window.therapyPanel = {
             const d = await api.post(`/api/v1/therapy/session/${this._sessionId}/message`, { text: content });
             const el = document.getElementById('th-messages');
             const reply = d.response?.content || '';
-            el.innerHTML += `<div class="card" style="margin-bottom:var(--space-sm)">
-                <div class="text-sm text-muted">You</div><div>${therapyEscape(content)}</div></div>
-                <div class="card" style="margin-bottom:var(--space-sm);border-left:3px solid var(--primary)">
-                <div class="text-sm text-muted">Scripted reply</div><div>${therapyEscape(reply)}</div></div>`;
+            el.append(
+                panelNode('div', 'card message-card', panelNode('div', 'text-sm text-muted', 'You'),
+                    panelNode('div', '', content)),
+                panelNode('div', 'card message-card reply',
+                    panelNode('div', 'text-sm text-muted', 'Scripted reply'), panelNode('div', '', reply)));
             el.scrollTop = el.scrollHeight;
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -117,22 +120,21 @@ window.therapyPanel = {
     async loadAssessments() {
         try {
             const d = await api.get('/api/v1/therapy/assessments');
-            document.getElementById('th-assessments').innerHTML = (d.measures || []).map(a =>
-                `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <span class="text-sm">${therapyEscape(a.name)} — ${therapyEscape(a.full_name)}</span>
-                    <span class="badge ${a.available ? 'badge-blue' : ''}">${a.available ? 'Available' : 'Not offered: licence required'}</span>
-                </div>`).join('');
+            document.getElementById('th-assessments').replaceChildren(...(d.measures || []).map(a =>
+                panelNode('div', 'flex-between list-entry',
+                    panelNode('span', 'text-sm', a.name, ' — ', a.full_name),
+                    a.available ? panelBadge('Available', 'blue') : panelBadge('Not offered: licence required'))));
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async loadExercises() {
         try {
             const d = await api.get('/api/v1/therapy/exercises');
-            document.getElementById('th-exercises').innerHTML = (d.exercises || []).map(x =>
-                `<div class="card" style="margin-bottom:var(--space-sm)">
-                    <div class="flex-between"><span class="text-sm">${therapyEscape(x.name)}</span><span class="badge">${x.duration_minutes} min</span></div>
-                    <div class="text-sm text-muted">${therapyEscape(x.description)}</div>
-                </div>`).join('');
+            document.getElementById('th-exercises').replaceChildren(...(d.exercises || []).map(x =>
+                panelNode('div', 'card message-card',
+                    panelNode('div', 'flex-between', panelNode('span', 'text-sm', x.name),
+                        panelBadge(x.duration_minutes + ' min')),
+                    panelNode('div', 'text-sm text-muted', x.description))));
         } catch (e) { toast(e.message, 'error'); }
     }
 };

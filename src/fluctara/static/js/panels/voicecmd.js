@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Voice command suggestions and history
@@ -25,7 +25,8 @@ window.voicecmdPanel = {
         try {
             const d = await api.get('/api/v1/voice/categories');
             const el = document.getElementById('vc-categories');
-            el.innerHTML = d.categories.map(c => `<span class="badge badge-blue" style="margin:2px">${c}</span>`).join('');
+            el.classList.add('status-list');
+            el.replaceChildren(...d.categories.map(c => panelBadge(c, 'blue')));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -33,12 +34,10 @@ window.voicecmdPanel = {
         try {
             const d = await api.get('/api/v1/voice/history');
             const el = document.getElementById('vc-history');
-            if (!d.history.length) { el.innerHTML = '<p class="text-muted">No command history</p>'; return; }
-            el.replaceChildren(...d.history.map(command =>
+            replacePanelList(el, d.history.map(command =>
                 panelNode('div', 'flex-between',
                     panelNode('span', 'mono text-sm', command.raw_text),
-                    panelNode('span', 'badge', command.intent))
-            ));
+                    panelBadge(command.intent))), 'No command history');
         } catch (e) { toast(e.message, 'error'); }
     },
 

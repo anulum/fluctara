@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Regional frameworks and deployment information
+
 window.globalexpPanel = {
     async activate() { await Promise.all([this.loadRegions(), this.loadFrameworks()]); },
     deactivate() {},
@@ -6,12 +14,11 @@ window.globalexpPanel = {
         try {
             const d = await api.get('/api/v1/globalexp/regions');
             const el = document.getElementById('ge-regions');
-            if (!d.regions.length) { el.innerHTML = '<p class="text-muted">No regions configured</p>'; return; }
-            el.innerHTML = d.regions.map(r => `<div class="card">
-                <div class="flex-between"><h4>${r.display_name}</h4><span class="badge badge-blue">${r.region}</span></div>
-                <div class="text-sm text-muted">Timezone: ${r.timezone}</div>
-                <div style="margin-top:4px">${(r.frameworks || []).map(f => `<span class="badge" style="margin:2px">${f}</span>`).join('')}</div>
-            </div>`).join('');
+            replacePanelList(el, d.regions.map(r => panelNode('div', 'card',
+                panelHeading(r.display_name, panelBadge(r.region, 'blue')),
+                panelNode('div', 'text-sm text-muted', 'Timezone: ', r.timezone),
+                panelNode('div', 'status-list separated', ...(r.frameworks || []).map(f => panelBadge(f))))),
+                'No regions configured');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -19,10 +26,9 @@ window.globalexpPanel = {
         try {
             const d = await api.get('/api/v1/globalexp/frameworks');
             const el = document.getElementById('ge-frameworks');
-            el.innerHTML = d.frameworks.map(f => `<div class="card">
-                <div class="flex-between"><h4>${f.name}</h4><span class="badge">${f.jurisdiction}</span></div>
-                <div class="text-sm text-muted">${(f.requirements || []).join(', ')}</div>
-            </div>`).join('');
+            el.replaceChildren(...d.frameworks.map(f => panelNode('div', 'card',
+                panelHeading(f.name, panelBadge(f.jurisdiction)),
+                panelNode('div', 'text-sm text-muted', (f.requirements || []).join(', ')))));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -47,10 +53,9 @@ window.globalexpPanel = {
         try {
             const d = await api.post('/api/v1/globalexp/deployments', { region_id, environment, endpoint_url });
             const el = document.getElementById('ge-deployments');
-            if (el) el.innerHTML += `<div class="card">
-                <div class="flex-between"><h4>${d.id || 'Deployment'}</h4><span class="badge badge-green">${environment}</span></div>
-                <div class="text-sm mono">${endpoint_url}</div>
-            </div>`;
+            if (el) el.append(panelNode('div', 'card',
+                panelHeading(d.id || 'Deployment', panelBadge(environment, 'green')),
+                panelNode('div', 'text-sm mono', endpoint_url)));
             toast('Deployment created', 'success');
         } catch (e) { toast(e.message, 'error'); }
     }

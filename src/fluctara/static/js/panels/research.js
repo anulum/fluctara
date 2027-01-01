@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Study directory and shared templates
+
 window.researchPanel = {
     async activate() { await Promise.all([this.loadStudies(), this.loadTemplates()]); },
     deactivate() {},
@@ -6,12 +14,21 @@ window.researchPanel = {
         try {
             const d = await api.get('/api/v1/research/studies');
             const el = document.getElementById('res-studies');
-            if (!d.studies.length) { el.innerHTML = '<p class="text-muted">No studies</p>'; return; }
-            el.innerHTML = d.studies.map(s => `<div class="card">
-                <div class="flex-between"><h4>${s.title}</h4><span class="badge ${s.status === 'active' ? 'badge-green' : 'badge-blue'}">${s.status}</span></div>
-                <div class="text-sm text-muted">PI: ${s.pi} &middot; ${s.institution}</div>
-                <div class="text-sm" style="margin-top:4px">Participants: <span class="mono">${s.participant_count || 0}</span> &middot; Protocol: ${s.protocol_type}</div>
-            </div>`).join('');
+            replacePanelList(el, d.studies.map(study => {
+                const status = panelBadge(study.status, study.status === 'active' ? 'green' : 'blue');
+                const card = panelNode('div', 'card', panelHeading(study.title, status),
+                    panelNode('div', 'text-sm text-muted', 'PI: ', study.pi || study.pi_id || '—',
+                        ' · Institution: ', study.institution || study.institution_id || '—'));
+                if (study.participant_count != null) {
+                    card.append(panelNode('div', 'text-sm separated', 'Participants: ', study.participant_count));
+                }
+                if (study.target_enrollment != null) {
+                    card.append(panelNode('div', 'text-sm separated', 'Target: ', study.target_enrollment));
+                }
+                if (study.protocol_type) card.append(panelNode('div', 'text-sm', 'Protocol: ', study.protocol_type));
+                if (study.template_id) card.append(panelNode('div', 'text-sm', 'Template: ', study.template_id));
+                return card;
+            }), 'No studies');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -19,10 +36,9 @@ window.researchPanel = {
         try {
             const d = await api.get('/api/v1/research/templates');
             const el = document.getElementById('res-templates');
-            el.innerHTML = d.templates.map(t => `<div class="card">
-                <div class="flex-between"><h4>${t.name}</h4><span class="badge">${t.study_type}</span></div>
-                <p class="text-sm text-muted">${t.description}</p>
-            </div>`).join('');
+            el.replaceChildren(...d.templates.map(t => panelNode('div', 'card',
+                panelHeading(t.name, panelBadge(t.study_type)),
+                panelNode('p', 'text-sm text-muted', t.description))));
         } catch (e) { toast(e.message, 'error'); }
     },
 

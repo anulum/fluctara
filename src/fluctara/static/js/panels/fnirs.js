@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Optical sensor reference records
@@ -35,12 +35,10 @@ window.fnirsPanel = {
         try {
             const d = await api.get('/api/v1/fnirs/protocols');
             const sel = document.getElementById('fn-protocol');
-            if (sel) sel.innerHTML = d.protocols.map(p => `<option value="${p.id}">${p.id}</option>`).join('');
-            document.getElementById('fn-protocols').innerHTML = d.protocols.map(p =>
-                `<div class="flex-between text-sm" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <span>${p.id}</span>
-                    <span class="text-muted">${p.description}</span>
-                </div>`).join('');
+            if (sel) sel.replaceChildren(...d.protocols.map(p => new Option(p.id, p.id)));
+            document.getElementById('fn-protocols').replaceChildren(...d.protocols.map(p =>
+                panelNode('div', 'flex-between text-sm list-entry',
+                    panelNode('span', '', p.id), panelNode('span', 'text-muted', p.description))));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -68,22 +66,21 @@ window.fnirsPanel = {
     async loadRegions() {
         try {
             const d = await api.get('/api/v1/fnirs/regions');
-            document.getElementById('fn-regions').innerHTML = d.regions.map(r =>
-                `<div class="card">
-                    <div class="text-sm">${r.name}</div>
-                    <div class="text-sm text-muted">${r.id}</div>
-                </div>`).join('');
+            document.getElementById('fn-regions').replaceChildren(...d.regions.map(r =>
+                panelNode('div', 'card', panelNode('div', 'text-sm', r.name),
+                    panelNode('div', 'text-sm text-muted', r.id))));
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async loadInfo() {
         try {
             const d = await api.get('/api/v1/fnirs/info');
-            document.getElementById('fn-info').innerHTML = `<div class="card">
-                <h4>fNIRS System Info</h4>
-                <div class="text-sm">Devices: ${d.supported_devices} &middot; Protocols: ${d.protocols} &middot; Regions: ${d.brain_regions}</div>
-                <div class="text-sm text-muted" style="margin-top:var(--space-sm)">DPF: ${Object.entries(d.dpf_values || {}).map(([k, v]) => `${k}nm=${v}`).join(', ')}</div>
-            </div>`;
+            const factors = Object.entries(d.dpf_values || {}).map(([k, v]) => `${k}nm=${v}`).join(', ');
+            document.getElementById('fn-info').replaceChildren(panelNode('div', 'card',
+                panelNode('h4', '', 'fNIRS System Info'),
+                panelNode('div', 'text-sm',
+                    `Devices: ${d.supported_devices} · Protocols: ${d.protocols} · Regions: ${d.brain_regions}`),
+                panelNode('div', 'text-sm text-muted spaced', 'DPF: ', factors)));
         } catch (e) { toast(e.message, 'error'); }
     }
 };

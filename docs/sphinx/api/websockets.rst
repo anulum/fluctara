@@ -562,6 +562,13 @@ Real-time UPDE (Universal Phase Dynamics Equation) evolution streaming.
 The client initializes an SCPN bridge, then steps the simulation forward
 and receives phase snapshots and audio parameter mappings.
 
+The classic ``init`` command requires ``fluctara_engine`` on the server.
+On success the server sends ``initialized``. Without the extension
+it sends ``type`` equal to ``error``, ``code`` equal to
+``scpn_engine_unavailable`` and an explanation in ``msg``. Display the
+message and stop the simulation controls. The server keeps the socket
+open and leaves any active compiled programme in place.
+
 For the theory behind SCPN, see :doc:`../theory/scpn`.
 
 Actions
@@ -586,11 +593,8 @@ Actions
      - ``{"type": "initialized"}``
    * - ``step``
      - ``{"action": "step", "n_steps": 10}``
-     - ``{"type": "upde_snapshot", "data": {...}}`` with the 16-layer
-       phase vector and coupling matrix, followed by
-       ``{"type": "audio_mapping", "data": {...}}`` with the
-       derived audio parameters (carrier frequencies, beat
-       frequencies, amplitude envelope).
+     - ``upde_snapshot`` with the 16 phases under ``data.theta``,
+       then ``audio_mapping`` with the current sound parameters.
    * - ``run``
      - ``{"action": "run", "n_steps": 100, "emit_every": 10}``
      - Multiple ``{"type": "upde_snapshot", "data": {...}}`` messages
@@ -598,8 +602,8 @@ Actions
        ``{"type": "run_complete", "total_steps": 100, "audio_mapping": {...}}``.
    * - ``sec``
      - ``{"action": "sec", "dt": 0.01}``
-     - ``{"type": "sec_snapshot", "data": {...}}`` with the Spectral
-       Entropy of Coherence evaluation.
+     - ``{"type": "sec_snapshot", "data": {...}}`` with the SEC
+       functional and its change between evaluations.
    * - ``audio``
      - ``{"action": "audio"}``
      - ``{"type": "audio_mapping", "data": {...}}`` with the current
@@ -608,25 +612,28 @@ Actions
      - ``{"action": "reset"}``
      - ``{"type": "reset"}``
 
-All actions except ``init`` and ``reset`` return
-``{"type": "error", "msg": "not initialized"}`` if ``init`` has not
-been called.
+For classic ``step`` requests, read ``upde_snapshot`` followed by
+``audio_mapping``. Read the extra topology reply only when requested.
+For ``run``, read snapshots until ``run_complete``. The final frame
+contains ``audio_mapping``. A compiled programme sends
+``compiled_snapshot`` in place of ``upde_snapshot``. If any operation
+returns ``error``, handle ``msg`` before waiting for more frames.
 
 UPDE snapshot data
 ~~~~~~~~~~~~~~~~~~
 
-.. code-block:: text
+The classic snapshot has four fields under ``data``.
 
-   {
-     "type": "upde_snapshot",
-     "data": {
-       "t": 1.0,
-       "phases": [0.12, 1.57, 3.14, ...],
-       "frequencies": [4.0, 8.0, 10.0, ...],
-       "order_parameter": 0.73,
-       "mean_field": 0.45
-     }
-   }
+- ``theta`` holds 16 layer angles in radians.
+- ``t`` measures elapsed simulation time in seconds.
+- ``r_global`` gives the Kuramoto order parameter from zero to one.
+- ``step_count`` counts integration steps, including earlier advances.
+
+Each ``run`` snapshot covers at most ``emit_every`` steps. The final
+batch can be shorter. Send ``step``, ``run``, ``sec`` or ``audio``
+only after a successful ``init`` or ``compile``. On a fresh socket
+without a solver these actions return ``error`` with ``msg`` equal
+to ``not initialized``.
 
 .. _ssgf-websocket:
 
@@ -1144,30 +1151,30 @@ is reflected.
 Connection Example
 ------------------
 
-A minimal Python client using the ``websockets`` library:
+Open an authenticated ``websockets`` connection to ``/ws/scpn`` with
+Pro access. Pass it to ``samples, audio = await run_scpn(ws)``.
+The last value of ``samples[-1]["step_count"]`` should be 100.
+The function stops on an error frame, including a request for
+membership or a missing native engine.
 
 .. code-block:: python
 
-   import asyncio
    import json
-   import websockets
 
-   async def main():
-       async with websockets.connect("ws://localhost:8000/ws/scpn") as ws:
-           # Initialize
-           await ws.send(json.dumps({"action": "init", "dt": 0.01}))
-           print(await ws.recv())
 
-           # Run 100 steps, emit every 10
-           await ws.send(json.dumps({
-               "action": "run",
-               "n_steps": 100,
-               "emit_every": 10,
-           }))
-           while True:
-               msg = json.loads(await ws.recv())
-               print(msg["type"], end=" ")
-               if msg["type"] == "run_complete":
-                   break
+   async def run_scpn(ws):
+       """Collect ten native snapshots and the final audio mapping."""
+       await ws.send(json.dumps({"action": "init", "dt": 0.01}))
+       reply = json.loads(await ws.recv())
+       if reply != {"type": "initialized"}:
+           raise RuntimeError(reply.get("msg", reply["type"]))
 
-   asyncio.run(main())
+       await ws.send(json.dumps({"action": "run", "n_steps": 100, "emit_every": 10}))
+       samples = []
+       while True:
+           frame = json.loads(await ws.recv())
+           if frame["type"] == "run_complete":
+               return samples, frame["audio_mapping"]
+           if frame["type"] != "upde_snapshot":
+               raise RuntimeError(frame.get("msg", frame["type"]))
+           samples.append(frame["data"])

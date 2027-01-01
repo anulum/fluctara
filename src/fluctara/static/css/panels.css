@@ -1,10 +1,64 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    Commercial license available
-   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+   © Code 2020–2027 Miroslav Šotek. All rights reserved.
    ORCID: 0009-0009-3560-0851
    Contact: www.anulum.li | protoscience@anulum.li
    Fluctara — Panel controls and device directory */
+
+.panel .list-entry {
+    padding-block: var(--space-xs);
+    border-bottom: 1px solid var(--border-color);
+}
+.panel .status-list .badge { margin: 2px; }
+.panel .spaced { margin-top: var(--space-sm); }
+.panel .separated { margin-top: var(--space-xs); }
+.panel .compact { margin-bottom: var(--space-xs); }
+.panel .message-card { margin-bottom: var(--space-sm); }
+:is(#intel-insights, #cc-roadmap, #cc-510k) .card ul { margin: var(--space-xs) 0 0 var(--space-md); }
+#th-messages .reply { border-left: 3px solid var(--accent-blue); }
+#aa-biorhythm .progress-bar { height: 8px; margin-bottom: 6px; }
+#aa-forecast .cycle-value { display: inline-block; min-width: 40px; text-align: right; }
+#gm-achievements .card { text-align: center; }
+#gm-achievements .icon { font-size: 2rem; }
+#ent-hipaa .category { margin-top: var(--space-sm); font-weight: 600; text-transform: capitalize; }
+#ent-hipaa .list-entry { padding: 2px 0 2px 12px; }
+:is(#content-browse, #content-featured, #imm-journeys) .status-list .badge { font-size: 0.7rem; }
+#intel-recs .card { border-left: 3px solid var(--accent-cyan); }
+#hub-templates code { display: block; color: var(--accent-cyan); white-space: pre-wrap; }
+#orch-summary .session-details { margin-top: var(--space-md); }
+#orch-summary .strength { color: var(--accent-green); }
+#orch-summary .improvement { color: var(--accent-amber); }
+#rpt-dashboard .score { font-size: 1.5rem; }
+
+/* Keep phase labels clear of their neighbours at narrow widths. */
+#scpn-phase-ring {
+    width: min(100%, 330px);
+    height: auto;
+    aspect-ratio: 1;
+    text-anchor: middle;
+    font-family: var(--font-mono);
+}
+#scpn-phase-ring:empty { display: none; }
+#scpn-phase-ring .phase-guide { fill: none; stroke: #42516a; }
+#scpn-phase-ring [role="radio"] { cursor: pointer; }
+#scpn-phase-ring .phase-target { fill: transparent; stroke-width: 2px; }
+#scpn-phase-ring [aria-checked="true"] .phase-target { stroke: var(--accent-cyan); }
+/* Follow the disc with a focus ring. Keep the native outline in forced colours. */
+@media (forced-colors: none) {
+    #scpn-phase-ring [role="radio"]:focus { outline: none; }
+    #scpn-phase-ring [role="radio"]:focus-visible .phase-target { stroke: white; stroke-width: 3px; }
+}
+#scpn-phase-ring .phase-needle { stroke: var(--bg-primary); stroke-width: 2.5px; stroke-linecap: round; }
+#scpn-phase-ring .phase-label { font-size: 13px; fill: #cbd5e1; }
+#scpn-phase-ring [aria-checked="true"] .phase-label { fill: white; font-weight: 700; }
+#scpn-phase-ring .phase-layer { font-size: 13px; fill: #67e8f9; letter-spacing: 1px; }
+#scpn-phase-ring .phase-degrees { font-size: 30px; fill: white; font-weight: 600; }
+#scpn-phase-ring .phase-radians { font-size: 14px; fill: #cbd5e1; }
+#panel-scpn .gauge-text { font-size: 1.5rem; }
+@media (prefers-reduced-motion: reduce) {
+    #panel-scpn .gauge-fill { transition: none; }
+}
 
 .panel-header {
     margin-bottom: var(--space-lg);

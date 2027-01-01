@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Integration partners and example code
+
 window.hubPanel = {
     async activate() { await this.loadPartners(); await this.loadTemplates(); },
     deactivate() {},
@@ -6,12 +14,13 @@ window.hubPanel = {
         try {
             const d = await api.get('/api/v1/hub/partners');
             const el = document.getElementById('hub-partners');
-            if (!d.partners.length) { el.innerHTML = '<p class="text-muted">No partners registered</p>'; return; }
-            el.innerHTML = d.partners.map(p => `<div class="card">
-                <div class="flex-between"><h4>${p.name}</h4><span class="badge badge-blue">${p.tier}</span></div>
-                <div class="text-sm text-muted">Rate limit: ${p.rate_limit}/hr &middot; Webhooks: ${p.webhooks.length}</div>
-                <div class="mono text-sm" style="margin-top:4px">API Key: ${p.api_key.substring(0, 16)}...</div>
-            </div>`).join('');
+            replacePanelList(el, d.partners.map(p => {
+                const card = panelNode('div', 'card', panelHeading(p.name, panelBadge(p.tier, 'blue')),
+                    panelNode('div', 'text-sm text-muted',
+                        `Rate limit: ${p.rate_limit}/hr · Webhooks: ${p.webhooks.length}`));
+                if (p.api_key_id) card.append(panelNode('div', 'mono text-sm separated', 'Key ID: ', p.api_key_id));
+                return card;
+            }), 'No partners registered');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -30,11 +39,10 @@ window.hubPanel = {
         try {
             const d = await api.get('/api/v1/hub/templates');
             const el = document.getElementById('hub-templates');
-            el.innerHTML = d.templates.map(t => `<div class="card">
-                <div class="flex-between"><h4>${t.name}</h4><span class="badge">${t.category}</span></div>
-                <p class="text-sm text-muted">${t.description}</p>
-                <code class="text-sm mono" style="display:block;margin-top:4px;color:var(--accent-cyan)">${t.example_code}</code>
-            </div>`).join('');
+            el.replaceChildren(...d.templates.map(t => panelNode('div', 'card',
+                panelHeading(t.name, panelBadge(t.category)),
+                panelNode('p', 'text-sm text-muted', t.description),
+                panelNode('code', 'text-sm mono separated', t.example_code))));
         } catch (e) { toast(e.message, 'error'); }
     }
 };

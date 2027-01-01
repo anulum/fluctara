@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Scpn
@@ -21,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.db.deps import Session, get_db
 from fluctara.scpn.bridge import (
+    _HAS_RUST,
     DEFAULT_TOPOLOGY_BUDGET_MS,
     DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
     CompiledKuramotoBridge,
@@ -40,6 +41,7 @@ from fluctara.scpn.kuramoto_compiler import (
     resolve_account_calibration,
     resolve_seed_value,
 )
+from fluctara.scpn.solver_adapter import SCPN_ENGINE_UNAVAILABLE
 from fluctara.ws.auth import authenticate_paid_ws, biometric_choice_required_frame
 from fluctara.ws.command_frames import receive_command
 
@@ -239,6 +241,12 @@ async def _handle_message(
         await run_in_threadpool(state.verify, revision)
 
     if action == "init":
+        # Only the classic solver needs the extension. Keep any active programme.
+        if not _HAS_RUST:
+            await send(
+                {"type": "error", "code": "scpn_engine_unavailable", "msg": SCPN_ENGINE_UNAVAILABLE}
+            )
+            return
         try:
             bridge = await run_in_threadpool(
                 SCPNBridge,

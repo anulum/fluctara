@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Language coverage and accessibility results
+
 window.i18nuiPanel = {
     async activate() { await Promise.all([this.loadLanguages(), this.loadColorBlindModes()]); },
     deactivate() {},
@@ -6,14 +14,13 @@ window.i18nuiPanel = {
         try {
             const d = await api.get('/api/v1/i18n/languages');
             const el = document.getElementById('i18n-languages');
-            if (!d.languages.length) { el.innerHTML = '<p class="text-muted">No languages configured</p>'; return; }
-            el.innerHTML = d.languages.map(l => `<div class="card">
-                <div class="flex-between">
-                    <h4>${l.name} <span class="mono text-sm text-muted">${l.code}</span></h4>
-                    <span class="badge ${l.dir === 'rtl' ? 'badge-red' : 'badge-blue'}">${l.dir.toUpperCase()}</span>
-                </div>
-                <div class="text-sm text-muted">Coverage: ${l.coverage || '—'}%</div>
-            </div>`).join('');
+            replacePanelList(el, d.languages.map(language => panelNode('div', 'card',
+                panelNode('div', 'flex-between',
+                    panelNode('h4', '', language.name, ' ', panelNode('span', 'mono text-sm text-muted', language.code)),
+                    panelBadge(language.dir.toUpperCase(), language.dir === 'rtl' ? 'red' : 'blue')),
+                panelNode('div', 'text-sm text-muted', language.native || language.name,
+                    language.coverage == null ? '' : ' · Coverage: ' + language.coverage + '%'))),
+                'No languages configured');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -21,7 +28,10 @@ window.i18nuiPanel = {
         try {
             const d = await api.get('/api/v1/i18n/color-blind-modes');
             const el = document.getElementById('i18n-colorblind');
-            if (el) el.innerHTML = d.modes.map(m => `<span class="badge" style="margin:2px">${m.mode}</span>`).join('');
+            if (el) {
+                el.classList.add('status-list');
+                el.replaceChildren(...d.modes.map(m => panelBadge(m.mode)));
+            }
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -40,12 +50,12 @@ window.i18nuiPanel = {
         const level = document.getElementById('i18n-level').value || 'AA';
         try {
             const d = await api.post('/api/v1/i18n/wcag-audit', { page_url, level });
-            document.getElementById('i18n-results').innerHTML = `<div class="card">
-                <div class="flex-between"><h4>WCAG ${level} Audit</h4>
-                    <span class="badge ${d.passed ? 'badge-green' : 'badge-red'}">${d.passed ? 'PASS' : 'FAIL'}</span></div>
-                <div class="text-sm">Violations: <span class="mono">${d.violations?.length || 0}</span></div>
-                ${(d.violations || []).map(v => `<div class="text-sm text-muted" style="margin-top:2px">${v.rule}: ${v.description}</div>`).join('')}
-            </div>`;
+            const result = d.passed ? panelBadge('PASS', 'green') : panelBadge('FAIL', 'red');
+            const violations = d.violations || [];
+            document.getElementById('i18n-results').replaceChildren(panelNode('div', 'card',
+                panelHeading(`WCAG ${level} Audit`, result),
+                panelNode('div', 'text-sm', 'Violations: ', panelNode('span', 'mono', violations.length)),
+                ...violations.map(v => panelNode('div', 'text-sm text-muted', v.rule, ': ', v.description))));
         } catch (e) { toast(e.message, 'error'); }
     }
 };

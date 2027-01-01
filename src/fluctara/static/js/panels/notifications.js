@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Account notification controls
@@ -19,9 +19,7 @@ window.notificationsPanel = {
             ]);
             document.getElementById('notif-unread').textContent = `${unread} unread`;
             const el = document.getElementById('notif-list');
-            if (!notifications.length) { el.innerHTML = '<p class="text-muted">No notifications</p>'; return; }
-            const accents = { urgent: 'red', high: 'red', medium: 'amber', normal: 'cyan' };
-            el.replaceChildren(...notifications.map(n => {
+            replacePanelList(el, notifications.map(n => {
                 const status = n.read_at
                     ? panelNode('span', 'text-sm text-muted', 'Read')
                     : panelButton('btn btn-sm', () => this.markRead(n.notification_id), 'Mark read');
@@ -29,10 +27,11 @@ window.notificationsPanel = {
                     panelNode('div', 'flex-between', panelNode('span', 'badge', n.category), status),
                     panelNode('div', 'text-sm action-row', n.body),
                     panelNode('div', 'text-sm text-muted', new Date(n.created_at).toLocaleString()));
-                const colour = accents[n.priority] || 'cyan';
-                card.style.borderLeft = `3px solid var(--accent-${colour})`;
+                card.style.borderLeft = n.priority === 'urgent' || n.priority === 'high'
+                    ? '3px solid var(--accent-red)'
+                    : n.priority === 'medium' ? '3px solid var(--accent-amber)' : '3px solid var(--accent-cyan)';
                 return card;
-            }));
+            }), 'No notifications');
         } catch (e) { toast(e.message, 'error'); }
     },
 

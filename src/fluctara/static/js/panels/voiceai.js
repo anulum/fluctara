@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Voice demo, soundscapes and digital twin
@@ -43,10 +43,9 @@ window.voiceaiPanel = {
             const d = await api.get('/api/v1/voiceai/soundscape/types');
             const el = document.getElementById('vai-soundscape-types');
             const sel = document.getElementById('vai-soundscape-sel');
-            el.innerHTML = d.types.map(t => `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                <span class="mono">${t.type}</span><span class="text-sm text-muted">${t.description}</span>
-            </div>`).join('');
-            sel.innerHTML = d.types.map(t => `<option value="${t.type}">${t.type}</option>`).join('');
+            el.replaceChildren(...d.types.map(t => panelNode('div', 'flex-between list-entry',
+                panelNode('span', 'mono', t.type), panelNode('span', 'text-sm text-muted', t.description))));
+            sel.replaceChildren(...d.types.map(t => new Option(t.type, t.type)));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -55,8 +54,9 @@ window.voiceaiPanel = {
         const intensity = parseFloat(document.getElementById('vai-intensity').value) || 0.5;
         try {
             const d = await api.post('/api/v1/voiceai/soundscape/generate', { soundscape_type: type, intensity });
-            document.getElementById('vai-soundscape-result').innerHTML =
-                `<span class="mono text-sm">Type: ${d.soundscape_type} | RMS: ${d.rms.toFixed(4)} | ${d.duration_minutes}min</span>`;
+            document.getElementById('vai-soundscape-result').replaceChildren(
+                panelNode('span', 'mono text-sm', 'Type: ', d.soundscape_type, ' | RMS: ',
+                    d.rms.toFixed(4), ' | ', d.duration_minutes, 'min'));
             toast('Soundscape generated', 'success');
         } catch (e) { toast(e.message, 'error'); }
     },

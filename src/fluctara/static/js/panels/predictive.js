@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Population summaries and recorded trends
+
 window.predictivePanel = {
     async activate() { await this.loadPopulation(); },
     deactivate() {},
@@ -6,20 +14,19 @@ window.predictivePanel = {
         try {
             const d = await api.get('/api/v1/predictive/population');
             const el = document.getElementById('pred-population');
-            el.innerHTML = `<div class="card">
-                <h4>Population Summary</h4>
-                <div class="grid-3" style="margin-top:var(--space-sm)">
-                    <div><span class="text-sm text-muted">Total Users</span><div class="mono">${d.total_users || 0}</div></div>
-                    <div><span class="text-sm text-muted">Avg Score</span><div class="mono">${(d.avg_health_score || 0).toFixed(1)}</div></div>
-                    <div><span class="text-sm text-muted">At Risk</span><div class="mono" style="color:var(--danger)">${d.at_risk_count || 0}</div></div>
-                </div>
-                ${d.risk_distribution ? `<div style="margin-top:var(--space-sm)">
-                    ${Object.entries(d.risk_distribution).map(([k, v]) => `<div class="flex-between text-sm" style="padding:2px 0">
-                        <span>${k}</span><span class="mono">${v}</span>
-                    </div>`).join('')}
-                </div>` : ''}
-                ${d.trend_summary ? `<div class="text-sm text-muted" style="margin-top:4px">${d.trend_summary}</div>` : ''}
-            </div>`;
+            const card = panelNode('div', 'card', panelNode('h4', '', 'Population Summary'),
+                panelNode('div', 'grid-3 spaced',
+                    panelSummary('Total Users', d.total_users || 0),
+                    panelSummary('Avg Score', (d.avg_health_score || 0).toFixed(1)),
+                    panelSummary('At Risk', d.at_risk_count || 0)));
+            if (d.risk_distribution) {
+                const rows = Object.entries(d.risk_distribution).map(([label, count]) =>
+                    panelNode('div', 'flex-between text-sm',
+                        panelNode('span', '', label), panelNode('span', 'mono', count)));
+                card.append(panelNode('div', 'spaced', ...rows));
+            }
+            if (d.trend_summary) card.append(panelNode('div', 'text-sm text-muted separated', d.trend_summary));
+            el.replaceChildren(card);
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -40,12 +47,12 @@ window.predictivePanel = {
         try {
             const d = await api.post(`/api/v1/predictive/risk/${user_id}`, {});
             const el = document.getElementById('pred-risk');
-            const color = d.risk_level === 'high' ? 'var(--danger)' : d.risk_level === 'medium' ? 'var(--warning)' : 'var(--success)';
-            el.innerHTML = `<div class="card" style="border-left:3px solid ${color}">
-                <div class="flex-between"><h4>${user_id}</h4><span class="badge" style="background:${color}">${d.risk_level}</span></div>
-                <div class="mono">${(d.risk_score || 0).toFixed(2)}</div>
-                ${d.factors ? `<div class="text-sm text-muted" style="margin-top:4px">${d.factors.join(', ')}</div>` : ''}
-            </div>`;
+            const colour = d.risk_level === 'high' ? 'red' : d.risk_level === 'medium' ? 'amber' : 'green';
+            const card = panelNode('div', 'card', panelHeading(user_id, panelBadge(d.risk_level, colour)),
+                panelNode('div', 'mono', (d.risk_score || 0).toFixed(2)));
+            card.style.borderLeft = `3px solid var(--accent-${colour})`;
+            if (d.factors) card.append(panelNode('div', 'text-sm text-muted separated', d.factors.join(', ')));
+            el.replaceChildren(card);
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -56,14 +63,14 @@ window.predictivePanel = {
             const d = await api.get(`/api/v1/predictive/trends/${user_id}`);
             const el = document.getElementById('pred-trends');
             const trends = d.trends || d.categories || {};
-            el.innerHTML = Object.entries(trends).map(([cat, t]) => {
-                const arrow = t.direction === 'improving' ? '↑' : t.direction === 'declining' ? '↓' : '→';
-                const color = t.direction === 'improving' ? 'var(--success)' : t.direction === 'declining' ? 'var(--danger)' : 'var(--text-muted)';
-                return `<div class="flex-between text-sm" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <span>${cat}</span>
-                    <span style="color:${color}" class="mono">${arrow} ${(t.slope || 0).toFixed(3)}</span>
-                </div>`;
-            }).join('') || '<p class="text-muted">No trend data</p>';
+            replacePanelList(el, Object.entries(trends).map(([category, trend]) => {
+                const up = trend.direction === 'improving';
+                const down = trend.direction === 'declining';
+                const arrow = up ? '↑' : down ? '↓' : '→';
+                const value = panelNode('span', 'mono', arrow, ' ', (trend.slope || 0).toFixed(3));
+                value.style.color = up ? 'var(--accent-green)' : down ? 'var(--accent-red)' : 'var(--text-muted)';
+                return panelNode('div', 'flex-between text-sm list-entry', panelNode('span', '', category), value);
+            }), 'No trend data');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -74,15 +81,15 @@ window.predictivePanel = {
             const d = await api.get(`/api/v1/predictive/forecast/${user_id}`);
             const el = document.getElementById('pred-forecast');
             const forecasts = d.forecasts || [];
-            el.innerHTML = forecasts.map(f => `
-                <div class="card" style="margin-bottom:4px">
-                    <div class="flex-between">
-                        <strong class="text-sm">${f.metric || f.category}</strong>
-                        <span class="mono text-sm">${(f.predicted_value || 0).toFixed(1)}</span>
-                    </div>
-                    <div class="text-sm text-muted">Confidence: ${((f.confidence || 0) * 100).toFixed(0)}%</div>
-                </div>
-            `).join('') || '<p class="text-muted">No forecast data</p>';
+            replacePanelList(el, forecasts.map(f => {
+                const card = panelNode('div', 'card compact',
+                    panelNode('div', 'flex-between', panelNode('strong', 'text-sm', f.metric || f.category),
+                        panelNode('span', 'mono text-sm', (f.predicted_value ?? 0).toFixed(1))));
+                if (f.confidence != null) {
+                    card.append(panelNode('div', 'text-sm text-muted', 'Confidence: ', (f.confidence * 100).toFixed(0), '%'));
+                }
+                return card;
+            }), 'No forecast data');
         } catch (e) { toast(e.message, 'error'); }
     }
 };

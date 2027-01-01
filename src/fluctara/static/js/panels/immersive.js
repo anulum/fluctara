@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Audio journeys, noise levels and spatial parameters
+
 window.immersivePanel = {
     async activate() { await this.loadJourneys(); await this.loadNoiseTypes(); },
     deactivate() {},
@@ -6,13 +14,11 @@ window.immersivePanel = {
         try {
             const d = await api.get('/api/v1/immersive/journeys');
             const el = document.getElementById('imm-journeys');
-            el.innerHTML = d.journeys.map(j => `<div class="card protocol-card">
-                <div class="flex-between"><h3>${j.title}</h3><span class="badge badge-blue">${j.theme}</span></div>
-                <p class="text-sm text-muted">${j.duration_minutes} min &middot; ${j.waypoints.length} waypoints</p>
-                <div style="margin-top:var(--space-sm)">${j.waypoints.map(w =>
-                    `<span class="badge" style="font-size:0.65rem">${w.name} ${w.frequency || ''}Hz</span>`
-                ).join(' ')}</div>
-            </div>`).join('');
+            el.replaceChildren(...d.journeys.map(j => panelNode('div', 'card protocol-card',
+                panelNode('div', 'flex-between', panelNode('h3', '', j.title), panelBadge(j.theme, 'blue')),
+                panelNode('p', 'text-sm text-muted', j.duration_minutes, ' min · ', j.waypoints.length, ' waypoints'),
+                panelNode('div', 'status-list spaced', ...j.waypoints.map(w =>
+                    panelBadge(w.frequency == null ? w.name : `${w.name} ${w.frequency}Hz`))))));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -20,9 +26,8 @@ window.immersivePanel = {
         try {
             const d = await api.get('/api/v1/immersive/noise/types');
             const el = document.getElementById('imm-noise-types');
-            el.innerHTML = d.types.map(t => `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                <span class="mono">${t.color}</span><span class="text-sm text-muted">${t.description}</span>
-            </div>`).join('');
+            el.replaceChildren(...d.types.map(t => panelNode('div', 'flex-between list-entry',
+                panelNode('span', 'mono', t.color), panelNode('span', 'text-sm text-muted', t.description))));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -31,7 +36,8 @@ window.immersivePanel = {
         const amplitude = parseFloat(document.getElementById('imm-noise-amp').value) || 0.3;
         try {
             const d = await api.post('/api/v1/immersive/noise/generate', { color, amplitude, duration_s: 10 });
-            document.getElementById('imm-noise-result').innerHTML = `<span class="mono text-sm">RMS: ${d.rms.toFixed(4)} | Peak: ${d.peak.toFixed(4)}</span>`;
+            document.getElementById('imm-noise-result').replaceChildren(
+                panelNode('span', 'mono text-sm', `RMS: ${d.rms.toFixed(4)} | Peak: ${d.peak.toFixed(4)}`));
             toast(`${color} noise generated`, 'success');
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -42,13 +48,10 @@ window.immersivePanel = {
         const dist = parseFloat(document.getElementById('imm-distance').value) || 1;
         try {
             const d = await api.post('/api/v1/immersive/spatial/compute', { azimuth: az, elevation: el, distance: dist });
-            document.getElementById('imm-spatial-result').innerHTML = `
-                <div class="grid-2 text-sm">
-                    <div>ITD: <span class="mono">${d.itd_us} &mu;s</span></div>
-                    <div>ILD: <span class="mono">${d.ild_db} dB</span></div>
-                    <div>Gain L: <span class="mono">${d.gain_l}</span></div>
-                    <div>Gain R: <span class="mono">${d.gain_r}</span></div>
-                </div>`;
+            const field = (label, value) => panelNode('div', '', label, ': ', panelNode('span', 'mono', value));
+            document.getElementById('imm-spatial-result').replaceChildren(panelNode('div', 'grid-2 text-sm',
+                field('ITD', d.itd_us + ' μs'), field('ILD', d.ild_db + ' dB'),
+                field('Gain L', d.gain_l), field('Gain R', d.gain_r)));
         } catch (e) { toast(e.message, 'error'); }
     }
 };

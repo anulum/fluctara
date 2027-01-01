@@ -1,173 +1,204 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Read the phases, coherence and audio mapping of an SCPN simulation
+-->
+
 # Tutorial: SCPN Exploration
 
-This tutorial guides you through interacting with the 16-layer SCPN (Self-Consistent Phenomenological Network) physics engine — the theoretical core of Fluctara.
+Follow the same 16 simulated oscillators from the first step to the
+phase ring and sound controls. You will read the phase of one layer,
+compare it with the group and see how the audio mapping changes.
 
-## What You'll Learn
-
-- Initialising the SCPN system
-- Stepping the UPDE integrator
-- Reading phase states and coherence
-- Computing the SEC functional
-- Mapping SCPN state to audio parameters
-- Streaming real-time state evolution via WebSocket
+Use a signed-in account with access to SCPN (Pro or higher) and a
+server with the native `fluctara_engine` extension. The dashboard
+uses its own WebSocket. HTTP requests use a separate simulation
+for the account. Initialising either one replaces the active
+simulation on that connection or account. Use a fresh session
+for the exercise.
 
 ## Step 1 — Initialise the SCPN System
 
-``` bash
-curl -X POST http://localhost:8000/api/v1/scpn/init
-```
+In the built-in dashboard, open **SCPN Bridge** under **Physics**.
+Leave DT at 0.01 and select **Init**. Wait for the invitation to
+step or run. If the panel reports a plan or engine problem, it leaves
+the chart empty. Once access is available, reopen the panel.
 
-This creates a 16-layer coupled oscillator system with:
+For HTTP, send `POST /api/v1/scpn/init`. Check for
+`status` equal to `initialized` and `has_rust` equal to true.
+A configured Python solver can also serve HTTP. The native solver
+and its SEC result are the subject of this exercise.
 
-- Random initial phases $\theta_n \in [0, 2\pi)$
-- Natural frequencies $\Omega_n$ from the canonical parameter set
-- Coupling matrix $K_{nm}$ with exponential decay + calibration anchors + cross-hierarchy bridges
-- Default field pressure $F = 0.1$ and noise amplitude 0.05
+The native solver starts with random angles, the 16 catalogue
+rates and their coupling matrix. The default field pressure is
+0.1 and the noise amplitude is 0.05.
 
 ## Step 2 — Step the Integrator
 
-``` bash
-curl -X POST http://localhost:8000/api/v1/scpn/step
-```
+Set **Steps** to 1 and select **Step** twice. The step counter
+should show 2 and the simulated time should show 0.020 seconds.
+HTTP clients can send `POST /api/v1/scpn/step?n_steps=1` twice.
+Each HTTP reply contains `snapshot` and `audio_mapping`.
 
-Each step advances the Euler–Maruyama integrator by $dt = 0.01$ seconds:
+The native solver uses Heun's method. For a layer n, the drift
+combines its catalogue rate, the coupling to other layers and the
+field term.
 
-$$\theta_n(t + dt) = \theta_n(t) + \left[\Omega_n
+$$
+a_n(\theta)=\Omega_n+\sum_m K_{nm}\sin(\theta_m-\theta_n)+F\cos(\theta_n)
+$$
 
-- \sum_m K_{nm} \sin(\theta_m - \theta_n) + F\cos(\theta_n)
-- \eta_n \right] \cdot dt$$
+For step length h, the solver predicts the next phase with one
+noise increment per layer. It reuses that increment in the
+correction and wraps the resulting angle into one turn.
 
-Step 100 times to observe the system evolving:
-
-``` python
-import httpx
-
-client = httpx.Client(base_url="http://localhost:8000")
-client.post("/api/v1/scpn/init")
-
-for i in range(100):
-    client.post("/api/v1/scpn/step")
-
-state = client.get("/api/v1/scpn/state").json()
-print(f"Coherence R: {state['r_global']:.4f}")
-print(f"Phases: {state['phases']}")
-```
+$$
+\begin{aligned}
+\Delta W &= \sigma\sqrt{h}\,Z,\quad Z_n \sim \mathcal{N}(0,1)\\
+\tilde{\theta} &= \theta + h\,a(\theta)+\Delta W\\
+\theta' &= \left(\theta+\tfrac{h}{2}\left[a(\theta)+a(\tilde{\theta})\right]+\Delta W\right)\bmod 2\pi
+\end{aligned}
+$$
 
 ## Step 3 — Read the State
 
-``` bash
-curl http://localhost:8000/api/v1/scpn/state
-```
+Read `GET /api/v1/scpn/state` to inspect the simulation without
+advancing it. The classic bridge returns three fields.
 
-Response:
+- `theta` holds 16 angles in radians. L1 uses index 0 and L16 uses index 15.
+- `step_count` counts all integration steps since initialisation or reset.
+- `r_global` is the magnitude of the average unit phasor. It ranges from
+  zero for a balanced sum to one for aligned phases. Opposite groups
+  of equal size can also give zero.
 
-``` text
-{
-  "phases": [0.42, 3.14, 1.57, ...],
-  "frequencies": [1.329, 251.327, 0.628, ...],
-  "r_global": 0.234,
-  "mean_phase": 2.81
-}
-```
-
-- `r_global` — Kuramoto order parameter $R \in [0, 1]$. Values near 0 indicate incoherent phases; near 1 indicates full synchronisation.
-- `phases` — 16-element vector of current phases (radians).
+In the phase ring, tap a layer or use the arrow keys. The centre
+shows its angle in degrees and radians. Each needle starts at the
+right for zero and turns counterclockwise as the angle increases.
+Select **Step** again. The selected layer stays the same while its
+angle and the R Global gauge update.
 
 ## Step 4 — Compute the SEC Functional
 
-The Sustainable Ethical Coherence functional measures system stability:
+Select **SEC** or request `GET /api/v1/scpn/sec`. The native
+solver combines a coupling potential, a frequency penalty and
+an entropy term into `v`. The response also contains
+`v_normalised`, `coherence_score`, `r_global` and `dv_dt`.
 
-``` bash
-curl http://localhost:8000/api/v1/scpn/sec
-```
-
-Response:
-
-``` json
-{
-  "v_total": 12.34,
-  "v_coupling": 8.21,
-  "v_frequency": 3.45,
-  "v_entropy": 0.68,
-  "v_normalised": 0.42,
-  "coherence_score": 0.58,
-  "dv_dt": -0.012
-}
-```
-
-- `coherence_score` = $1 - V_{\text{norm}}$ — higher is more coherent.
-- `dv_dt` \< 0 means that the functional fell since the previous evaluation. It does not show that the system converges.
+The score is one minus the normalised value. The first derivative
+estimate is zero because there is no previous evaluation. To
+compare successive estimates, evaluate once per step and pass
+the step length as `dt`. A negative value describes a drop
+between two evaluations. Later values can rise again.
 
 ## Step 5 — Map to Audio Parameters
 
-``` bash
-curl http://localhost:8000/api/v1/scpn/audio
+Choose **Audio Map** or call `GET /api/v1/scpn/audio` to read
+the parameters for the current state.
+
+- `beat_hz` starts at 10. After an advance, the bridge takes the
+  shorter angular distance of L2 between the two snapshots in
+  radians, multiplies it by 10 and limits the result to 0.5–40 Hz.
+  The distance spans the whole advance. Changing the number of
+  steps between snapshots can change the result.
+- `brainwave_band` labels that beat frequency.
+- `spatial_angle_deg` reports the L7 angle in degrees modulo 360.
+- `entrainment_intensity` equals `r_global`.
+- `theurgic_mode` is a flag set when `r_global` exceeds 0.95.
+
+To inspect all three HTTP responses together, pass an authenticated
+`httpx.Client` for the API origin to `inspect_scpn(client)`. The
+example starts a new simulation, advances 99 steps in one request
+and requests the final step separately. This takes two calls to
+`/step` and keeps the last two angles one step apart for
+the sound and SEC calculations. Request each step separately when
+you need the intermediate readings or their topology history.
+
+``` python
+def inspect_scpn(client):
+    """Advance a fresh native REST simulation by 100 steps."""
+    base = "/api/v1/scpn"
+    init = client.post(base + "/init", params={"dt": 0.01})
+    init.raise_for_status()
+    if not init.json()["has_rust"]:
+        raise RuntimeError("This example needs the native SCPN engine.")
+
+    for count in (99, 1):
+        step = client.post(base + "/step", params={"n_steps": count})
+        step.raise_for_status()
+
+    result = {}
+    for key in ("state", "sec", "audio"):
+        response = client.get(base + "/" + key)
+        response.raise_for_status()
+        result[key] = response.json()
+    state = result["state"]
+    print(state["step_count"], state["r_global"], state["theta"])
+    return result
 ```
-
-Returns audio synthesis parameters derived from the current SCPN state:
-
-``` json
-{
-  "beat_hz": 12.4,
-  "band": "alpha",
-  "spatial_angle_deg": 145.2,
-  "theurgic_mode": false,
-  "r_global": 0.234
-}
-```
-
-- `beat_hz` — derived from L2 (Neurochemical) phase velocity: $\text{clamp}(|\dot\theta_2| \times 10, 0.5, 40.0)$
-- `spatial_angle_deg` — L7 (Geometrical-Symbolic) phase mapped to degrees
-- `theurgic_mode` — activated when $R > 0.95$
 
 ## Step 6 — Real-Time Streaming
 
-The `/ws/scpn` WebSocket streams phase evolution at interactive rates:
+Set **Run Steps** to 100 and select **Run**. The panel sends
+`run` and reads snapshots until `run_complete`. The line shows
+successive samples of R. Choose **Reset** to clear the readings.
+The panel asks you to initialise again.
+
+For a terminal plot, open an authenticated `websockets`
+connection to `/ws/scpn` and call `await stream_scpn(ws)`. A single
+`step` sends two frames by default. Read the phase snapshot and
+the audio mapping in order before requesting another step.
+If the server lacks the native engine, `init` returns an error
+with code `scpn_engine_unavailable`. The example stops at that
+message.
 
 ``` python
-import asyncio
-import websockets
 import json
 
 
-async def stream_scpn():
-    async with websockets.connect("ws://localhost:8000/ws/scpn") as ws:
-        # Initialise
-        await ws.send(json.dumps({"action": "init"}))
-        print(json.loads(await ws.recv()))
+async def stream_scpn(ws, steps=500):
+    """Plot one symbol per fortieth of the order parameter."""
 
-        # Run 500 steps, receiving state after each
-        for _ in range(500):
-            await ws.send(json.dumps({"action": "step"}))
-            state = json.loads(await ws.recv())
-            r = state["r_global"]
-            bar = "█" * int(r * 40) + "░" * (40 - int(r * 40))
-            print(f"R={r:.3f} [{bar}]")
+    async def receive(kind):
+        frame = json.loads(await ws.recv())
+        if frame["type"] != kind:
+            raise RuntimeError(frame.get("msg", frame["type"]))
+        return frame
 
-
-asyncio.run(stream_scpn())
+    await ws.send(json.dumps({"action": "init", "dt": 0.01}))
+    await receive("initialized")
+    for _ in range(steps):
+        await ws.send(json.dumps({"action": "step"}))
+        state = (await receive("upde_snapshot"))["data"]
+        sound = (await receive("audio_mapping"))["data"]
+        r = state["r_global"]
+        width = round(40 * r)
+        bar = "█" * width + "░" * (40 - width)
+        print(f"{state['step_count']}  R={r:.3f} [{bar}]  {sound['beat_hz']:.2f} Hz")
 ```
-
-This visualises the system's journey from incoherence (R ≈ 0) toward synchronisation in your terminal.
 
 ## Experimenting with Parameters
 
-You can modify the SCPN dynamics by adjusting:
-
-- **Field pressure F** — higher values push phases toward alignment faster. Too high causes artificial coherence.
-- **Noise amplitude** — higher values introduce more stochastic perturbation, making coherence harder to achieve but more robust.
-- **Coupling overrides** — strengthen/weaken specific layer interactions.
-
-These are set during initialisation via the API request body.
+Use query parameters for HTTP and fields of the `init` command
+for WebSocket. Try `dt=0.005`, `field_pressure=0.2` or
+`noise_amplitude=0` one at a time. Classic `init` uses the
+catalogue coupling matrix. To repeat a WebSocket comparison,
+supply the same 16 finite angles as `initial_theta` and set
+`noise_amplitude` to zero in both runs.
 
 ## What to Look For
 
-1. **Coherence buildup:** Over many steps, $R$ should gradually increase as the Kuramoto coupling drives synchronisation.
-2. **Stability:** `dv_dt` should be consistently negative or near zero.
-3. **Theurgic mode:** If $R$ exceeds 0.95, the system enters a special high-coherence regime. This is rare and indicates exceptional synchronisation.
+Compare a pair of opposite needles with the group gauge. Watch
+how both move over several steps. R may rise or fall. The layer
+angles, SEC and audio mapping describe the model. They provide
+no physiological measurement.
 
 ## Next Steps
 
-- [SCPN — Self-Consistent Phenomenological Network](../theory/scpn.md) — full SCPN theory reference
-- [SSGF — Spectral Sampling Gradient Field](../theory/ssgf.md) — SSGF spectral engine
-- [Consciousness Gates — TCBO & PGBO](../theory/consciousness-gates.md) — TCBO and PGBO gates
+- [SCPN commands and responses](../api/scpn.md)
+- [SCPN theory](../theory/scpn.md)
+- [SSGF spectral engine](../theory/ssgf.md)
+- [TCBO and PGBO](../theory/consciousness-gates.md)

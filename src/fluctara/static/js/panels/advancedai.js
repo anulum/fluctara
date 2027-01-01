@@ -1,6 +1,14 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Coaching messages and session suggestions
+
 window.advancedaiPanel = {
     async activate() {
-        await Promise.all([this.loadBiorhythm('demo_user'), this.loadStyles()]);
+        await Promise.all([this.loadBiorhythm(), this.loadStyles()]);
     },
     deactivate() {},
 
@@ -8,38 +16,35 @@ window.advancedaiPanel = {
         const date = document.getElementById('aa-birthdate').value;
         if (!date) { toast('Enter a birth date', 'warn'); return; }
         try {
-            await api.post('/api/v1/advancedai/biorhythm/set-birthdate', { user_id: 'demo_user', birth_date: date });
+            await api.post('/api/v1/advancedai/biorhythm/set-birthdate', { birth_date: date });
             toast('Birth date saved', 'success');
-            await this.loadBiorhythm('demo_user');
+            await this.loadBiorhythm();
         } catch (e) { toast(e.message, 'error'); }
     },
 
-    async loadBiorhythm(user_id) {
+    async loadBiorhythm() {
         try {
-            const d = await api.get(`/api/v1/advancedai/biorhythm/${user_id}`);
+            const d = await api.get('/api/v1/advancedai/biorhythm');
             const cycles = ['physical', 'emotional', 'intellectual', 'intuitive'];
             const colors = { physical: '#e74c3c', emotional: '#3498db', intellectual: '#2ecc71', intuitive: '#9b59b6' };
-            document.getElementById('aa-biorhythm').innerHTML = cycles.map(c => {
-                const val = d[c] ?? 0;
-                const pct = Math.round((val + 1) * 50);
-                return `<div style="margin-bottom:6px">
-                    <div class="flex-between text-sm"><span>${c}</span><span class="mono">${val.toFixed(2)}</span></div>
-                    <div style="background:var(--border);border-radius:4px;height:8px">
-                        <div style="width:${pct}%;background:${colors[c]};height:8px;border-radius:4px"></div>
-                    </div>
-                </div>`;
-            }).join('');
+            document.getElementById('aa-biorhythm').replaceChildren(...cycles.map(c => {
+                const value = d[c] ?? 0;
+                return panelNode('div', '',
+                    panelNode('div', 'flex-between text-sm', panelNode('span', '', c),
+                        panelNode('span', 'mono', value.toFixed(2))),
+                    panelProgress(Math.round((value + 1) * 50), colors[c]));
+            }));
         } catch { /* 404 expected when birth date not set */ }
     },
 
     async getRecommendation() {
         const goals = document.getElementById('aa-goals').value.split(',').map(s => s.trim()).filter(Boolean);
         try {
-            const d = await api.post('/api/v1/advancedai/recommend', { user_id: 'demo_user', goals });
-            document.getElementById('aa-rec').innerHTML = `<div class="card">
-                <div class="flex-between"><h4>${d.recommended_protocol}</h4><span class="badge badge-blue">${d.confidence ?? ''}</span></div>
-                <p class="text-sm text-muted">${d.recommended_goal} — ${d.reasoning || ''}</p>
-            </div>`;
+            const d = await api.post('/api/v1/advancedai/recommend', { goals });
+            const title = panelNode('div', 'flex-between', panelNode('h4', '', d.recommended_protocol));
+            if (d.confidence != null) title.append(panelBadge(d.confidence, 'blue'));
+            document.getElementById('aa-rec').replaceChildren(panelNode('div', 'card', title,
+                panelNode('p', 'text-sm text-muted', d.recommended_goal, ' — ', d.reasoning || '')));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -48,14 +53,15 @@ window.advancedaiPanel = {
         if (!goal) { toast('Enter a goal', 'warn'); return; }
         try {
             const d = await api.post('/api/v1/advancedai/protocol/generate', { goal });
-            document.getElementById('aa-protocol').innerHTML = `<div class="card">
-                <div class="grid-2 text-sm">
-                    <div><span class="text-muted">Frequency:</span> <span class="mono">${d.beat_frequency} Hz</span></div>
-                    <div><span class="text-muted">Duration:</span> <span class="mono">${d.session_duration} min</span></div>
-                    <div><span class="text-muted">Reasoning:</span> ${d.generation_reasoning || '--'}</div>
-                    <div><span class="text-muted">Modulation:</span> <span class="mono">${d.modulation_depth ?? '--'}</span></div>
-                </div>
-            </div>`;
+            const field = (label, value) => panelNode('div', '',
+                panelNode('span', 'text-muted', label), ' ', panelNode('span', 'mono', value));
+            const values = panelNode('div', 'grid-2 text-sm',
+                field('Frequency:', d.beat_frequency + ' Hz'),
+                field('Duration:', d.session_duration + ' min'),
+                panelNode('div', '', panelNode('span', 'text-muted', 'Reasoning: '),
+                    d.generation_reasoning || '--'),
+                field('Modulation:', d.modulation_depth ?? '--'));
+            document.getElementById('aa-protocol').replaceChildren(panelNode('div', 'card', values));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -64,11 +70,14 @@ window.advancedaiPanel = {
         const style = document.getElementById('aa-style').value;
         if (!msg) return;
         try {
-            const d = await api.post('/api/v1/advancedai/coach/chat', { user_id: 'demo_user', message: msg, style });
+            const d = await api.post('/api/v1/advancedai/coach/chat', { message: msg, style });
             const el = document.getElementById('aa-chat');
-            el.innerHTML += `<div class="text-sm" style="margin-bottom:4px"><span class="text-muted">You:</span> ${msg}</div>
-                <div class="text-sm" style="margin-bottom:8px"><span class="badge badge-blue">Coach</span> ${d.message}</div>`;
-            document.getElementById('aa-msg').value = '';
+            el.append(
+                panelNode('div', 'text-sm compact', panelNode('span', 'text-muted', 'You:'), ' ', msg),
+                panelNode('div', 'text-sm message-card', panelBadge('Coach', 'blue'), ' ', d.message));
+            const field = document.getElementById('aa-msg');
+            if (field.value.trim() === msg) field.value = '';
+            el.scrollTop = el.scrollHeight;
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -76,7 +85,7 @@ window.advancedaiPanel = {
         try {
             const d = await api.get('/api/v1/advancedai/coach/styles');
             const sel = document.getElementById('aa-style');
-            sel.innerHTML = (d.styles || []).map(s => `<option value="${s}">${s}</option>`).join('');
+            sel.replaceChildren(...(d.styles || []).map(s => new Option(s, s)));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -86,33 +95,28 @@ window.advancedaiPanel = {
             const el = document.getElementById('aa-schedule');
             if (!el) return;
             const slots = d.slots || d.schedule || [];
-            el.innerHTML = slots.map(s => `
-                <div class="flex-between text-sm" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <span>${s.time || s.hour || '--'}</span>
-                    <span>${s.activity || s.recommendation || '--'}</span>
-                    <span class="mono">${s.score?.toFixed(1) ?? ''}</span>
-                </div>
-            `).join('') || '<p class="text-muted">No schedule data</p>';
+            replacePanelList(el, slots.map(s => panelNode('div', 'flex-between text-sm list-entry',
+                panelNode('span', '', s.time || s.hour || '--'),
+                panelNode('span', '', s.activity || s.recommendation || '--'),
+                panelNode('span', 'mono', s.score?.toFixed(1) ?? ''))), 'No schedule data');
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async loadForecast() {
         try {
-            const d = await api.get('/api/v1/advancedai/biorhythm/forecast/demo_user?days=7');
+            const d = await api.get('/api/v1/advancedai/biorhythm/forecast?days=7');
             const el = document.getElementById('aa-forecast');
             if (!el) return;
             const days = d.forecast || [];
-            el.innerHTML = days.map(day => {
-                const p = Math.round((day.physical + 1) * 50);
-                const e = Math.round((day.emotional + 1) * 50);
-                const i = Math.round((day.intellectual + 1) * 50);
-                return `<div class="text-sm" style="margin-bottom:4px">
-                    <span class="mono">${day.date || '--'}</span>
-                    <span style="display:inline-block;width:40px;text-align:right;color:#e74c3c">${p}%</span>
-                    <span style="display:inline-block;width:40px;text-align:right;color:#3498db">${e}%</span>
-                    <span style="display:inline-block;width:40px;text-align:right;color:#2ecc71">${i}%</span>
-                </div>`;
-            }).join('') || '<p class="text-muted">Set birth date first</p>';
+            const cycle = (value, colour) => {
+                const cell = panelNode('span', 'cycle-value', Math.round((value + 1) * 50) + '%');
+                cell.style.color = colour;
+                return cell;
+            };
+            replacePanelList(el, days.map(day => panelNode('div', 'text-sm compact',
+                panelNode('span', 'mono', day.date || '--'),
+                cycle(day.physical, '#e74c3c'), cycle(day.emotional, '#3498db'),
+                cycle(day.intellectual, '#2ecc71'))), 'Set birth date first');
         } catch { /* expected when no birth date */ }
     },
 
@@ -122,15 +126,12 @@ window.advancedaiPanel = {
             const el = document.getElementById('aa-outcomes');
             if (!el) return;
             const outcomes = d.outcomes || [];
-            el.innerHTML = outcomes.slice(0, 5).map(o => `
-                <div class="card" style="margin-bottom:4px">
-                    <div class="flex-between text-sm">
-                        <strong>${o.goal || o.protocol || '--'}</strong>
-                        <span class="mono">${(o.effectiveness || 0).toFixed(1)}</span>
-                    </div>
-                    <div class="text-sm text-muted">${o.notes || o.feedback || ''}</div>
-                </div>
-            `).join('') || '<p class="text-muted">No session outcomes recorded</p>';
+            replacePanelList(el, outcomes.slice(0, 5).map(o => panelNode('div', 'card compact',
+                panelNode('div', 'flex-between text-sm',
+                    panelNode('strong', '', o.goal || o.protocol || '--'),
+                    panelNode('span', 'mono', (o.effectiveness || 0).toFixed(1))),
+                panelNode('div', 'text-sm text-muted', o.notes || o.feedback || ''))),
+                'No session outcomes recorded');
         } catch (e) { toast(e.message, 'error'); }
     }
 };

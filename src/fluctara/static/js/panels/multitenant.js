@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tenant membership and audit views
@@ -18,8 +18,7 @@ window.multitenantPanel = {
         try {
             const d = await api.get('/api/v1/tenants/');
             const el = document.getElementById('mt-tenants');
-            if (!d.tenants.length) { el.innerHTML = '<p class="text-muted">No tenants</p>'; return; }
-            el.replaceChildren(...d.tenants.map(t => {
+            replacePanelList(el, d.tenants.map(t => {
                 const button = panelButton('card panel-choice', () => this.selectTenant(t.tenant_id),
                     panelNode('span', 'choice-title', t.name),
                     panelNode('span', 'mono text-sm', t.tenant_id));
@@ -28,7 +27,7 @@ window.multitenantPanel = {
                 if (t.max_members) button.append(panelNode('span', 'text-sm', `Max members: ${t.max_members}`));
                 if (t.custom_domain) button.append(panelNode('span', 'text-sm mono', t.custom_domain));
                 return button;
-            }));
+            }), 'No tenants');
         } catch (e) { toast(e.message, 'error'); }
     },
 

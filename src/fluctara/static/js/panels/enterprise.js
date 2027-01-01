@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Organisation checklists and video rooms
+
 window.enterprisePanel = {
     async activate() {
         await Promise.all([this.loadHIPAA(), this.loadEHRSystems()]);
@@ -10,13 +18,13 @@ window.enterprisePanel = {
             const el = document.getElementById('ent-hipaa');
             const categories = Object.entries(d).filter(([k]) => k !== 'detail');
             const total = categories.reduce((n, [, items]) => n + items.length, 0);
-            el.innerHTML = `<div class="card"><div class="flex-between"><h4>HIPAA Compliance</h4>
-                <span class="badge badge-blue">${total} items</span></div>
-                ${categories.map(([cat, items]) => `
-                    <div class="text-sm" style="margin-top:8px;font-weight:600;text-transform:capitalize">${cat}</div>
-                    ${items.map(item => `<div class="text-sm text-muted" style="padding:2px 0 2px 12px;border-bottom:1px solid var(--border)">${item}</div>`).join('')}
-                `).join('')}
-            </div>`;
+            const card = panelNode('div', 'card',
+                panelHeading('HIPAA Compliance', panelBadge(total + ' items', 'blue')));
+            for (const [category, items] of categories) {
+                card.append(panelNode('div', 'text-sm category', category),
+                    ...items.map(item => panelNode('div', 'text-sm text-muted list-entry', item)));
+            }
+            el.replaceChildren(card);
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -24,11 +32,10 @@ window.enterprisePanel = {
         try {
             const d = await api.get('/api/v1/enterprise/ehr/systems');
             const el = document.getElementById('ent-ehr');
-            if (!d.systems?.length) { el.innerHTML = '<p class="text-muted">No EHR systems</p>'; return; }
-            el.innerHTML = d.systems.map(s => `<div class="card">
-                <div class="flex-between"><h4>${s.system}</h4><span class="badge">${s.fhir_version}</span></div>
-                <div class="text-sm" style="margin-top:4px">${(s.capabilities || []).join(' &middot; ')}</div>
-            </div>`).join('');
+            replacePanelList(el, (d.systems || []).map(system => panelNode('div', 'card',
+                panelHeading(system.system, panelBadge(system.fhir_version)),
+                panelNode('div', 'text-sm separated', (system.capabilities || []).join(' · ')))),
+                'No EHR systems');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -64,9 +71,23 @@ window.enterprisePanel = {
         if (!provider_id || !patient_id) { toast('Provider and patient IDs required', 'warn'); return; }
         try {
             const d = await api.post('/api/v1/enterprise/telehealth/session', { provider_id, patient_id });
-            document.getElementById('ent-session-url').innerHTML = d.video_room_url
-                ? `<a href="${d.video_room_url}" target="_blank" class="mono text-sm">${d.video_room_url}</a>`
-                : `<span class="mono text-sm">${d.session_id}</span>`;
+            const room = d.video_room_url;
+            const target = document.getElementById('ent-session-url');
+            let address;
+            try {
+                if (room) address = new URL(room);
+            } catch {
+                // A session ID remains useful when the service has no usable room address.
+            }
+            if (address?.protocol === 'https:') {
+                const link = panelNode('a', 'mono text-sm', room);
+                link.href = address.href;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                target.replaceChildren(link);
+            } else {
+                target.replaceChildren(panelNode('span', 'mono text-sm', d.session_id));
+            }
             toast('Telehealth session created', 'success');
         } catch (e) { toast(e.message, 'error'); }
     }

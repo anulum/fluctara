@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — SCPN knowledge base documentation
@@ -88,7 +88,16 @@ POST /api/v1/scpn/step?n_steps=100
 
 **Module:** `src/fluctara/ws/scpn.py`
 
-The WebSocket endpoint provides full-duplex, real-time SCPN streaming. The client sends JSON commands; the server replies with typed JSON frames.
+Use an authenticated connection with Pro access. Send one JSON command
+at a time. Each reply identifies its frame type. The connection has
+its own solver, separate from the account's HTTP simulation.
+
+The classic `init` command requires `fluctara_engine` on the server.
+On success the server sends `initialized`. Without the extension
+it sends `type` equal to `error`, `code` equal to
+`scpn_engine_unavailable` and an explanation in `msg`. Display the
+message and stop the simulation controls. The server keeps the socket
+open and leaves any active compiled programme in place.
 
 ### Connection
 
@@ -100,7 +109,7 @@ ws://host:port/ws/scpn
 
 | Action  | Parameters                                               | Server Response                                                                                                                      |
 |---------|----------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `init`  | `dt`, `field_pressure`, `noise_amplitude` (all optional) | `{"type": "initialized"}`                                                                                                            |
+| `init`  | `dt`, `field_pressure`, `noise_amplitude`, `initial_theta` (all optional) | `{"type": "initialized"}`                                                                                                            |
 | `compile` | `objective`, `dt_s`, `seed_decimal` / `seed`, optional user-entered frequency anchors | `{"type": "compiled", "program_sha256": "...", "seed_decimal": "...", "calibrated": bool, "passport_sha256": ..., "data": {...}}` (client-supplied `calibrated_from_measurement` is refused). |
 | `observe` | `observations`: list of `{obs_idx, phase_rad, omega_rad_s, quality, latency_s}` | `{"type": "observations_updated", "active_observations": K}`                                                                         |
 | `step`  | `n_steps` (`1..100000`, default 1), optional `include_topology` (bool, default false) | Two frames: `{"type": "upde_snapshot" \| "compiled_snapshot", "data": {...}}` followed by `{"type": "audio_mapping", "data": {...}}` (plus an optional `{"type": "topology_snapshot", "data": {...}}` frame when `include_topology: true`). |
@@ -110,7 +119,23 @@ ws://host:port/ws/scpn
 | `audio` | ---                                                      | `{"type": "audio_mapping", "data": {...}}`                                                                                           |
 | `reset` | ---                                                      | `{"type": "reset"}`                                                                                                                  |
 
-Error frames have the shape `{"type": "error", "msg": "..."}` and are sent when the bridge has not been initialised or the action is unknown.
+For repeatable native starts, pass a list of 16 finite angles in radians
+as `initial_theta` and set `noise_amplitude` to zero. Without initial
+angles, `init` chooses a random phase for each layer. A `run` takes
+1 to 100,000 steps. A final partial batch still produces a snapshot.
+
+For classic `step` requests, read `upde_snapshot` followed by
+`audio_mapping`. Read the extra topology reply only when requested.
+For `run`, read snapshots until `run_complete`. The final frame
+contains `audio_mapping`. A compiled programme sends
+`compiled_snapshot` in place of `upde_snapshot`. If any operation
+returns `error`, handle `msg` before waiting for more frames.
+
+Classic snapshots carry the angle vector in `data.theta`, the order
+parameter in `data.r_global`, the elapsed seconds in `data.t` and
+the cumulative step count in `data.step_count`. A command that needs
+a solver before it exists returns `error` with `msg` equal to
+`not initialized`. Unknown commands also return `error`.
 
 ### Example Session
 
@@ -118,10 +143,10 @@ Error frames have the shape `{"type": "error", "msg": "..."}` and are sent when 
 >>> {"action": "init", "dt": 0.01}
 <<< {"type": "initialized"}
 >>> {"action": "run", "n_steps": 200, "emit_every": 50}
-<<< {"type": "upde_snapshot", "data": {"theta": [...], "r": 0.42, ...}}
-<<< {"type": "upde_snapshot", "data": {"theta": [...], "r": 0.61, ...}}
-<<< {"type": "upde_snapshot", "data": {"theta": [...], "r": 0.78, ...}}
-<<< {"type": "upde_snapshot", "data": {"theta": [...], "r": 0.89, ...}}
+<<< {"type": "upde_snapshot", "data": {"theta": [...], "r_global": 0.42, "step_count": 50, "t": 0.5}}
+<<< {"type": "upde_snapshot", "data": {"theta": [...], "r_global": 0.61, "step_count": 100, "t": 1.0}}
+<<< {"type": "upde_snapshot", "data": {"theta": [...], "r_global": 0.78, "step_count": 150, "t": 1.5}}
+<<< {"type": "upde_snapshot", "data": {"theta": [...], "r_global": 0.89, "step_count": 200, "t": 2.0}}
 <<< {"type": "run_complete", "total_steps": 200, "audio_mapping": {...}}
 ```
 

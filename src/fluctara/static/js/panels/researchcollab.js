@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Data sharing agreements and study activity
+
 window.researchcollabPanel = {
     async activate() { await Promise.all([this.loadDSAs(), this.loadActivity()]); },
     deactivate() {},
@@ -6,13 +14,13 @@ window.researchcollabPanel = {
         try {
             const d = await api.get('/api/v1/researchcollab/dsa');
             const el = document.getElementById('rc-dsas');
-            if (!d.dsas.length) { el.innerHTML = '<p class="text-muted">No data sharing agreements</p>'; return; }
-            el.innerHTML = d.dsas.map(a => `<div class="card">
-                <div class="flex-between"><h4>${a.title}</h4>
-                    <span class="badge ${a.status === 'active' ? 'badge-green' : a.status === 'draft' ? 'badge-blue' : 'badge-red'}">${a.status}</span></div>
-                <div class="text-sm text-muted">Study: ${a.study_id} &middot; Parties: ${(a.parties || []).join(', ')}</div>
-                <div class="text-sm mono" style="margin-top:4px">${a.purpose || ''}</div>
-            </div>`).join('');
+            replacePanelList(el, d.dsas.map(a => {
+                const colour = a.status === 'active' ? 'green' : a.status === 'draft' ? 'blue' : 'red';
+                return panelNode('div', 'card', panelHeading(a.title, panelBadge(a.status, colour)),
+                    panelNode('div', 'text-sm text-muted', 'Study: ', a.study_id, ' · Parties: ',
+                        (a.parties || []).join(', ')),
+                    panelNode('div', 'text-sm mono separated', a.purpose || ''));
+            }), 'No data sharing agreements');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -20,10 +28,9 @@ window.researchcollabPanel = {
         try {
             const d = await api.get('/api/v1/researchcollab/activity');
             const el = document.getElementById('rc-activity');
-            if (!d.activity.length) { el.innerHTML = '<p class="text-muted">No recent activity</p>'; return; }
-            el.innerHTML = d.activity.map(a => `<div class="text-sm" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                <span class="badge">${a.activity_type}</span> <span class="mono">${a.actor}</span> &mdash; ${a.summary}
-            </div>`).join('');
+            replacePanelList(el, d.activity.map(a => panelNode('div', 'text-sm list-entry',
+                panelBadge(a.activity_type), ' ', panelNode('span', 'mono', a.actor), ' — ', a.summary)),
+                'No recent activity');
         } catch (e) { toast(e.message, 'error'); }
     },
 

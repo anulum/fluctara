@@ -1,8 +1,10 @@
-// Display names are chosen by accounts; every server string is escaped before it
-// reaches innerHTML.
-function gamificationEscape(value) {
-    return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-}
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Achievements, leaderboard and challenges
 
 window.gamificationPanel = {
     async activate() {
@@ -33,13 +35,12 @@ window.gamificationPanel = {
     async loadAchievements() {
         try {
             const d = await api.get('/api/v1/gamification/achievements/user');
-            document.getElementById('gm-achievements').innerHTML =
-                d.achievements.map(a => `<div class="card" style="text-align:center">
-                    <div style="font-size:2rem">${gamificationEscape(a.icon ?? '🏅')}</div>
-                    <div class="text-sm">${gamificationEscape(a.name)}</div>
-                    <div class="text-sm text-muted">${gamificationEscape(a.description)}</div>
-                    <span class="badge ${a.earned ? 'badge-green' : ''}">${a.earned ? 'Earned' : 'Locked'}</span>
-                </div>`).join('');
+            document.getElementById('gm-achievements').replaceChildren(...d.achievements.map(a =>
+                panelNode('div', 'card',
+                    panelNode('div', 'icon', a.icon ?? '🏅'),
+                    panelNode('div', 'text-sm', a.name),
+                    panelNode('div', 'text-sm text-muted', a.description),
+                    a.earned ? panelBadge('Earned', 'green') : panelBadge('Locked'))));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -47,12 +48,10 @@ window.gamificationPanel = {
         try {
             const d = await api.get('/api/v1/gamification/leaderboard/global?limit=10');
             const entries = d.leaderboard || [];
-            document.getElementById('gm-leaderboard').innerHTML = entries.length
-                ? entries.map(e => `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <span class="mono text-sm">${e.rank}. ${e.is_you ? 'You' : gamificationEscape(e.display_name)}</span>
-                    <span class="badge badge-blue">${e.xp} XP</span>
-                </div>`).join('')
-                : '<p class="text-muted">No one has joined the leaderboard yet</p>';
+            replacePanelList(document.getElementById('gm-leaderboard'), entries.map(entry =>
+                panelNode('div', 'flex-between list-entry',
+                    panelNode('span', 'mono text-sm', entry.rank, '. ', entry.is_you ? 'You' : entry.display_name),
+                    panelBadge(entry.xp + ' XP', 'blue'))), 'No one has joined the leaderboard yet');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -60,16 +59,13 @@ window.gamificationPanel = {
         try {
             const d = await api.get('/api/v1/gamification/challenges/active');
             const challenges = d.challenges || [];
-            document.getElementById('gm-challenges').innerHTML = challenges.length
-                ? challenges.map(c => `<div class="card" style="margin-bottom:var(--space-sm)">
-                        <div class="flex-between">
-                            <span class="text-sm">${gamificationEscape(c.name)}</span>
-                            <span class="badge badge-blue">${c.participant_count} joined</span>
-                        </div>
-                        <div class="text-sm text-muted">${gamificationEscape(c.description)}</div>
-                        <div class="text-sm" style="margin-top:4px">Goal: ${c.goal.target} ${gamificationEscape(c.goal.metric)}</div>
-                    </div>`).join('')
-                : '<p class="text-muted">No open challenges</p>';
+            replacePanelList(document.getElementById('gm-challenges'), challenges.map(c =>
+                panelNode('div', 'card message-card',
+                    panelNode('div', 'flex-between', panelNode('span', 'text-sm', c.name),
+                        panelBadge(c.participant_count + ' joined', 'blue')),
+                    panelNode('div', 'text-sm text-muted', c.description),
+                    panelNode('div', 'text-sm separated', 'Goal: ', c.goal.target, ' ', c.goal.metric))),
+                'No open challenges');
         } catch (e) { toast(e.message, 'error'); }
     }
 };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Synthetic EEG session controls
@@ -144,17 +144,29 @@ window.orchestratorPanel = {
         this._stopTicking();
         this._renderState('complete');
         const el = document.getElementById('orch-summary');
-        el.innerHTML = `<div class="grid-4">
-            <div class="metric-card"><div class="stat-value">${d.evs_grade ?? '--'}</div><div class="stat-label">EVS Grade</div></div>
-            <div class="metric-card"><div class="stat-value">${d.evs_avg?.toFixed(1) ?? '--'}</div><div class="stat-label">Avg EVS</div></div>
-            <div class="metric-card"><div class="stat-value">${d.evs_peak?.toFixed(1) ?? '--'}</div><div class="stat-label">Peak EVS</div></div>
-            <div class="metric-card"><div class="stat-value">${d.duration_s?.toFixed(0) ?? '--'}s</div><div class="stat-label">Duration</div></div>
-        </div>
-        <div style="margin-top:var(--space-md)">
-            <div class="text-sm text-muted">Adaptations: ${d.adaptation_count ?? 0} &middot; Telemetry: ${d.telemetry_count ?? 0} &middot; ${d.aborted ? 'ABORTED' : 'COMPLETED'}</div>
-            ${d.recommendations?.length ? '<h4 style="margin-top:var(--space-sm)">Recommendations</h4>' + d.recommendations.map(r => `<div class="text-sm"><span class="badge">${r.protocol_id}</span> ${r.reason} (${(r.confidence * 100).toFixed(0)}%)</div>`).join('') : ''}
-            ${d.insights?.strengths?.length ? '<h4 style="margin-top:var(--space-sm)">Insights</h4>' + d.insights.strengths.map(s => `<div class="text-sm" style="color:var(--accent-green)">+ ${s}</div>`).join('') + (d.insights.improvements || []).map(s => `<div class="text-sm" style="color:var(--warning)">- ${s}</div>`).join('') : ''}
-        </div>`;
+        const metrics = panelNode('div', 'grid-4',
+            panelMetric('EVS Grade', d.evs_grade ?? '--'),
+            panelMetric('Avg EVS', d.evs_avg?.toFixed(1) ?? '--'),
+            panelMetric('Peak EVS', d.evs_peak?.toFixed(1) ?? '--'),
+            panelMetric('Duration', (d.duration_s?.toFixed(0) ?? '--') + 's'));
+        const details = panelNode('div', 'session-details',
+            panelNode('div', 'text-sm text-muted', 'Adaptations: ', d.adaptation_count ?? 0,
+                ' · Telemetry: ', d.telemetry_count ?? 0, ' · ', d.aborted ? 'ABORTED' : 'COMPLETED'));
+        if (d.recommendations?.length) {
+            details.append(panelNode('h4', 'spaced', 'Recommendations'));
+            for (const rec of d.recommendations) {
+                const score = rec.confidence == null ? '' : ` (${(rec.confidence * 100).toFixed(0)}%)`;
+                details.append(panelNode('div', 'text-sm', panelBadge(rec.protocol_id), ' ', rec.reason, score));
+            }
+        }
+        const strengths = d.insights?.strengths || [];
+        const improvements = d.insights?.improvements || [];
+        if (strengths.length || improvements.length) {
+            details.append(panelNode('h4', 'spaced', 'Insights'),
+                ...strengths.map(s => panelNode('div', 'text-sm strength', '+ ', s)),
+                ...improvements.map(s => panelNode('div', 'text-sm improvement', '- ', s)));
+        }
+        el.replaceChildren(metrics, details);
         this._refreshStatus();
     },
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Playwright Panel Smoke Tests
@@ -36,6 +36,7 @@ from tests.e2e import (
     panel_audio_actions,
     panel_record_actions,
     panel_session_actions,
+    panel_text_actions,
 )
 
 # Hermetic optional-extra guard: without the e2e extra the whole module skips
@@ -502,6 +503,69 @@ def test_panel_audio_sign_out(panel_page: Page, panel_account: str) -> None:
     panel_audio_actions.sign_out_during_render(
         panel_page, create_token(panel_account, _SHARED_SECRET)
     )
+
+
+def test_panel_notification_text(panel_page: Page, server_url: str) -> None:
+    """Show in-app alerts with the palette for an urgent or unrecognised priority."""
+    panel_text_actions.notification_priority(panel_page, server_url)
+
+
+def test_panel_coach_text(panel_page: Page) -> None:
+    """The page shows each sent message verbatim beside the server reply."""
+    panel_text_actions.coach_conversation(panel_page)
+
+
+def test_panel_scripted_text(panel_page: Page) -> None:
+    """A scripted conversation keeps the person's words and the template distinct."""
+    panel_text_actions.scripted_conversation(panel_page)
+
+
+def test_atlas_template_text(signed_browser: Page, server_url: str) -> None:
+    """Read all fields of a saved template by keyboard, then clear the selection."""
+    panel_text_actions.atlas_template(signed_browser, server_url)
+
+
+def test_panel_study_text(panel_page: Page, server_url: str) -> None:
+    """The signed-in account sees its own draft with the original study labels."""
+    panel_text_actions.study_card(panel_page, server_url)
+
+
+@pytest.mark.parametrize("panel_account", ["panel_operator"])
+def test_panel_agreement_text(panel_page: Page) -> None:
+    """Show a draft agreement after it is saved by an operator."""
+    panel_text_actions.agreement_card(panel_page)
+
+
+def test_panel_validation_text(panel_page: Page) -> None:
+    """Render the persisted study fields returned by the API."""
+    panel_text_actions.validation_draft(panel_page)
+
+
+def test_panel_xr_labels(panel_page: Page) -> None:
+    """Display exactly the environment names and the state returned for the new session."""
+    panel_text_actions.xr_session(panel_page)
+
+
+def test_panel_reference_text(panel_page: Page, server_url: str) -> None:
+    """Display the reference material and the trial as distinct records."""
+    panel_text_actions.certification_reference(panel_page, server_url)
+
+
+@pytest.mark.parametrize("panel_account", ["panel_device_entitled"])
+def test_panel_phase_svg(panel_page: Page) -> None:
+    """Display the native simulation or the reason it cannot start."""
+    panel_text_actions.phase_ring(panel_page)
+
+
+@pytest.mark.parametrize("panel_account", ["panel_device_entitled"])
+def test_panel_analytics_text(panel_page: Page, server_url: str) -> None:
+    """Check labels and trends with two real saved session durations."""
+    panel_text_actions.analytics_labels(panel_page, server_url)
+
+
+def test_panel_phase_membership_message(panel_page: Page) -> None:
+    """Keep the membership explanation visible when the connection closes."""
+    panel_text_actions.phase_membership_message(panel_page)
 
 
 def test_served_panel_controls(panel_page: Page) -> None:

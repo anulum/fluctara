@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Biometric Dashboard Page
@@ -37,25 +37,34 @@
     }
 
     function renderTrends(items) {
-        trends.innerHTML = '';
-        for (const t of items) {
+        const cards = items.map(trend => {
             const card = document.createElement('div');
             card.className = 'trend-card';
-            card.innerHTML = `<h3>${t.metric}</h3>
-                <div class="trend-value">${t.current_value}</div>
-                <div class="trend-direction trend-${t.direction}">${t.direction} ${t.change_percent.toFixed(1)}%</div>`;
-            trends.appendChild(card);
-        }
+            const title = document.createElement('h3');
+            title.textContent = trend.metric;
+            const value = document.createElement('div');
+            value.className = 'trend-value';
+            value.textContent = trend.current_value;
+            const direction = document.createElement('div');
+            direction.className = 'trend-direction';
+            if (['improving', 'declining', 'stable'].includes(trend.direction)) {
+                direction.classList.add('trend-' + trend.direction);
+            }
+            direction.textContent = `${trend.direction} ${trend.change_percent.toFixed(1)}%`;
+            card.append(title, value, direction);
+            return card;
+        });
+        trends.replaceChildren(...cards);
     }
 
     function renderAlerts(items) {
-        alerts.innerHTML = '';
-        for (const a of items) {
+        alerts.replaceChildren(...items.map(alert => {
             const div = document.createElement('div');
-            div.className = 'alert-item alert-' + (a.severity || 'info');
-            div.textContent = a.message || a.title || JSON.stringify(a);
-            alerts.appendChild(div);
-        }
+            const severity = ['warning', 'critical'].includes(alert.severity) ? alert.severity : 'info';
+            div.className = 'alert-item alert-' + severity;
+            div.textContent = alert.message || alert.title || JSON.stringify(alert);
+            return div;
+        }));
     }
 
     loadDashboard();

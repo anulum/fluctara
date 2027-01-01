@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Study summaries, instruments and endpoints
+
 window.clinicalvalidationPanel = {
     async activate() {
         await Promise.all([this.loadDashboard(), this.loadStudies()]);
@@ -9,39 +17,45 @@ window.clinicalvalidationPanel = {
         try {
             const d = await api.get('/api/v1/clinicalvalidation/dashboard/overview');
             const phases = Object.entries(d.studies_by_phase || {}).map(([k, v]) => `${k}: ${v}`).join(', ');
-            document.getElementById('cv-dashboard').innerHTML = `<div class="grid-3">
-                <div><span class="text-sm text-muted">Total Studies</span><div class="mono">${d.total_studies ?? 0}</div></div>
-                <div><span class="text-sm text-muted">Participants</span><div class="mono">${d.total_participants ?? 0}</div></div>
-                <div><span class="text-sm text-muted">Adverse Events</span><div class="mono">${d.total_aes ?? 0}</div></div>
-            </div>
-            ${phases ? `<div class="text-sm text-muted" style="margin-top:var(--space-sm)">By phase: ${phases}</div>` : ''}`;
+            const overview = document.getElementById('cv-dashboard');
+            overview.replaceChildren(
+                panelSummary('Total Studies', d.total_studies ?? 0),
+                panelSummary('Participants', d.total_participants ?? 0),
+                panelSummary('Adverse Events', d.total_aes ?? 0));
+            if (phases) overview.append(panelNode('div', 'text-sm text-muted spaced', 'By phase: ', phases));
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async loadStudies() {
         try {
             const d = await api.get('/api/v1/clinicalvalidation/studies');
-            const phaseColor = p => ({ design: '', recruitment: 'badge-blue', intervention: 'badge-green', completed: 'badge-blue', analysis: 'badge-green' }[p] ?? '');
-            document.getElementById('cv-studies').innerHTML = d.studies.map(s =>
-                `<div class="card">
-                    <div class="flex-between">
-                        <h4>${s.title}</h4>
-                        <span class="badge ${phaseColor(s.phase)}">${s.phase}</span>
-                    </div>
-                    <div class="text-sm text-muted">N=${s.target_n} &middot; ${s.blinding} &middot; ${s.randomization}</div>
-                    <div class="text-sm">${Array.isArray(s.primary_endpoints) ? s.primary_endpoints.join(', ') : s.primary_endpoints}</div>
-                </div>`).join('');
+            document.getElementById('cv-studies').replaceChildren(...d.studies.map(study => {
+                const phase = study.phase || study.status;
+                const colour = ['recruitment', 'completed'].includes(phase) ? 'blue'
+                    : ['intervention', 'analysis'].includes(phase) ? 'green' : '';
+                const details = [];
+                if (study.arm_count != null) details.push('Arms: ' + study.arm_count);
+                if (study.target_n != null) details.push('N=' + study.target_n);
+                if (study.blinding) details.push(study.blinding);
+                if (study.randomization) details.push(study.randomization);
+                const card = panelNode('div', 'card',
+                    panelHeading(study.title, panelBadge(phase, colour)),
+                    panelNode('div', 'text-sm text-muted', details.join(' · ')));
+                const endpoints = study.primary_endpoints;
+                if (endpoints?.length) {
+                    card.append(panelNode('div', 'text-sm', Array.isArray(endpoints) ? endpoints.join(', ') : endpoints));
+                }
+                return card;
+            }));
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async loadInstruments() {
         try {
             const d = await api.get('/api/v1/clinicalvalidation/instruments');
-            document.getElementById('cv-instruments').innerHTML = d.instruments.map(i =>
-                `<div class="flex-between text-sm" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <span>${i.name}</span>
-                    <span class="badge">${i.domain}</span>
-                </div>`).join('');
+            document.getElementById('cv-instruments').replaceChildren(...d.instruments.map(i =>
+                panelNode('div', 'flex-between text-sm list-entry', panelNode('span', '', i.name),
+                    panelBadge(i.domain))));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -49,10 +63,12 @@ window.clinicalvalidationPanel = {
         try {
             const d = await api.get('/api/v1/clinicalvalidation/randomization/methods');
             const sel = document.getElementById('cv-randomization');
-            if (sel) sel.innerHTML = d.methods.map(m => `<option value="${m}">${m}</option>`).join('');
+            if (sel) sel.replaceChildren(...d.methods.map(m => new Option(m, m)));
             const display = document.getElementById('cv-methods');
-            if (display) display.innerHTML = d.methods.map(m =>
-                `<span class="badge" style="margin:2px">${m}</span>`).join('');
+            if (display) {
+                display.classList.add('status-list');
+                display.replaceChildren(...d.methods.map(m => panelBadge(m)));
+            }
         } catch (e) { toast(e.message, 'error'); }
     },
 

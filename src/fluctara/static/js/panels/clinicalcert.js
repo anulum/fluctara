@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Reference checklists, trial records and billing catalogue
+
 window.clinicalcertPanel = {
     async activate() { await this.loadRoadmap(); },
     deactivate() {},
@@ -6,14 +14,18 @@ window.clinicalcertPanel = {
         try {
             const d = await api.get('/api/v1/clinicalcert/roadmap');
             const el = document.getElementById('cc-roadmap');
-            el.innerHTML = (d.phases || []).map(p => `<div class="card">
-                <div class="flex-between">
-                    <h4>Phase ${p.phase}: ${p.name}</h4>
-                    <span class="badge badge-blue">$${(p.estimated_cost_usd || 0).toLocaleString()}</span>
-                </div>
-                <ul class="text-sm text-muted" style="margin:4px 0 0 16px">${(p.activities || []).map(a => `<li>${a}</li>`).join('')}</ul>
-                <div class="text-sm" style="margin-top:4px">Duration: <span class="mono">${p.duration_months} months</span></div>
-            </div>`).join('');
+            const sections = (d.phases || []).map(phase => {
+                const label = phase.name || phase.step;
+                const activities = (phase.activities || []).map(text => panelNode('li', '', text));
+                const card = panelNode('div', 'card', panelNode('h4', '', label),
+                    panelNode('ul', 'text-sm', ...activities));
+                if (phase.sources?.length) {
+                    card.append(panelNode('p', 'text-sm text-muted spaced', phase.sources.join(' · ')));
+                }
+                return card;
+            });
+            el.replaceChildren(panelNode('h4', '', 'Certification Roadmap'),
+                panelNode('p', 'text-sm message-card', d.regulatory_status), ...sections);
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -21,12 +33,9 @@ window.clinicalcertPanel = {
         try {
             const d = await api.get('/api/v1/clinicalcert/regulatory/510k/checklist');
             const el = document.getElementById('cc-510k');
-            el.innerHTML = `<div class="card"><h4>510(k) Checklist</h4>
-                ${(d.checklist || []).map(item => `<div class="flex-between text-sm" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <span>${item.item}</span>
-                    <span class="badge ${item.status === 'pending' ? '' : 'badge-green'}">${item.required ? 'Required' : 'Optional'}</span>
-                </div>`).join('')}
-            </div>`;
+            const items = (d.checklist || []).map(item => panelNode('li', 'text-sm list-entry', item.item));
+            el.replaceChildren(panelNode('div', 'card', panelNode('h4', '', '510(k) Checklist'),
+                panelNode('ul', '', ...items)));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -34,12 +43,9 @@ window.clinicalcertPanel = {
         try {
             const d = await api.get('/api/v1/clinicalcert/regulatory/ce/requirements');
             const el = document.getElementById('cc-ce');
-            el.innerHTML = `<div class="card"><h4>CE Mark Requirements</h4>
-                ${(d.requirements || []).map(r => `<div class="text-sm" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <div class="flex-between"><span>${r.requirement}</span></div>
-                    <div class="text-muted" style="margin-top:2px">${r.regulation}</div>
-                </div>`).join('')}
-            </div>`;
+            const rows = (d.requirements || []).map(r => panelNode('div', 'text-sm list-entry',
+                panelNode('div', '', r.requirement), panelNode('div', 'text-muted', r.source)));
+            el.replaceChildren(panelNode('div', 'card', panelNode('h4', '', 'CE Mark Requirements'), ...rows));
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -47,12 +53,18 @@ window.clinicalcertPanel = {
         try {
             const d = await api.get('/api/v1/clinicalcert/trials');
             const el = document.getElementById('cc-trials');
-            if (!d.trials?.length) { el.innerHTML = '<p class="text-muted">No trials</p>'; return; }
-            el.innerHTML = d.trials.map(t => `<div class="card">
-                <div class="flex-between"><h4>${t.title}</h4><span class="badge badge-blue">${t.phase}</span></div>
-                <div class="text-sm text-muted">${t.sponsor} &middot; n=${t.target_enrollment ?? '--'}</div>
-                <div class="text-sm" style="margin-top:4px">Status: <span class="badge ${t.status === 'recruiting' ? 'badge-green' : ''}">${t.status}</span></div>
-            </div>`).join('');
+            replacePanelList(el, (d.trials || []).map(t => {
+                const card = panelNode('div', 'card',
+                    panelHeading(t.title, panelBadge('Phase ' + t.phase, 'blue')),
+                    panelNode('div', 'text-sm', t.sponsor, ' · Enrolled: ', t.enrollment ?? '—'),
+                    panelNode('div', 'text-sm separated', 'Status: ',
+                        panelBadge(t.status, t.status === 'recruiting' ? 'green' : '')));
+                if (t.principal_investigator) {
+                    card.append(panelNode('div', 'text-sm', 'Investigator: ', t.principal_investigator));
+                }
+                if (t.sites?.length) card.append(panelNode('div', 'text-sm', 'Sites: ', t.sites.join(', ')));
+                return card;
+            }), 'No trials');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -60,15 +72,12 @@ window.clinicalcertPanel = {
         try {
             const d = await api.get('/api/v1/clinicalcert/insurance/codes');
             const el = document.getElementById('cc-insurance');
-            el.innerHTML = `<div class="card"><h4>Billing Codes</h4>
-                <table><thead><tr><th>Code</th><th>Description</th><th>Rate</th></tr></thead><tbody>
-                ${(d.codes || []).map(c => `<tr>
-                    <td class="mono">${c.code}</td>
-                    <td class="text-sm">${c.description}</td>
-                    <td class="mono">$${c.rate ?? '--'}</td>
-                </tr>`).join('')}
-                </tbody></table>
-            </div>`;
+            const rows = (d.codes || []).map(c => panelNode('tr', '',
+                panelNode('td', 'mono', c.code),
+                panelNode('td', 'text-sm', c.description),
+                panelNode('td', 'text-sm', c.category || '—')));
+            el.replaceChildren(rows.length ? panelTable(['Code', 'Description', 'Category'], rows)
+                : panelNode('p', 'text-muted', 'No billing codes'));
         } catch (e) { toast(e.message, 'error'); }
     }
 };
