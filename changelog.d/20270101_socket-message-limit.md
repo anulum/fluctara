@@ -12,6 +12,6 @@ Fluctara — Largest message of a socket
 
 - The server closes a WebSocket connection with code 1009 on a message of more
   than 8 MiB instead of reading up to 16 MiB. `/ws/cymatics` promises 8 MiB for a
-  recorded signal; the commands of the other sockets end at 2 MiB. A host that runs
-  the service already adds `--ws-max-size 8388608` to the start command in its
-  unit before the next release.
+  recorded signal; other sockets may accept less. A host that runs the service
+  already adds `--ws-max-size 8388608` to the start command in its unit before the
+  next release.
