@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Public sensory body map generator
@@ -52,7 +52,12 @@ from tools.public_sensory import (
     validate_lab_payload,
     validate_layers_payload,
 )
-from tools.public_sensory.inventory import Inventory, render_inventory, render_references
+from tools.public_sensory.inventory import (
+    Inventory,
+    page_header,
+    render_inventory,
+    render_references,
+)
 from tools.public_sensory_anatomy import (
     FIGURE_VARIANTS,
     MARKER_OVERRIDES_BY_FIGURE,
@@ -942,6 +947,8 @@ def render_html(
     boundary_text: str | None = None,
     records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
     inventory: Inventory | None = None,
+    target: Path | None = None,
+    today: date | None = None,
 ) -> str:
     """Render ``docs/site/sensory/index.html`` through the shared public site shell."""
     if boundary_text is None:
@@ -987,6 +994,13 @@ def render_html(
             ),
         )
     )
+    # Compact only the map controls. The shared navigation and footer must
+    # match the other pages, including quotes around attribute values.
+    body = re.sub(
+        r' (type|aria-pressed|aria-hidden)="(button|true|false)"',
+        r" \1=\2",
+        body,
+    )
     html = (
         page_head(
             PAGE_TITLE,
@@ -1011,7 +1025,8 @@ def render_html(
         + body
         + footer(1, CANONICAL_URL)
     )
-    html = strip_line_indentation(html)
+    compact = strip_line_indentation(html)
+    html = dated_output(target, today, lambda year: page_header(year, "Sensory body map") + compact)
     validate_rendered_html(html)
     return html
 
@@ -1072,7 +1087,13 @@ def _generated_files(
     inventory = render_inventory(snapshot, HTML_BYTE_BUDGET, site_root=site_root, today=today)
     script = "js/sensory-data.js"
     return {
-        "sensory/index.html": render_html(snapshot, inventory=inventory, records=records),
+        "sensory/index.html": render_html(
+            snapshot,
+            inventory=inventory,
+            records=records,
+            target=site_root / "sensory/index.html",
+            today=today,
+        ),
         script: render_data_js(snapshot, target=site_root / script, today=today, records=records),
         **inventory.pages,
         **render_references(HTML_BYTE_BUDGET, site_root=site_root, today=today),

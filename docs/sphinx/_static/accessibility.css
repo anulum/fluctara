@@ -19,11 +19,59 @@ div.footer a {
     line-height: max(24px, 1.4em);
 }
 
-.highlight .s1,
-.highlight .s2 {
+.highlight :is(.s, .s1, .s2, .sa, .se, .si) {
     color: #326303;
 }
 
-.highlight .go {
+.highlight :is(.go, .nd) {
     color: #595959;
+}
+
+/* Let long identifiers wrap in prose, headings and table cells. */
+div.body,
+div.sphinxsidebar {
+    overflow-wrap: anywhere;
+}
+
+/* Inline code in the navigation follows the link on both sidebar backgrounds. */
+div.sphinxsidebar a code {
+    background-color: transparent;
+    color: inherit;
+}
+
+span.pre {
+    white-space: pre-wrap;
+}
+
+/* Keep wide tables readable without moving the rest of the page. */
+.table-scroll {
+    overflow-x: auto;
+}
+
+.table-scroll :is(td, th) {
+    min-width: 4em;
+    vertical-align: top;
+}
+
+table.docutils td pre {
+    padding-inline: 0.5em;
+    white-space: pre-wrap;
+}
+
+.table-scroll td pre {
+    min-width: 18ch;
+}
+
+@media screen and (max-width: 640px) {
+    body {
+        padding-inline: 1rem;
+    }
+
+    div.sphinxsidebar {
+        margin-inline: -1rem;
+    }
+
+    table.docutils :is(td, th) {
+        padding-inline: 0.3em;
+    }
 }

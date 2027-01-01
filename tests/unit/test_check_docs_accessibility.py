@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — What fails the browser check of the rendered documentation
@@ -23,7 +23,8 @@ def _page(**changes: Any) -> dict[str, Any]:
     """Return the findings of a page that passes, with changes."""
     page: dict[str, Any] = {
         "violations": [],
-        "incomplete": [{"id": "color-contrast"}],
+        "overflow_px": {"320": 0, "390": 0, "1280": 0},
+        "incomplete": [{"id": "color-contrast", "viewport_px": 320}],
         "foreign_requests": [],
         "unrendered_formulas": 0,
     }
@@ -38,8 +39,26 @@ def test_a_clean_page_passes_and_an_undecided_rule_does_not_fail_it() -> None:
 @pytest.mark.parametrize("surface", list(ROUTES))
 def test_a_violation_fails_on_every_surface(surface: str) -> None:
     """Accessibility holds for the unpublished reference too."""
-    page = _page(violations=[{"id": "link-name", "nodes": [1, 2]}])
-    assert failures({surface: {"/x/": page}}) == [f"{surface}/x/: link-name (2 nodes)"]
+    page = _page(
+        violations=[
+            {"id": "color-contrast", "nodes": [1, 2], "viewport_px": 320},
+            {"id": "link-name", "nodes": [1, 2], "viewport_px": 1280},
+        ]
+    )
+    assert failures({surface: {"/x/": page}}) == [
+        f"{surface}/x/ at 320px: color-contrast (2 nodes)",
+        f"{surface}/x/ at 1280px: link-name (2 nodes)",
+    ]
+
+
+@pytest.mark.parametrize("surface", list(ROUTES))
+def test_only_widths_that_force_sideways_scrolling_fail(surface: str) -> None:
+    """Name each affected viewport, including on the repository reference."""
+    page = _page(overflow_px={"320": 1, "390": 0, "1280": 164})
+    assert failures({surface: {"/x/": page}}) == [
+        f"{surface}/x/ at 320px: page exceeds the viewport by 1px",
+        f"{surface}/x/ at 1280px: page exceeds the viewport by 164px",
+    ]
 
 
 @pytest.mark.parametrize("surface", PUBLISHED)

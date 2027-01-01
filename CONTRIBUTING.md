@@ -595,8 +595,13 @@ another host for a file, or when a formula is not rendered.
 The documentation preflight builds the manual and Sphinx reference and checks
 the resulting links, prose and representative browser accessibility routes.
 Install Chromium with `python -m playwright install chromium` in the browser
-environment. The reports list automated violations and findings that need
-manual review.
+environment. The browser lets the navigation finish moving at
+320, 390 and 1280 CSS pixels. At each width, `overflow_px` gives the distance
+the whole page scrolls sideways. Any positive value fails the check. Wide
+tables and code blocks can still scroll within their own bounds. The
+accessibility checks run at 320 and 1280 pixels. The report gives the
+width of each finding in `viewport_px` and separates violations from
+findings that need manual review.
 
 The Sphinx reference checks the SHA-256 digests in
 `docs/sphinx/_intersphinx/SHA256SUMS` before loading the four local inventories.

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Device guide, compatibility matrix, qualification ladder, and research role
@@ -692,7 +692,8 @@ def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
         '<h2 id="compat-heading">Browser &amp; platform compatibility (check before buying)</h2>'
         '<p class="guide-lede">Web Bluetooth, Web Serial, WebUSB, and WebHID do not run in Safari'
         " or iOS WebKit. Local BrainFlow and LSL require a desktop host on the same LAN.</p>"
-        '<div class="table-wrap"><table class="sensory-table compat-table">'
+        '<div class="table-wrap" tabindex="0" role="group" aria-labelledby="compat-heading">'
+        '<table class="sensory-table compat-table">'
         '<caption class="sr-only">Browser and platform transport compatibility</caption>'
         '<thead><tr><th scope="col">Transport</th><th scope="col">Chromium</th>'
         '<th scope="col">Android</th><th scope="col">Safari/iOS</th>'

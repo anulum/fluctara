@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Public page layout browser regressions
@@ -109,6 +109,31 @@ def test_navigation_matches_home_across_page_families(
             button = public_page.get_by_role("button", name="Open navigation", exact=True)
             assert button.get_attribute("aria-expanded") == "false"
             assert button.evaluate("button => document.activeElement === button")
+
+
+def test_sensory_compatibility_on_a_phone(public_page: Page, public_site_url: str) -> None:
+    """Keep column headings with their data as the reader scrolls the comparison by keyboard."""
+    public_page.set_viewport_size({"width": 320, "height": 800})
+    public_page.goto(f"{public_site_url}/sensory/")
+    public_page.locator('#sensory-jump-bar a[href="#compatibility"]').click()
+    label = public_page.locator("#compat-heading").inner_text()
+    region = public_page.get_by_role("group", name=label, exact=True)
+    assert region.get_by_role("columnheader").count() == 6
+    assert region.evaluate(
+        """box => {
+            const table = box.querySelector("table");
+            const header = table.tHead.getBoundingClientRect();
+            const data = table.tBodies[0].getBoundingClientRect();
+            return header.width > box.clientWidth && header.width === data.width &&
+                header.left === data.left && header.bottom <= data.top + 1;
+        }"""
+    )
+    assert region.evaluate("box => box.tabIndex === 0")
+    region.focus()
+    public_page.keyboard.press("ArrowRight")
+    public_page.wait_for_function("() => document.activeElement.scrollLeft > 0")
+    assert region.evaluate("box => box.scrollLeft > 0")
+    assert public_page.evaluate("() => document.documentElement.scrollWidth === innerWidth")
 
 
 def _edition_labels(page: Page, base: str, language: str) -> dict[str, str]:

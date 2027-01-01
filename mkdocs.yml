@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — MkDocs configuration for the product manual.
 
 site_name: Fluctara
 copyright: >-
-  © 1996–2026 Miroslav Šotek · AGPL-3.0-or-later · commercial licence available ·
+  © 1996–2027 Miroslav Šotek · AGPL-3.0-or-later · commercial licence available ·
   ORCID 0009-0009-3560-0851 · <a href="https://www.anulum.li">anulum.li</a>
 site_description: >-
   Rust-first SCPN audio engine with biometric feedback and per-session
@@ -86,6 +86,7 @@ plugins:
           separate_signature: true
 
 extra_javascript:
+  - assets/accessibility.js
   # tools/install_manual_assets.sh puts the pinned file there; no page loads it from another host.
   - assets/mathjax/tex-svg.js
 

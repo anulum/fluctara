@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Static sensory device inventory
@@ -114,7 +114,8 @@ def _render_device_cell(
     return f'<div class="dl">{"".join(parts)}</div>'
 
 
-def _header(year: int) -> str:
+def page_header(year: int, title: str) -> str:
+    """Render the ownership notice for a generated sensory page."""
     return (
         "<!--\n"
         f"{_HTML_SPDX_TAG}: AGPL-3.0-or-later\n"
@@ -123,7 +124,7 @@ def _header(year: int) -> str:
         f"© Code 2020–{year} Miroslav Šotek. All rights reserved.\n"
         "ORCID: 0009-0009-3560-0851\n"
         "Contact: www.anulum.li | protoscience@anulum.li\n"
-        "Fluctara — Sensory device inventory\n"
+        f"Fluctara — {title}\n"
         "-->\n"
     )
 
@@ -167,7 +168,9 @@ def _body(route: str, title: str, content: str, lead: str = "") -> str:
 
 def _dated_page(route: str, body: str, site_root: Path | None, today: date | None) -> str:
     target = site_root / route.lstrip("/") / "index.html" if site_root is not None else None
-    return dated_output(target, today, lambda year: _header(year) + body)
+    return dated_output(
+        target, today, lambda year: page_header(year, "Sensory device inventory") + body
+    )
 
 
 def _checked_files(pages: Mapping[str, str], budget: int) -> dict[str, str]:

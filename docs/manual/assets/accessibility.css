@@ -21,17 +21,30 @@ Fluctara — Accessible manual navigation, prose and code
     color: #b7b7b7;
 }
 
-/* Keep docstrings and word operators legible against the code background. */
-[data-md-color-scheme="default"] .highlight :is(.sd, .ow) {
-    color: #545d6b;
+/* The theme's translucent foreground leaves these tokens hard to read. */
+[data-md-color-scheme="default"] .highlight {
+    --manual-code-muted: #545d6b;
 }
 
-/* Numeric literals and built-ins share these colours across code languages. */
 [data-md-color-scheme="slate"] .highlight {
+    --manual-code-muted: #bfd0e3;
     --md-code-hl-number-color: #ff9081;
     --md-code-hl-constant-color: #baa9ff;
 }
 
-[data-md-color-scheme="slate"] .highlight :is(.sd, .ow) {
-    color: #bfd0e3;
+.highlight .linenodiv pre {
+    color: var(--manual-code-muted);
+}
+
+.highlight {
+    --md-code-hl-comment-color: var(--manual-code-muted);
+    --md-code-hl-generic-color: var(--manual-code-muted);
+    --md-code-hl-operator-color: var(--manual-code-muted);
+    --md-code-hl-punctuation-color: var(--manual-code-muted);
+    --md-code-hl-variable-color: var(--manual-code-muted);
+}
+
+/* MathJax clips the spoken copy, but its full width can still scroll the page. */
+.arithmatex mjx-assistive-mml[display="inline"] {
+    max-width: 100%;
 }
