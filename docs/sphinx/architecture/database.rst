@@ -1,7 +1,7 @@
 .. SPDX-License-Identifier: AGPL-3.0-or-later
 .. Commercial license available
-.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
 .. ORCID: 0009-0009-3560-0851
 .. Contact: www.anulum.li | protoscience@anulum.li
 .. Fluctara — Database Architecture
@@ -423,6 +423,7 @@ Create a pre-deploy backup:
      --database rights=/var/lib/fluctara/rights.db \
      --database delivery=/var/lib/fluctara/delivery.db \
      --database evidence-graph=/var/lib/fluctara/evidence-graph.db \
+     --database claim-lifecycle=/var/lib/fluctara/claim-lifecycle.db \
      --database app=/var/lib/fluctara/app.db
 
 Verify the manifest before continuing:
@@ -460,6 +461,7 @@ Restore drills must use explicit targets:
      --target rights=/tmp/fluctara-restore/rights.db \
      --target delivery=/tmp/fluctara-restore/delivery.db \
      --target evidence-graph=/tmp/fluctara-restore/evidence-graph.db \
+     --target claim-lifecycle=/tmp/fluctara-restore/claim-lifecycle.db \
      --target app=/tmp/fluctara-restore/app.db
 
 The restore command refuses to overwrite an existing target unless
@@ -485,14 +487,16 @@ must run the safety gate first:
      --database rights=/var/lib/fluctara/rights.db \
      --database delivery=/var/lib/fluctara/delivery.db \
      --database evidence-graph=/var/lib/fluctara/evidence-graph.db \
+     --database claim-lifecycle=/var/lib/fluctara/claim-lifecycle.db \
      --database app=/var/lib/fluctara/app.db \
      --migration-command "alembic upgrade head" \
      --smoke-command "python validation/scripts/smoke_test.py"
 
-The gate restores the latest backup into staging files; maps the application,
-auth, billing, mail, rights, delivery, and evidence-graph environment variables
-to those restored files; and runs migration rehearsal there. A failed rehearsal
-blocks the live migration and leaves the source databases untouched.
+The gate restores the latest backup into staging files. It maps the
+application, auth, billing, mail, rights, delivery, evidence-graph, and
+claim-lifecycle environment variables to those restored files and rehearses
+the migration there. A failed rehearsal blocks the live migration and leaves
+the source databases untouched.
 
 Rollback and Restore Reconciliation
 -----------------------------------
@@ -501,13 +505,16 @@ The rights schema uses additive tables and nullable columns. A code rollback may
 leave newer schema objects in place; older code must ignore them rather than
 attempting a destructive down-migration. Restore a pre-deploy snapshot only as a
 deliberate recovery action after verifying its manifest and rehearsing the exact
-seven-database set through ``sqlite-safety-gate``.
+eight-database set through ``sqlite-safety-gate``.
 
-Before restored application or auxiliary data becomes available to users, run
-backup-tombstone reconciliation from the restored rights authority. The
-reconciliation action records a controlled authority code. If tombstones cannot
-be applied completely, keep the restored service unavailable and escalate to an
-operator; do not silently resurrect erased subject data.
+Keep the restored service unavailable while you compare its deletion records
+against the independently retained current rights journal. A restored journal
+alone omits erasures made after the backup. For a portable bundle, run ``ops
+recovery-drill`` with ``--rights-journal`` and review the deletion check.
+Apply any outstanding erasures to all affected stores and verify the results
+before recording the controlled authority code. Escalate incomplete
+reconciliation to the operator. Take a new recovery point and repeat the drill
+before restoring access.
 
 Production Path Separation
 --------------------------
@@ -548,6 +555,7 @@ The production environment file must define the separated SQLite paths:
    FLUCTARA_RIGHTS_DB_PATH=/var/lib/fluctara/rights.db
    FLUCTARA_DELIVERY_DB_PATH=/var/lib/fluctara/delivery.db
    FLUCTARA_EVIDENCE_GRAPH_DB_PATH=/var/lib/fluctara/evidence-graph.db
+   FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=/var/lib/fluctara/claim-lifecycle.db
    FLUCTARA_PRIVACY_HMAC_KEY=<at-least-32-random-bytes>
 
 The auth API and account-security stores use ``FLUCTARA_AUTH_DB_PATH`` when it is

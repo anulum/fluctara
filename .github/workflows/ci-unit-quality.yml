@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Unit and Component Quality
@@ -412,14 +412,17 @@ jobs:
           mkdir -p /tmp/fluctara-recovery-coverage
           sources="fluctara.contracts.recovery,fluctara.ops.recovery_bundle,fluctara.ops.recovery_sources"
           sources="$sources,fluctara.ops.recovery_restore,fluctara.ops.recovery_reconciliation"
+          sources="$sources,fluctara.cli.ops.recovery"
           coverage run --branch \
             --source="$sources" \
             -m pytest tests/unit/test_recovery_contracts.py \
             tests/unit/test_recovery_bundle.py \
+            tests/integration/test_recovery_erasures.py \
             tests/integration/test_recovery_drill_cli.py -q --timeout=600
           includes="src/fluctara/contracts/recovery.py,src/fluctara/ops/recovery_bundle.py"
           includes="$includes,src/fluctara/ops/recovery_sources.py,src/fluctara/ops/recovery_restore.py"
           includes="$includes,src/fluctara/ops/recovery_reconciliation.py"
+          includes="$includes,src/fluctara/cli/ops/recovery.py"
           coverage report \
             --include="$includes" \
             --show-missing --precision=2 --fail-under=100

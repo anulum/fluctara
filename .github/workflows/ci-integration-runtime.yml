@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Integration and Runtime Validation
@@ -101,6 +101,17 @@ jobs:
           FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
           COVERAGE_FILE: .coverage.postgres-runtime
         run: |
+          # Match both archive tools to a private server from the same installation.
+          # The Timescale service above can use a different major version.
+          pg_bin=$(pg_config --bindir)
+          export PATH="$pg_bin:$PATH"
+          pg_dump --version
+          pg_restore --version
+          recovery=$(mktemp -d "$RUNNER_TEMP/fluctara-recovery.XXXXXXXX")
+          initdb -D "$recovery/data" --encoding=UTF8 --locale=C --auth-local=peer --auth-host=reject
+          pg_ctl -D "$recovery/data" -l "$recovery/server.log" -o "-h '' -k $recovery" -w start
+          trap 'pg_ctl -D "$recovery/data" -m fast -w stop' EXIT
+          export FLUCTARA_TEST_RECOVERY_PG_URL="postgresql+psycopg:///postgres?host=$recovery"
           # Every module that asks for both databases, so that a new one cannot be left out.
           mapfile -t both_databases < <(git grep -lw studio_database_url -- 'tests/integration/test_*.py')
           test "${#both_databases[@]}" -ge 13

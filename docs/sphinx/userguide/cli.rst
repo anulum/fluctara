@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2027 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — CLI user guide documentation
+
 CLI Reference
 =============
 
@@ -280,16 +288,23 @@ commerce continuity, then remove only that marker-owned drill target:
    fluctara ops recovery-drill \
      --plan /secure/recovery-plan.json \
      --manifest /secure/backups/fluctara/20260827T220000Z/recovery-manifest.json \
+     --rights-journal /secure/rights/current.db \
      --drill-root /srv/fluctara-recovery/drill-20260827 \
      --report /secure/evidence/recovery-drill-20260827.json
    fluctara ops recovery-rollback \
      --drill-root /srv/fluctara-recovery/drill-20260827
 
+Pass the current SQLite rights journal with ``--rights-journal``. Keep it
+separate from the bundle and restored files. A missing journal or a deletion
+absent from the backup fails the drill, even if the backup has no pending
+erasures. Keep the target isolated until all checks pass.
+
 Plans contain environment-variable names, never secret values. A passing drill
 requires primary-key loss, authenticated payload checksums, complete database
-and resource restore, zero pending deletion tombstones, an active-entitlement
-download and purchase export, and measured RPO/RTO compliance. No command sends
-continuity messages or changes live infrastructure. See
+and resource restore, matching records of completed erasures, an
+active-entitlement download and purchase export, and measured RPO/RTO
+compliance. No command sends continuity messages or changes live
+infrastructure. See
 :doc:`../operations/disaster-recovery` for the complete contract and operator
 boundary.
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Disaster recovery operations
@@ -14,6 +14,7 @@ into an isolated, marker-owned target and reconciles it, and a rollback removes 
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from fluctara.cli.artefacts import new_artefact_path, write_json_atomic
@@ -65,6 +66,11 @@ def register(ops_sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         "--drill-root",
         required=True,
         help="New isolated restore directory",
+    )
+    recovery_drill.add_argument(
+        "--rights-journal",
+        type=Path,
+        help="Current independent SQLite rights journal, required for a passing drill",
     )
     recovery_drill.add_argument("--report", required=True, help="New redacted report path")
     recovery_drill.set_defaults(ops_handler=handle_recovery_drill)
@@ -143,14 +149,16 @@ def handle_recovery_drill(args: argparse.Namespace) -> int:
     Parameters
     ----------
     args : argparse.Namespace
-        The parsed ``ops recovery-drill`` arguments.
+        The parsed ``ops recovery-drill`` arguments, including the independent rights journal.
 
     Returns
     -------
     int
         ``0`` when the drill passes, ``1`` when it fails.
     """
+    from fluctara.contracts.recovery import CheckState
     from fluctara.ops.recovery_bundle import load_recovery_plan
+    from fluctara.ops.recovery_reconciliation import DELETION_CHECK
     from fluctara.ops.recovery_restore import run_recovery_drill
 
     report_path = new_artefact_path(args.report)
@@ -158,8 +166,17 @@ def handle_recovery_drill(args: argparse.Namespace) -> int:
         load_recovery_plan(Path(args.plan)),
         Path(args.manifest),
         Path(args.drill_root),
+        rights_journal=args.rights_journal,
     )
     write_json_atomic(report_path, recovery_report.model_dump(mode="json"))
+    deletion = next(check for check in recovery_report.checks if check.name == DELETION_CHECK)
+    if deletion.state is CheckState.FAILED:
+        instruction = (
+            "Resolve outstanding or inconsistent deletions before taking a fresh backup."
+            if deletion.count
+            else "Check the rights database and supply a current, independent --rights-journal."
+        )
+        print(f"Keep the restore isolated. {instruction}", file=sys.stderr)
     print(
         "Recovery drill "
         f"{'passed' if recovery_report.passed else 'failed'}: "

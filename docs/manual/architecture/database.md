@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Database Architecture
+-->
+
 # Database Layer
 
 Fluctara uses SQLAlchemy 2.0 ORM with Alembic migrations. All models are defined in `src/fluctara/db/models.py`. The database is optional — when not configured, engines operate in-memory only.
@@ -285,13 +295,13 @@ fluctara ops sqlite-safety-gate \
   --smoke-command "python validation/scripts/smoke_test.py"
 ```
 
-The gate restores the latest backup into staging files; maps the application, auth, billing, mail, rights, delivery, evidence-graph, and claim-lifecycle environment variables to those restored files; and runs migration rehearsal there. A failed rehearsal blocks the live migration and leaves the source databases untouched.
+The gate restores the latest backup into staging files. It maps the application, auth, billing, mail, rights, delivery, evidence-graph, and claim-lifecycle environment variables to those restored files and rehearses the migration there. A failed rehearsal blocks the live migration and leaves the source databases untouched.
 
 ## Rollback and Restore Reconciliation
 
 The rights schema uses additive tables and nullable columns. A code rollback may leave newer schema objects in place; older code must ignore them rather than attempting a destructive down-migration. Restore a pre-deploy snapshot only as a deliberate recovery action after verifying its manifest and rehearsing the exact eight-database set through `sqlite-safety-gate`.
 
-Before restored application or auxiliary data becomes available to users, run backup-tombstone reconciliation from the restored rights authority. The reconciliation action records a controlled authority code. If tombstones cannot be applied completely, keep the restored service unavailable and escalate to an operator; do not silently resurrect erased subject data.
+Keep the restored service unavailable while you compare its deletion records against the independently retained current rights journal. A restored journal alone omits erasures made after the backup. For a portable bundle, run `ops recovery-drill` with `--rights-journal` and review the deletion check. Apply any outstanding erasures to all affected stores and verify the results before recording the controlled authority code. Escalate incomplete reconciliation to the operator. Take a new recovery point and repeat the drill before restoring access.
 
 ## Production Path Separation
 
@@ -320,6 +330,7 @@ FLUCTARA_MAIL_DB_PATH=/var/lib/fluctara/mail.db
 FLUCTARA_RIGHTS_DB_PATH=/var/lib/fluctara/rights.db
 FLUCTARA_DELIVERY_DB_PATH=/var/lib/fluctara/delivery.db
 FLUCTARA_EVIDENCE_GRAPH_DB_PATH=/var/lib/fluctara/evidence-graph.db
+FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=/var/lib/fluctara/claim-lifecycle.db
 FLUCTARA_PRIVACY_HMAC_KEY=<at-least-32-random-bytes>
 ```
 

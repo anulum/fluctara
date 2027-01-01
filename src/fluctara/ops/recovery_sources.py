@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Recovery Source Exporters
@@ -27,6 +27,7 @@ from fluctara.contracts.recovery import (
     SQLiteDatabaseSource,
 )
 from fluctara.ops._process import run_command
+from fluctara.ops._recovery_postgres import client_settings
 from fluctara.ops.sqlite_backup import DatabaseSpec, create_sqlite_backups, sha256_file
 
 _CHUNK_SIZE = 1024 * 1024
@@ -89,16 +90,18 @@ def _export_postgres(source: PostgreSQLDatabaseSource, scratch: Path) -> Exporte
     command = (
         source.dump_executable,
         "--format=custom",
+        "--no-password",
         "--no-owner",
         "--no-privileges",
         f"--file={archive}",
     )
     try:
-        result = run_command(
-            command, env={"PATH": os.defpath, "PGDATABASE": database_url}, timeout=3600
+        env, _ = client_settings(
+            database_url, source.dump_executable, restoring=False, error_type=RecoverySourceError
         )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise RecoverySourceError("PostgreSQL portable export could not start") from exc
+        result = run_command(command, env=env, timeout=3600)
+    except OSError, subprocess.SubprocessError:
+        raise RecoverySourceError("PostgreSQL portable export could not start") from None
     if result.returncode != 0 or not archive.is_file() or archive.stat().st_size == 0:
         raise RecoverySourceError("PostgreSQL portable export failed")
     archive.chmod(0o600)

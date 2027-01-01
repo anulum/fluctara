@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test PostgreSQL Parity
@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from queue import Queue
@@ -46,8 +48,17 @@ from fluctara.ops.evidence_store_migration import (
     rollback_evidence_migration,
     upgrade_database,
 )
+from fluctara.ops.recovery_restore import RecoveryDrillError, run_recovery_drill
+from fluctara.privacy.rights import RightsJobStore
+from tests.integration.recovery_drill_support import (
+    create_bundle,
+    make_postgres_plan,
+    recovery_environment,
+    seed_postgres_rights,
+)
 
 PG_URL = os.environ.get("FLUCTARA_TEST_PG_URL", "")
+RECOVERY_PG_URL = os.environ.get("FLUCTARA_TEST_RECOVERY_PG_URL", PG_URL)
 
 pytestmark = pytest.mark.skipif(
     not PG_URL,
@@ -82,14 +93,21 @@ def pg_session(pg_engine: Engine) -> Iterator[Session]:
 
 @pytest.fixture()
 def plain_pg_engine() -> Iterator[Engine]:
+    """Provide a fresh, plain PostgreSQL database to the requesting test."""
+    with _empty_database() as engine:
+        yield engine
+
+
+@contextmanager
+def _empty_database(server: str = PG_URL) -> Iterator[Engine]:
     """Create a disposable PostgreSQL database without the Timescale extension."""
 
     database_name = f"fluctara_plain_{uuid.uuid4().hex}"
-    admin_url = make_url(PG_URL).set(database="postgres")
+    admin_url = make_url(server).set(database="postgres")
     admin = create_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=NullPool)
     with admin.connect() as connection:
         connection.exec_driver_sql(f'CREATE DATABASE "{database_name}" TEMPLATE template0')
-    engine = create_engine(make_url(PG_URL).set(database=database_name), poolclass=NullPool)
+    engine = create_engine(make_url(server).set(database=database_name), poolclass=NullPool)
     try:
         yield engine
     finally:
@@ -590,3 +608,68 @@ def test_import_holds_bound_consent_until_commit(plain_pg_engine: Engine) -> Non
                 submit(key)
             assert not importing.in_transaction()
         assert store.count_observations(owner) == 1
+
+
+class TestPortableRecoveryOnPostgres:
+    """Prove the PostgreSQL archive and the independent rights check on disposable databases."""
+
+    @pytest.fixture()
+    def archive_source(self) -> Iterator[Engine]:
+        """Use the same private server as the archive clients for this drill."""
+        with recovery_environment(), _empty_database(RECOVERY_PG_URL) as source:
+            yield source
+
+    def test_rights_archive_checks_the_real_restored_rows(
+        self, archive_source: Engine, tmp_path: Path
+    ) -> None:
+        """Restore an actual dump, protect the occupied target and block a subsequent erasure."""
+        source = archive_source
+        journal = tmp_path / "independent.db"
+        total = seed_postgres_rights(source, journal)
+        plan = make_postgres_plan(tmp_path)
+        origin = source.url.update_query_dict({"application_name": "fluctara-backup"}).set(
+            drivername="postgresql"
+        )
+        os.environ["FLUCTARA_SOURCE_PG_URL"] = origin.render_as_string(hide_password=False)
+        _, manifest = create_bundle(plan, tmp_path)
+
+        with _empty_database(RECOVERY_PG_URL) as target:
+            os.environ["FLUCTARA_RESTORE_PG_URL"] = target.url.render_as_string(hide_password=False)
+            # A shell default must not redirect the check and leave the client elsewhere.
+            defaults = {"PGPORT": "55471", "PGHOSTADDR": "invalid", "PGSERVICE": "unselected"}
+            for name, value in defaults.items():
+                os.environ[name] = value
+                try:
+                    with pytest.raises(RecoveryDrillError, match="libpq connection defaults"):
+                        run_recovery_drill(plan, manifest, tmp_path / name, rights_journal=journal)
+                    assert os.environ[name] == value
+                finally:
+                    del os.environ[name]
+                assert not inspect(target).has_table("rights_tombstones")
+            report = run_recovery_drill(plan, manifest, tmp_path / "first", rights_journal=journal)
+            assert report.passed
+            with target.connect() as restored:
+                assert restored.scalar(text("SELECT count(*) FROM rights_tombstones")) == total
+
+        with _empty_database(RECOVERY_PG_URL) as target:
+            with target.begin() as occupied:
+                occupied.exec_driver_sql("CREATE TABLE existing AS SELECT 42 AS marker")
+            os.environ["FLUCTARA_RESTORE_PG_URL"] = target.url.render_as_string(hide_password=False)
+            with pytest.raises(RecoveryDrillError, match="target is not empty"):
+                run_recovery_drill(plan, manifest, tmp_path / "occupied", rights_journal=journal)
+            with target.connect() as protected:
+                assert protected.scalar(text("SELECT marker FROM existing")) == 42
+                assert not inspect(protected).has_table("rights_tombstones")
+
+        with closing(RightsJobStore(str(journal), hmac_key=secrets.token_bytes(32))) as rights:
+            rights.add_tombstone("later-user", "CMP-BACKUP", "later-erasure")
+            assert rights.reconcile_tombstones("later-user", authority_code="operator.second") == 1
+        with _empty_database(RECOVERY_PG_URL) as target:
+            os.environ["FLUCTARA_RESTORE_PG_URL"] = target.url.render_as_string(hide_password=False)
+            stale = run_recovery_drill(plan, manifest, tmp_path / "stale", rights_journal=journal)
+            assert not stale.passed
+            (deletion,) = [check for check in stale.checks if check.state == "failed"]
+            assert deletion.name == "deletion_tombstone_reconciliation"
+            assert deletion.count == 1
+            assert target.url.database and target.url.database not in stale.model_dump_json()
+            assert "later-user" not in stale.model_dump_json()

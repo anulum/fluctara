@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Recovery Drill CLI Tests
@@ -14,10 +14,10 @@ import hashlib
 import hmac
 import json
 import os
-import sqlite3
+import secrets
 import threading
 from contextlib import closing
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -26,251 +26,30 @@ import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from jsonschema import Draft202012Validator
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
 
 from fluctara.cli import main
 from fluctara.commerce.delivery import CommerceDelivery
-from fluctara.commerce.store import CommerceStore
-from fluctara.contracts.commerce import (
-    OrderCreate,
-    PaymentAttemptCreate,
-    PaymentEventApply,
-    PaymentState,
-)
-from fluctara.contracts.programme_catalogue import (
-    AssetRole,
-    ProgrammeAsset,
-    ProgrammeSku,
-    TaxBehaviour,
-)
 from fluctara.contracts.recovery import (
     BundleFileKind,
-    CommerceContinuityCanary,
-    ConfigReference,
-    ContinuityStep,
-    DeletionGuard,
-    FilesystemResourceSource,
     RecoveryPlan,
     ResourceClass,
     S3ResourceSource,
-    SQLiteDatabaseSource,
 )
 from fluctara.db.engine import sqlite_url_for_path
-from fluctara.db.models import (
-    Base,
-    ProgrammeAssetRecord,
-    ProgrammeSkuRecord,
-    ProgrammeVersionStateRecord,
-)
 from fluctara.ops import recovery_restore
 from fluctara.ops.recovery_restore import RecoveryDrillError, run_recovery_drill
+from fluctara.privacy.rights import RightsJobStore
+from tests.integration.recovery_drill_support import (
+    CONTENT,
+    DIGEST,
+    create_bundle,
+    make_plan,
+    seed_commerce,
+    write_plan,
+)
 
-MERCHANT = "merchant-main"
-USER = "alice"
-ASSET_ID = "asset-recovery-flac"
-CONTENT = b"Fluctara recovery canary asset bytes."
-DIGEST = hashlib.sha256(CONTENT).hexdigest()
 RECOVERY_KEY = b"R" * 32
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def _seed_commerce(
-    path: Path,
-    *,
-    pending_tombstone: bool,
-    include_rights_table: bool = True,
-) -> str:
-    now = datetime.now(UTC).replace(microsecond=0)
-    engine = create_engine(sqlite_url_for_path(path))
-    Base.metadata.create_all(engine)
-    sku = ProgrammeSku(
-        sku_id="sku-recovery-chf",
-        programme_id="programme-recovery",
-        version="1.0.0",
-        currency="CHF",
-        unit_amount_minor=4900,
-        tax_behaviour=TaxBehaviour.INCLUSIVE,
-        created_at=now,
-    )
-    asset = ProgrammeAsset(
-        asset_id=ASSET_ID,
-        programme_id=sku.programme_id,
-        version=sku.version,
-        role=AssetRole.SOURCE_MASTER,
-        artifact_sha256=DIGEST,
-        media_type="audio/flac",
-        byte_length=len(CONTENT),
-        created_at=now,
-    )
-    with Session(engine) as session:
-        session.add_all(
-            (
-                ProgrammeSkuRecord(
-                    owner_id=MERCHANT,
-                    sku_id=sku.sku_id,
-                    programme_id=sku.programme_id,
-                    version=sku.version,
-                    sku_json=sku.model_dump_json(),
-                    created_at=now,
-                ),
-                ProgrammeVersionStateRecord(
-                    owner_id=MERCHANT,
-                    programme_id=sku.programme_id,
-                    version=sku.version,
-                    state_revision=1,
-                    lifecycle="active",
-                    reason="isolated recovery canary",
-                    changed_at=now,
-                ),
-                ProgrammeAssetRecord(
-                    owner_id=MERCHANT,
-                    asset_id=asset.asset_id,
-                    programme_id=asset.programme_id,
-                    version=asset.version,
-                    asset_json=asset.model_dump_json(),
-                    artifact_sha256=asset.artifact_sha256,
-                    created_at=now,
-                ),
-            )
-        )
-        session.commit()
-        store = CommerceStore(session, token_key=b"initial-commerce-test-key-32-byte")
-        order = store.create_order(
-            MERCHANT,
-            USER,
-            OrderCreate(idempotency_key="recovery-order", sku_id=sku.sku_id),
-        ).order
-        view = store.create_payment_attempt(
-            MERCHANT,
-            "operator",
-            order.order_id,
-            PaymentAttemptCreate(
-                idempotency_key="recovery-attempt",
-                attempt_id="attempt-recovery",
-            ),
-        )
-        for sequence, state in ((1, PaymentState.PENDING), (2, PaymentState.CAPTURED)):
-            view = store.apply_payment_event(
-                MERCHANT,
-                "operator",
-                order.order_id,
-                "attempt-recovery",
-                PaymentEventApply(
-                    event_id=f"recovery-event-{sequence}",
-                    provider_sequence=sequence,
-                    target=state,
-                    occurred_at=now + timedelta(seconds=sequence),
-                    reason_code=f"test.{state.value}",
-                ),
-            )
-        entitlement_id = view.entitlements[0].entitlement_id
-    engine.dispose()
-    if include_rights_table:
-        with closing(sqlite3.connect(path)) as connection, connection:
-            connection.execute(
-                """
-                CREATE TABLE rights_tombstones (
-                    tombstone_id TEXT PRIMARY KEY,
-                    status TEXT NOT NULL
-                )
-                """
-            )
-            if pending_tombstone:
-                connection.execute(
-                    "INSERT INTO rights_tombstones VALUES (?, ?)",
-                    ("tombstone-canary", "pending_restore_reconciliation"),
-                )
-    return entitlement_id
-
-
-def _resource_sources(tmp_path: Path) -> tuple[FilesystemResourceSource, ...]:
-    sources = []
-    for resource_class in ResourceClass:
-        root = tmp_path / f"source-{resource_class.value}"
-        root.mkdir()
-        if resource_class is ResourceClass.OBJECT_MASTERS:
-            asset = root / DIGEST[:2] / DIGEST
-            asset.parent.mkdir()
-            asset.write_bytes(CONTENT)
-        else:
-            (root / f"{resource_class.value}.json").write_text(
-                json.dumps({"class": resource_class.value}) + "\n"
-            )
-        sources.append(
-            FilesystemResourceSource(
-                kind="filesystem",
-                role=f"resource-{resource_class.value.replace('_', '-')}",
-                resource_class=resource_class,
-                source_path=str(root),
-            )
-        )
-    return tuple(sources)
-
-
-def _plan(tmp_path: Path, entitlement_id: str) -> RecoveryPlan:
-    return RecoveryPlan(
-        schema_version="fluctara.recovery-plan.v1",
-        plan_id="commerce-provider-exit-drill",
-        recovery_point_at=datetime.now(UTC).replace(microsecond=0),
-        maximum_rpo_seconds=300,
-        maximum_rto_seconds=60,
-        primary_key_env="FLUCTARA_PRIMARY_DATA_KEY",
-        recovery_key_env="FLUCTARA_OFFLINE_RECOVERY_KEY",
-        databases=(
-            SQLiteDatabaseSource(
-                kind="sqlite_online",
-                role="commerce",
-                source_path=str(tmp_path / "commerce.db"),
-            ),
-        ),
-        resources=_resource_sources(tmp_path),
-        config_references=(
-            ConfigReference(environment_name="FLUCTARA_DB_URL", purpose="database-runtime"),
-            ConfigReference(
-                environment_name="FLUCTARA_COMMERCE_ASSET_ROOT",
-                purpose="asset-custody",
-            ),
-        ),
-        commerce_canary=CommerceContinuityCanary(
-            database_role="commerce",
-            asset_resource_role="resource-object-masters",
-            merchant_id=MERCHANT,
-            subject_user_id=USER,
-            entitlement_id=entitlement_id,
-            asset_id=ASSET_ID,
-        ),
-        deletion_guard=DeletionGuard(database_role="commerce"),
-        continuity_steps=(
-            ContinuityStep(stage="incident-open", audience="operators", channel_reference="ops"),
-            ContinuityStep(
-                stage="restore-ready",
-                audience="customers",
-                channel_reference="status-page",
-            ),
-            ContinuityStep(
-                stage="incident-close",
-                audience="reviewers",
-                channel_reference="reliability-ledger",
-            ),
-        ),
-    )
-
-
-def _write_plan(path: Path, plan: RecoveryPlan) -> None:
-    path.write_text(plan.model_dump_json(indent=2) + "\n")
-    path.chmod(0o600)
-
-
-def _create_bundle(plan: RecoveryPlan, root: Path) -> tuple[Path, Path]:
-    plan_path = root / "recovery-plan.json"
-    bundle = root / "bundle"
-    _write_plan(plan_path, plan)
-    assert (
-        main(["ops", "recovery-bundle", "--plan", str(plan_path), "--bundle-root", str(bundle)])
-        == 0
-    )
-    return plan_path, bundle / "recovery-manifest.json"
 
 
 def _resign_manifest(path: Path, raw: dict[str, object]) -> None:
@@ -288,6 +67,7 @@ def _resign_manifest(path: Path, raw: dict[str, object]) -> None:
 
 @pytest.fixture(autouse=True)
 def _keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Provide an offline recovery key while withholding the primary key."""
     monkeypatch.setenv(
         "FLUCTARA_OFFLINE_RECOVERY_KEY",
         base64.b64encode(RECOVERY_KEY).decode(),
@@ -313,13 +93,13 @@ def test_cli_backup_verify_restore_delivery_report_and_rollback(
         Name of the drill root. The delimited name proves the restored databases
         are reconciled at their real paths.
     """
-    entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
+    entitlement = seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
     plan_path = tmp_path / "recovery-plan.json"
     bundle = tmp_path / "bundle"
     drill = tmp_path / drill_name
     report = tmp_path / "report.json"
-    _write_plan(plan_path, plan)
+    write_plan(plan_path, plan)
 
     assert (
         main(["ops", "recovery-bundle", "--plan", str(plan_path), "--bundle-root", str(bundle)])
@@ -340,6 +120,8 @@ def test_cli_backup_verify_restore_delivery_report_and_rollback(
                 str(manifest),
                 "--drill-root",
                 str(drill),
+                "--rights-journal",
+                str(tmp_path / "commerce.db"),
                 "--report",
                 str(report),
             ]
@@ -372,13 +154,14 @@ def test_cli_backup_verify_restore_delivery_report_and_rollback(
 
 
 def test_pending_deletion_tombstone_fails_closed_with_report(tmp_path: Path) -> None:
-    entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=True)
-    plan = _plan(tmp_path, entitlement)
+    """Reject a still-pending erasure even when both journals agree."""
+    entitlement = seed_commerce(tmp_path / "commerce.db", pending_tombstone=True)
+    plan = make_plan(tmp_path, entitlement)
     plan_path = tmp_path / "recovery-plan.json"
     bundle = tmp_path / "bundle"
     drill = tmp_path / "drill"
     report = tmp_path / "report.json"
-    _write_plan(plan_path, plan)
+    write_plan(plan_path, plan)
     assert (
         main(["ops", "recovery-bundle", "--plan", str(plan_path), "--bundle-root", str(bundle)])
         == 0
@@ -394,6 +177,8 @@ def test_pending_deletion_tombstone_fails_closed_with_report(tmp_path: Path) -> 
                 str(bundle / "recovery-manifest.json"),
                 "--drill-root",
                 str(drill),
+                "--rights-journal",
+                str(tmp_path / "commerce.db"),
                 "--report",
                 str(report),
             ]
@@ -417,11 +202,12 @@ def test_key_loss_requires_primary_absence_and_rollback_requires_marker(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
+    """Enforce loss of the primary key and refuse to roll back an unmarked directory."""
+    entitlement = seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
     plan_path = tmp_path / "recovery-plan.json"
     bundle = tmp_path / "bundle"
-    _write_plan(plan_path, plan)
+    write_plan(plan_path, plan)
     assert (
         main(["ops", "recovery-bundle", "--plan", str(plan_path), "--bundle-root", str(bundle)])
         == 0
@@ -438,6 +224,8 @@ def test_key_loss_requires_primary_absence_and_rollback_requires_marker(
                 str(bundle / "recovery-manifest.json"),
                 "--drill-root",
                 str(tmp_path / "blocked-drill"),
+                "--rights-journal",
+                str(tmp_path / "commerce.db"),
                 "--report",
                 str(tmp_path / "blocked-report.json"),
             ]
@@ -452,12 +240,18 @@ def test_key_loss_requires_primary_absence_and_rollback_requires_marker(
 
 @pytest.mark.parametrize("failure", ("missing-rights", "missing-asset", "corrupt-asset"))
 def test_domain_reconciliation_failure_modes(tmp_path: Path, failure: str) -> None:
-    entitlement = _seed_commerce(
+    """Keep the rights and commerce checks independent when one source is incomplete."""
+    entitlement = seed_commerce(
         tmp_path / "commerce.db",
         pending_tombstone=False,
         include_rights_table=failure != "missing-rights",
     )
-    plan = _plan(tmp_path, entitlement)
+    plan = make_plan(tmp_path, entitlement)
+    journal = tmp_path / "commerce.db"
+    if failure == "missing-rights":
+        journal = tmp_path / "independent.db"
+        with closing(RightsJobStore(str(journal), hmac_key=secrets.token_bytes(32))) as rights:
+            assert rights.pending_tombstones("deleted-account") == 0
     if failure == "missing-asset":
         plan = plan.model_copy(
             update={
@@ -469,7 +263,7 @@ def test_domain_reconciliation_failure_modes(tmp_path: Path, failure: str) -> No
     elif failure == "corrupt-asset":
         asset_path = tmp_path / "source-object_masters" / DIGEST[:2] / DIGEST
         asset_path.write_bytes(b"corrupt but portable provider bytes")
-    plan_path, manifest = _create_bundle(plan, tmp_path)
+    plan_path, manifest = create_bundle(plan, tmp_path)
     report = tmp_path / "report.json"
     drill = tmp_path / "drill"
     assert (
@@ -483,6 +277,8 @@ def test_domain_reconciliation_failure_modes(tmp_path: Path, failure: str) -> No
                 str(manifest),
                 "--drill-root",
                 str(drill),
+                "--rights-journal",
+                str(journal),
                 "--report",
                 str(report),
             ]
@@ -494,6 +290,7 @@ def test_domain_reconciliation_failure_modes(tmp_path: Path, failure: str) -> No
         assert checks["deletion_tombstone_reconciliation"] == "failed"
         assert checks["download_continuity"] == "passed"
     else:
+        assert checks["deletion_tombstone_reconciliation"] == "passed"
         assert checks["entitlement_continuity"] == "failed"
         assert checks["download_continuity"] == "failed"
         assert checks["purchase_export_continuity"] == "failed"
@@ -503,15 +300,18 @@ def test_download_digest_reconciliation_fails_closed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
-    _, manifest = _create_bundle(plan, tmp_path)
+    """Fail the download check when the restored bytes disagree with the passport."""
+    entitlement = seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
+    _, manifest = create_bundle(plan, tmp_path)
 
     def wrong_bytes(self: CommerceDelivery, delivery: object) -> object:
         yield b"wrong-restored-bytes"
 
     monkeypatch.setattr(CommerceDelivery, "iter_bytes", wrong_bytes)
-    report = run_recovery_drill(plan, manifest, tmp_path / "drill")
+    report = run_recovery_drill(
+        plan, manifest, tmp_path / "drill", rights_journal=tmp_path / "commerce.db"
+    )
     assert report.passed is False
     assert (
         next(check for check in report.checks if check.name == "download_continuity").state
@@ -522,9 +322,10 @@ def test_download_digest_reconciliation_fails_closed(
 def test_drill_rejects_tamper_plan_mismatch_existing_and_overlapping_roots(
     tmp_path: Path,
 ) -> None:
-    entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
-    _, manifest = _create_bundle(plan, tmp_path)
+    """Reject a modified bundle, a mismatched plan and unsafe restore destinations."""
+    entitlement = seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
+    _, manifest = create_bundle(plan, tmp_path)
     with pytest.raises(RecoveryDrillError, match="does not match"):
         run_recovery_drill(
             plan.model_copy(update={"plan_id": "different-provider-exit"}),
@@ -544,9 +345,10 @@ def test_drill_rejects_tamper_plan_mismatch_existing_and_overlapping_roots(
 
 
 def test_drill_rejects_authenticated_duplicate_and_incomplete_targets(tmp_path: Path) -> None:
-    entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
-    _, manifest = _create_bundle(plan, tmp_path)
+    """Reject duplicate or incomplete restored sources even in an authenticated manifest."""
+    entitlement = seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
+    _, manifest = create_bundle(plan, tmp_path)
     raw = json.loads(manifest.read_text())
     raw["entries"][1]["relative_path"] = raw["entries"][0]["relative_path"]
     _resign_manifest(manifest, raw)
@@ -556,9 +358,9 @@ def test_drill_rejects_authenticated_duplicate_and_incomplete_targets(tmp_path: 
     second_root = tmp_path / "second"
     second_root.mkdir()
     second_db = second_root / "commerce.db"
-    second_entitlement = _seed_commerce(second_db, pending_tombstone=False)
-    second_plan = _plan(second_root, second_entitlement)
-    _, second_manifest = _create_bundle(second_plan, second_root)
+    second_entitlement = seed_commerce(second_db, pending_tombstone=False)
+    second_plan = make_plan(second_root, second_entitlement)
+    _, second_manifest = create_bundle(second_plan, second_root)
     second_raw = json.loads(second_manifest.read_text())
     second_raw["entries"] = [
         entry for entry in second_raw["entries"] if entry["role"] != "resource-user-export"
@@ -572,9 +374,10 @@ def test_drill_wraps_decryption_failure_and_rejects_naive_start(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
-    _, manifest = _create_bundle(plan, tmp_path)
+    """Report decryption errors and reject a start time without a timezone."""
+    entitlement = seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
+    _, manifest = create_bundle(plan, tmp_path)
     with pytest.raises(RecoveryDrillError, match="UTC offset"):
         run_recovery_drill(plan, manifest, tmp_path / "naive", now=datetime(2026, 8, 27))
 
@@ -592,9 +395,10 @@ def test_drill_rejects_failed_sqlite_integrity_and_database_kind_drift(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
-    _, manifest_path = _create_bundle(plan, tmp_path)
+    """Reject failed SQLite integrity checks and inconsistent database kinds."""
+    entitlement = seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
+    _, manifest_path = create_bundle(plan, tmp_path)
     from fluctara.ops.sqlite_backup import sqlite_integrity_check
 
     monkeypatch.setattr(
@@ -641,15 +445,18 @@ def test_rto_failure_is_reported_without_hiding_other_checks(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
-    _, manifest = _create_bundle(plan, tmp_path)
+    """Preserve the other check results when the drill exceeds its time objective."""
+    entitlement = seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
+    _, manifest = create_bundle(plan, tmp_path)
     ticks = iter((0, (plan.maximum_rto_seconds + 1) * 1_000_000_000))
     monkeypatch.setattr(
         "fluctara.ops.recovery_restore.time.monotonic_ns",
         lambda: next(ticks),
     )
-    report = run_recovery_drill(plan, manifest, tmp_path / "slow-drill")
+    report = run_recovery_drill(
+        plan, manifest, tmp_path / "slow-drill", rights_journal=tmp_path / "commerce.db"
+    )
     assert report.passed is False
     timing = next(check for check in report.checks if check.name == "recovery_time_objective")
     assert timing.state == "failed"
@@ -659,6 +466,7 @@ def test_rollback_rejects_invalid_unreadable_and_bundle_markers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Keep marked bundles and unsafe rollback targets intact."""
     invalid = tmp_path / "invalid"
     invalid.mkdir()
     marker = invalid / ".fluctara-recovery-drill"
@@ -708,7 +516,8 @@ def _postgres_adapter_plan(
     dump_tool: Path,
     restore_tool: Path,
 ) -> RecoveryPlan:
-    plan = _plan(tmp_path, entitlement)
+    """Select the custom archive adapter for the commerce database."""
+    plan = make_plan(tmp_path, entitlement)
     database = {
         "kind": "postgres_custom",
         "role": "commerce",
@@ -758,15 +567,18 @@ def test_postgres_custom_adapter_runs_complete_provider_exit_drill(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Exercise the custom archive adapter and verify the restored target."""
     source = tmp_path / "commerce.db"
-    entitlement = _seed_commerce(source, pending_tombstone=False)
+    entitlement = seed_commerce(source, pending_tombstone=False)
     dump_tool, restore_tool = _write_database_adapter_tools(tmp_path)
     target = tmp_path / "restored-postgres-compatible.db"
     monkeypatch.setenv("FLUCTARA_SOURCE_PG_URL", sqlite_url_for_path(source))
     monkeypatch.setenv("FLUCTARA_RESTORE_PG_URL", sqlite_url_for_path(target))
     plan = _postgres_adapter_plan(tmp_path, entitlement, dump_tool, restore_tool)
-    _, manifest = _create_bundle(plan, tmp_path)
-    report = run_recovery_drill(plan, manifest, tmp_path / "drill")
+    _, manifest = create_bundle(plan, tmp_path)
+    report = run_recovery_drill(
+        plan, manifest, tmp_path / "drill", rights_journal=tmp_path / "commerce.db"
+    )
     assert report.passed is True
     assert target.is_file()
 
@@ -777,8 +589,9 @@ def test_postgres_custom_restore_fails_closed(
     monkeypatch: pytest.MonkeyPatch,
     failure: str,
 ) -> None:
+    """Refuse to use a missing or failed custom restore target."""
     source = tmp_path / "commerce.db"
-    entitlement = _seed_commerce(source, pending_tombstone=False)
+    entitlement = seed_commerce(source, pending_tombstone=False)
     mode = failure if failure != "missing-url" else "pass"
     dump_tool, restore_tool = _write_database_adapter_tools(tmp_path, restore_mode=mode)
     monkeypatch.setenv("FLUCTARA_SOURCE_PG_URL", sqlite_url_for_path(source))
@@ -788,7 +601,7 @@ def test_postgres_custom_restore_fails_closed(
             sqlite_url_for_path(tmp_path / "restore-target.db"),
         )
     plan = _postgres_adapter_plan(tmp_path, entitlement, dump_tool, restore_tool)
-    _, manifest = _create_bundle(plan, tmp_path)
+    _, manifest = create_bundle(plan, tmp_path)
     with pytest.raises(RecoveryDrillError, match="PostgreSQL"):
         run_recovery_drill(plan, manifest, tmp_path / "drill")
 
@@ -844,9 +657,10 @@ def test_real_s3_compatible_export_restores_entitled_download(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify the entitled download after an S3-compatible export."""
     source = tmp_path / "commerce.db"
-    entitlement = _seed_commerce(source, pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
+    entitlement = seed_commerce(source, pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
     server = ThreadingHTTPServer(("127.0.0.1", 0), _S3OriginHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -866,8 +680,10 @@ def test_real_s3_compatible_export_restores_entitled_download(
             secret_key_env="FLUCTARA_S3_SECRET_KEY",
         )
         s3_plan = RecoveryPlan.model_validate({**plan.model_dump(), "resources": resources})
-        _, manifest = _create_bundle(s3_plan, tmp_path)
-        report = run_recovery_drill(s3_plan, manifest, tmp_path / "drill")
+        _, manifest = create_bundle(s3_plan, tmp_path)
+        report = run_recovery_drill(
+            s3_plan, manifest, tmp_path / "drill", rights_journal=tmp_path / "commerce.db"
+        )
         assert report.passed is True
         download = next(check for check in report.checks if check.name == "download_continuity")
         assert download.digest == DIGEST
@@ -883,12 +699,12 @@ def test_recovery_verify_cli_refuses_mismatched_plan_digest(
 ) -> None:
     """recovery-verify fails closed when the supplied plan digest differs from the manifest."""
     source = tmp_path / "commerce.db"
-    entitlement = _seed_commerce(source, pending_tombstone=False)
-    plan = _plan(tmp_path, entitlement)
-    _, manifest = _create_bundle(plan, tmp_path)
+    entitlement = seed_commerce(source, pending_tombstone=False)
+    plan = make_plan(tmp_path, entitlement)
+    _, manifest = create_bundle(plan, tmp_path)
     other_plan = plan.model_copy(update={"plan_id": "different-recovery-plan"})
     other_plan_path = tmp_path / "other-plan.json"
-    _write_plan(other_plan_path, other_plan)
+    write_plan(other_plan_path, other_plan)
     capsys.readouterr()
 
     ret = main(

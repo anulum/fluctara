@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Isolated Recovery Drill
@@ -31,6 +31,7 @@ from fluctara.contracts.recovery import (
 )
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.ops._process import run_command
+from fluctara.ops._recovery_postgres import client_settings
 from fluctara.ops.recovery_bundle import (
     BUNDLE_MARKER,
     RecoveryBundleError,
@@ -54,8 +55,34 @@ def run_recovery_drill(
     drill_root: Path,
     *,
     now: datetime | None = None,
+    rights_journal: Path | None = None,
 ) -> RecoveryReport:
-    """Run one isolated restore and return a redacted reconciliation report."""
+    """Run one isolated restore and return a redacted reconciliation report.
+
+    Parameters
+    ----------
+    plan : RecoveryPlan
+        Private plan that must match the authenticated manifest.
+    manifest_path : Path
+        Manifest of the encrypted bundle.
+    drill_root : Path
+        Fresh directory for the isolated restore.
+    now : datetime | None
+        Timezone-aware drill start time. Defaults to the current UTC time.
+    rights_journal : Path | None
+        Current SQLite rights journal retained outside the bundle and drill.
+        An absent or unusable journal fails the deletion check.
+
+    Returns
+    -------
+    RecoveryReport
+        Redacted outcomes of restoration, reconciliation and timing checks.
+
+    Raises
+    ------
+    RecoveryDrillError
+        If the key-loss condition, manifest, plan or isolated restore is invalid.
+    """
     started_at = _utc(now or datetime.now(UTC))
     started_monotonic = time.monotonic_ns()
     if os.environ.get(plan.primary_key_env) is not None:
@@ -86,6 +113,7 @@ def run_recovery_drill(
             database_targets,
             resource_targets,
             recovery_key=recovery_key,
+            rights_journal=_independent_journal(rights_journal, bundle_root, root),
         )
         manifest_bytes = manifest_path.read_bytes()
     except (OSError, RecoveryBundleError, subprocess.SubprocessError) as exc:
@@ -157,6 +185,19 @@ def rollback_recovery_drill(drill_root: Path) -> None:
         shutil.rmtree(root)
     except OSError as exc:
         raise RecoveryDrillError("recovery drill rollback failed") from exc
+
+
+def _independent_journal(path: Path | None, bundle_root: Path, drill_root: Path) -> Path | None:
+    """Exclude bundled and restored evidence even when reached through a symlink."""
+    if path is None:
+        return None
+    try:
+        source = path.expanduser().resolve(strict=True)
+    except OSError, RuntimeError, ValueError:
+        return None
+    if source.is_relative_to(bundle_root) or source.is_relative_to(drill_root):
+        return None
+    return source
 
 
 def _prepare_drill_root(root: Path, bundle_root: Path) -> None:
@@ -243,15 +284,22 @@ def _restore_postgres(source: PostgreSQLDatabaseSource, archive: Path) -> str:
     )
     if listed.returncode != 0 or not listed.stdout.strip():
         raise RecoveryDrillError("PostgreSQL archive verification failed")
+    env, target_url = client_settings(
+        target_url, source.restore_executable, restoring=True, error_type=RecoveryDrillError
+    )
     restored = run_command(
         (
             source.restore_executable,
+            # Select direct restore mode. libpq reads the database name from PGDATABASE.
+            "--dbname=",
+            "--single-transaction",
+            "--no-password",
             "--exit-on-error",
             "--no-owner",
             "--no-privileges",
             str(archive),
         ),
-        env={"PATH": os.defpath, "PGDATABASE": target_url},
+        env=env,
         timeout=3600,
     )
     if restored.returncode != 0:

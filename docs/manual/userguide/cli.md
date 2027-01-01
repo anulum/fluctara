@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — CLI user guide documentation
@@ -192,13 +192,16 @@ fluctara ops recovery-verify \
 fluctara ops recovery-drill \
   --plan /secure/recovery-plan.json \
   --manifest /secure/backups/fluctara/20260827T220000Z/recovery-manifest.json \
+  --rights-journal /secure/rights/current.db \
   --drill-root /srv/fluctara-recovery/drill-20260827 \
   --report /secure/evidence/recovery-drill-20260827.json
 fluctara ops recovery-rollback \
   --drill-root /srv/fluctara-recovery/drill-20260827
 ```
 
-Plans contain environment-variable names, never secret values. A passing drill requires primary-key loss, authenticated payload checksums, complete database and resource restore, zero pending deletion tombstones, an active-entitlement download and purchase export, and measured RPO/RTO compliance. No command sends continuity messages or changes live infrastructure. See [Disaster recovery and provider exit](../operations/disaster-recovery.md) for the complete contract and operator boundary.
+Pass the current SQLite rights journal with `--rights-journal`. Keep it separate from the bundle and restored files. A missing journal or a deletion absent from the backup fails the drill, even if the backup has no pending erasures. Keep the target isolated until all checks pass.
+
+Plans contain environment-variable names, never secret values. A passing drill requires primary-key loss, authenticated payload checksums, complete database and resource restore, matching records of completed erasures, an active-entitlement download and purchase export, and measured RPO/RTO compliance. No command sends continuity messages or changes live infrastructure. See [Disaster recovery and provider exit](../operations/disaster-recovery.md) for the complete contract and operator boundary.
 
 ### ops sqlite-verify-backup
 
