@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — The Security Insights record has the 2.2.0 form and says only what the repository does
@@ -56,8 +56,8 @@ COMMANDS = {
     "pip-audit": (
         "security-python",
         "pip-audit --disable-pip --no-deps --require-hashes "
-        "--ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln GHSA-4cv5-8hf8-jcq6 "
-        '--ignore-vuln GHSA-36vg-4xc4-c286 --ignore-vuln GHSA-m93g-h9gg-h869 -r "$lock"',
+        "--ignore-vuln GHSA-4cv5-8hf8-jcq6 --ignore-vuln GHSA-36vg-4xc4-c286 "
+        '--ignore-vuln GHSA-m93g-h9gg-h869 -r "$lock"',
     ),
     "Bandit": ("security-python", "bandit -r src --severity-level medium"),
     "cargo-audit": ("security-rust", "cd fluctara-rs && cargo audit"),
