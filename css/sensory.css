@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    Commercial license available
-   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+   © Code 2020–2027 Miroslav Šotek. All rights reserved.
    ORCID: 0009-0009-3560-0851
    Contact: www.anulum.li | protoscience@anulum.li
    Fluctara — Sensory body map page styles. Loaded only by /sensory/ so main.css
@@ -1689,6 +1689,7 @@
 
 .compat-table td,
 .compat-table th {
+  min-width: 7em;
   font-size: var(--fs-sm);
 }
 
@@ -4323,9 +4324,9 @@
 
 /* Keep each anatomical site's routes together on small screens, including offline HTML. */
 @media (max-width: 800px) {
-  .sensory-table, #inventory-tbody { display: block; }
+  .table-section .sensory-table, #inventory-tbody { display: block; }
 
-  .sensory-table thead {
+  .table-section .sensory-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
