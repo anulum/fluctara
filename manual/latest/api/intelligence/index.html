@@ -5959,29 +5959,38 @@ Fluctara — Intelligence API
 <td>POST</td>
 <td><code>/monitor/sample</code></td>
 <td><code>MonitorSampleRequest</code></td>
-<td>Submit a biometric sample to the monitor. Fields: <code>session_id</code>, <code>heart_rate</code>, <code>hrv_sdnn</code>, <code>hrv_rmssd</code>, <code>stress_level</code>, <code>coherence</code>, <code>source</code>. Returns any triggered <code>alerts</code> (threshold breaches, trend warnings).</td>
+<td>Submit a sample with <code>session_id</code>, <code>heart_rate</code>, <code>hrv_sdnn</code>, <code>hrv_rmssd</code>, <code>stress_level</code>, <code>coherence</code> and <code>source</code>. Returns threshold <code>alerts</code> for that sample.</td>
 </tr>
 <tr>
 <td>GET</td>
 <td><code>/monitor/trends/{session_id}</code></td>
 <td>---</td>
-<td>Retrieve computed trends for a monitoring session. Returns time-series trend objects for each tracked metric.</td>
+<td>Compare the first and last three positive readings for each metric with at least six. Returns the direction, percentage change and both averages.</td>
 </tr>
 <tr>
 <td>GET</td>
 <td><code>/monitor/state/{session_id}</code></td>
 <td>---</td>
-<td>Get the current aggregated state of a monitoring session: running averages, alert status, sample count.</td>
+<td>Get the latest values, sample count, trend summaries, elapsed seconds and number of unacknowledged alerts.</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/monitor/stop/{session_id}</code></td>
 <td>---</td>
-<td>Stop a monitoring session and return the final summary with aggregate statistics.</td>
+<td>End the session and return its duration, total samples, total alerts and trend summaries.</td>
 </tr>
 </tbody>
 </table>
 <p><strong>Biometric choice.</strong> <code>/optimize/adapt</code>, <code>/optimize/outcome</code> with a <code>biometric_state</code> or <code>next_biometric_state</code>, <code>/monitor/start</code>, <code>/monitor/sample</code> and <code>/effectiveness</code> process reported biometric states (heart rate, heart-rate variability, stress, coherence), so they need the explicit <code>PUR-BIOMETRIC</code> choice and otherwise answer 403 <code>privacy_choice_required</code> (reason <code>missing_grant</code>); an outcome with only a reward needs no choice. Withdrawing <code>PUR-BIOMETRIC</code> drops the Q-table learned from the caller's states and the caller's monitoring sessions with their samples; bandits learned from rewards stay. Until 2026-11-19 these routes processed the states without checking the choice.</p>
+<p><strong>Monitor readings.</strong> Pausing biometric processing or letting the
+grant expire blocks access to existing session state, trends and the
+final summary. The monitor checks permission again before it returns
+a result or saves a change. A refusal returns 403
+<code>privacy_choice_required</code> and leaves the pending change unapplied.
+After lifting a pause or renewing an expired grant, you can resume
+the same session. Withdrawal removes it. A later grant cannot restore
+old readings or approve a request that started before withdrawal.
+The server marks successful monitor replies <code>private, no-store</code>.</p>
 <p><strong>Request validation.</strong> <code>OptimizeRequest.goal</code> and <code>OutcomeRequest.goal</code> accept the five <code>OptimizationGoal</code> literals (<code>maximize_entrainment</code>, <code>maximize_coherence</code>, <code>minimize_time</code>, <code>deep_state</code>, <code>quick_recovery</code>); <code>OptimizeRequest</code> ignores legacy extra keys such as <code>user_id</code> in favour of the authenticated bearer token. <code>OutcomeRequest</code>, <code>AdaptRequest</code>, and <code>MonitorSampleRequest</code> enforce strict finite JSON numbers (<code>int</code> or <code>float</code>, rejecting booleans, strings, <code>NaN</code>, and <code>Infinity</code>) with HTTP 422. <code>OutcomeRequest.params</code> requires non-blank parameter names with finite numeric values (<code>{}</code> is allowed); <code>biometric_state</code> and <code>next_biometric_state</code> must be non-empty vectors supplied together or omitted together. <code>MonitorSampleRequest</code> requires non-blank <code>session_id</code> and <code>source</code> strings and non-negative finite metric readings.</p>
 <h3 id="optional-session-score-estimate">Optional session score estimate<a class="headerlink" href="#optional-session-score-estimate" title="Permanent link">&para;</a></h3>
 <p>To estimate the Entrainment Verification Score (EVS) for a planned 20-minute
@@ -6594,6 +6603,14 @@ counts sessions still running. <code>total_sessions</code> also includes complet
 sessions until they are removed. <code>baselines_stored</code> is 1 if the account has
 a baseline and 0 otherwise. Withdrawing biometric consent clears all three
 counts for that account.</p>
+<p>The same biometric choice covers retained session details, baselines,
+alert acknowledgements and the final summary. A pause or expired grant
+blocks access while keeping the session. Restore permission to continue.
+If a request loses permission while it runs, the monitor returns 403
+<code>privacy_choice_required</code> and discards its pending change. After
+withdrawal, start a new session with a new grant. The ordinary counts
+and empty lookups remain available. Successful monitor responses carry
+<code>Cache-Control: private, no-store</code>.</p>
 <p>Opening Bio Monitor fetches the active session count. An available service
 can report zero. The panel clears the previous count while loading, on
 leaving the panel and when another tab changes the sign-in token.
@@ -6626,9 +6643,25 @@ Calculating a score again replaces it and moves that ID to the newest
 place. A seventeenth distinct session retires the oldest score.
 Statistics use the retained scores. A baseline or score over 64 KiB
 of UTF-8 JSON returns 422 before replacement.</p>
-<p><strong>Biometric choice.</strong> <code>POST /baseline</code> and <code>POST /calculate</code> need the explicit <code>PUR-BIOMETRIC</code> choice and otherwise
-answer 403 <code>privacy_choice_required</code> (reason <code>missing_grant</code>). Withdrawing <code>PUR-BIOMETRIC</code> drops the caller's
-baseline and scores. Until 2026-11-19 both routes took the readings without checking the choice.</p>
+<p><strong>Biometric choice.</strong> Saving a baseline and calculating a score require
+the account's <code>PUR-BIOMETRIC</code> permission. Reading saved values and statistics
+requires permission to use them. Without a grant, the two writes return
+403 <code>privacy_choice_required</code> with reason <code>missing_grant</code>. A pause
+(<code>restricted</code>) or an expired grant (<code>expired</code>) also returns 403 for
+requests that use retained measurements. Resuming or renewing permission
+makes them available again.</p>
+<p>A request that loses permission before it completes cannot replace a
+baseline, change the order of scores or retire an older result. If you
+withdraw consent and grant it again during the request, the server may
+return 403 with reason <code>choice_changed</code>. Withdrawal removes the account's
+baseline and scores. A new grant starts with an empty history.</p>
+<p>With no retained data you can still check that the baseline is absent
+(<code>has_baseline</code> is false), that a session score is missing (404) and that
+the statistics have a <code>session_count</code> of zero. Metric, level and goal
+definitions remain available. Responses containing measurements carry
+<code>Cache-Control: private, no-store</code>.</p>
+<p>Before 19 November 2026, both write operations accepted measurements
+without checking the biometric choice.</p>
 <h2 id="apiv2adaptive-adaptive-session-compatibility"><code>/api/v2/adaptive</code> — Adaptive session compatibility<a class="headerlink" href="#apiv2adaptive-adaptive-session-compatibility" title="Permanent link">&para;</a></h2>
 <p>Sessions belong to the signed-in account and live in the serving process.
 <code>GET /status</code> reports only the signed-in account's unfinished sessions
@@ -6972,7 +7005,7 @@ metadata and subjective ratings, with independent source-labelled statistics.</p
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      © 1996–2026 Miroslav Šotek · AGPL-3.0-or-later · commercial licence available · ORCID 0009-0009-3560-0851 · <a href="https://www.anulum.li">anulum.li</a>
+      © 1996–2027 Miroslav Šotek · AGPL-3.0-or-later · commercial licence available · ORCID 0009-0009-3560-0851 · <a href="https://www.anulum.li">anulum.li</a>
     </div>
   
   
@@ -7013,6 +7046,8 @@ metadata and subjective ratings, with independent source-labelled statistics.</p
     
     
       <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../assets/accessibility.js"></script>
       
         <script src="../../assets/mathjax/tex-svg.js"></script>
       

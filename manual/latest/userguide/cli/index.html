@@ -5810,8 +5810,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — CLI user guide documentation
@@ -5968,6 +5968,13 @@ python<span class="w"> </span>-m<span class="w"> </span>fluctara.edge_runtime<sp
 </code></pre></div>
 <h3 id="ops-sqlite-backup">ops sqlite-backup<a class="headerlink" href="#ops-sqlite-backup" title="Permanent link">&para;</a></h3>
 <p>Create verified online backups of one or more SQLite databases. This command uses SQLite's backup API, writes one backup file per role, and creates a <code>manifest.json</code> containing file sizes, SHA-256 checksums, integrity-check results, host, timestamp, and operational reason.</p>
+<p>The command holds a common read point across the files. If a source
+changes meanwhile, it tries again for up to a minute. A locked source
+gets three waits, about five seconds in total. Without a common read
+point the command stops before it copies any file. Pause writers and
+retry in an empty directory. For an operation that spans
+separate commits, stop the service and its jobs before taking the backup.
+Use only a complete set with a verified manifest.</p>
 <div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>sqlite-backup<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--reason<span class="w"> </span>predeploy<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--backup-root<span class="w"> </span>/var/backups/fluctara/predeploy/2026-06-26T2200Z<span class="w"> </span><span class="se">\</span>
@@ -5988,12 +5995,14 @@ fluctara<span class="w"> </span>ops<span class="w"> </span>recovery-verify<span 
 fluctara<span class="w"> </span>ops<span class="w"> </span>recovery-drill<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--plan<span class="w"> </span>/secure/recovery-plan.json<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--manifest<span class="w"> </span>/secure/backups/fluctara/20260827T220000Z/recovery-manifest.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--rights-journal<span class="w"> </span>/secure/rights/current.db<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--drill-root<span class="w"> </span>/srv/fluctara-recovery/drill-20260827<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--report<span class="w"> </span>/secure/evidence/recovery-drill-20260827.json
 fluctara<span class="w"> </span>ops<span class="w"> </span>recovery-rollback<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--drill-root<span class="w"> </span>/srv/fluctara-recovery/drill-20260827
 </code></pre></div>
-<p>Plans contain environment-variable names, never secret values. A passing drill requires primary-key loss, authenticated payload checksums, complete database and resource restore, zero pending deletion tombstones, an active-entitlement download and purchase export, and measured RPO/RTO compliance. No command sends continuity messages or changes live infrastructure. See <a href="../../operations/disaster-recovery/">Disaster recovery and provider exit</a> for the complete contract and operator boundary.</p>
+<p>Pass the current SQLite rights journal with <code>--rights-journal</code>. Keep it separate from the bundle and restored files. A missing journal or a deletion absent from the backup fails the drill, even if the backup has no pending erasures. Keep the target isolated until all checks pass.</p>
+<p>Plans contain environment-variable names, never secret values. A passing drill requires primary-key loss, authenticated payload checksums, complete database and resource restore, matching records of completed erasures, an active-entitlement download and purchase export, and measured RPO/RTO compliance. No command sends continuity messages or changes live infrastructure. See <a href="../../operations/disaster-recovery/">Disaster recovery and provider exit</a> for the complete contract and operator boundary.</p>
 <h3 id="ops-sqlite-verify-backup">ops sqlite-verify-backup<a class="headerlink" href="#ops-sqlite-verify-backup" title="Permanent link">&para;</a></h3>
 <p>Verify every file referenced by a backup manifest. Verification checks manifest schema, file presence, byte size, SHA-256 digest, and SQLite <code>PRAGMA integrity_check</code>.</p>
 <div class="highlight"><pre><span></span><code>fluctara<span class="w"> </span>ops<span class="w"> </span>sqlite-verify-backup<span class="w"> </span><span class="se">\</span>
@@ -6023,6 +6032,7 @@ fluctara<span class="w"> </span>ops<span class="w"> </span>recovery-rollback<spa
 <span class="w">  </span>--migration-command<span class="w"> </span><span class="s2">"alembic upgrade head"</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--smoke-command<span class="w"> </span><span class="s2">"python validation/scripts/smoke_test.py"</span>
 </code></pre></div>
+<p>The migration command and each smoke command have 60 minutes apiece. A timeout stops that command and ends the rehearsal with a non-zero exit status. The gate keeps the verified backup. Use a new staging directory before retrying. Python callers can set a shorter positive <code>timeout_seconds</code> on an individual <code>CommandSpec</code>.</p>
 <p>During command execution the gate sets:</p>
 <ul>
 <li><code>FLUCTARA_GATE_MANIFEST</code></li>
@@ -6144,7 +6154,7 @@ tokens without spaces or control characters.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      © 1996–2026 Miroslav Šotek · AGPL-3.0-or-later · commercial licence available · ORCID 0009-0009-3560-0851 · <a href="https://www.anulum.li">anulum.li</a>
+      © 1996–2027 Miroslav Šotek · AGPL-3.0-or-later · commercial licence available · ORCID 0009-0009-3560-0851 · <a href="https://www.anulum.li">anulum.li</a>
     </div>
   
   
@@ -6185,6 +6195,8 @@ tokens without spaces or control characters.</p>
     
     
       <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../assets/accessibility.js"></script>
       
         <script src="../../assets/mathjax/tex-svg.js"></script>
       

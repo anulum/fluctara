@@ -1,0 +1,50 @@
+/*
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Accessible manual navigation, prose and code
+*/
+
+.md-tabs .md-tabs__link {
+    opacity: 1;
+}
+
+.md-typeset :is(p, li, td, dd) a:not(.headerlink) {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.md-copyright {
+    color: #b7b7b7;
+}
+
+/* The theme's translucent foreground leaves these tokens hard to read. */
+[data-md-color-scheme="default"] .highlight {
+    --manual-code-muted: #545d6b;
+}
+
+[data-md-color-scheme="slate"] .highlight {
+    --manual-code-muted: #bfd0e3;
+    --md-code-hl-number-color: #ff9081;
+    --md-code-hl-constant-color: #baa9ff;
+}
+
+.highlight .linenodiv pre {
+    color: var(--manual-code-muted);
+}
+
+.highlight {
+    --md-code-hl-comment-color: var(--manual-code-muted);
+    --md-code-hl-generic-color: var(--manual-code-muted);
+    --md-code-hl-operator-color: var(--manual-code-muted);
+    --md-code-hl-punctuation-color: var(--manual-code-muted);
+    --md-code-hl-variable-color: var(--manual-code-muted);
+}
+
+/* MathJax clips the spoken copy, but its full width can still scroll the page. */
+.arithmatex mjx-assistive-mml[display="inline"] {
+    max-width: 100%;
+}
