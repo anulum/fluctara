@@ -2969,18 +2969,18 @@
     },
     {
       "bom-ref": "requirements-L720",
-      "description": "requirements line 720: fastapi==0.170.9     --hash=sha256:b2bf329442b4689cc48d9f9661fb233836406e737cba69be08b014ed57e137ec     --hash=sha256:c1297aecff12d940a4aa9f0ca5225718f728dc5dea6302b6e2a9b09d72ea7ad7",
+      "description": "requirements line 720: fastapi==0.170.10     --hash=sha256:540e7531caed306c8771d81e4c39a066b6be36acfaf2ccfdc9aa5bc69e42f30c     --hash=sha256:eb0d3968a3666e4116bc833eecbec9c677578772282837747a0558f134e54f7b",
       "externalReferences": [
         {
           "comment": "implicit dist url",
           "hashes": [
             {
               "alg": "SHA-256",
-              "content": "b2bf329442b4689cc48d9f9661fb233836406e737cba69be08b014ed57e137ec"
+              "content": "540e7531caed306c8771d81e4c39a066b6be36acfaf2ccfdc9aa5bc69e42f30c"
             },
             {
               "alg": "SHA-256",
-              "content": "c1297aecff12d940a4aa9f0ca5225718f728dc5dea6302b6e2a9b09d72ea7ad7"
+              "content": "eb0d3968a3666e4116bc833eecbec9c677578772282837747a0558f134e54f7b"
             }
           ],
           "type": "distribution",
@@ -2988,9 +2988,9 @@
         }
       ],
       "name": "fastapi",
-      "purl": "pkg:pypi/fastapi@0.170.9",
+      "purl": "pkg:pypi/fastapi@0.170.10",
       "type": "library",
-      "version": "0.170.9"
+      "version": "0.170.10"
     },
     {
       "bom-ref": "requirements-L724",

@@ -717,9 +717,9 @@ dbus-fast==5.2.0 \
     --hash=sha256:fc5845602cd734e01bcee84fc2ff08642987d95d42edb434d048103905d3173f \
     --hash=sha256:ff55fddbc7567cb39f10b5d7e9bed1f2b19c88fc1d18c86fa67ca06becfe8fe7
     # via bleak
-fastapi==0.170.9 \
-    --hash=sha256:b2bf329442b4689cc48d9f9661fb233836406e737cba69be08b014ed57e137ec \
-    --hash=sha256:c1297aecff12d940a4aa9f0ca5225718f728dc5dea6302b6e2a9b09d72ea7ad7
+fastapi==0.170.10 \
+    --hash=sha256:540e7531caed306c8771d81e4c39a066b6be36acfaf2ccfdc9aa5bc69e42f30c \
+    --hash=sha256:eb0d3968a3666e4116bc833eecbec9c677578772282837747a0558f134e54f7b
     # via fluctara (pyproject.toml)
 frozenlist==1.8.0 \
     --hash=sha256:0325024fe97f94c41c08872db482cf8ac4800d80e79222c6b0b7b162d5b13686 \
