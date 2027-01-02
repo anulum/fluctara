@@ -296,13 +296,13 @@ jobs:
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install typos 1.54.0 at its release digest
+      - name: Install typos 1.54.1 at its release digest
         # The release archive, verified against the SHA-256 GitHub records for
-        # typos-v1.54.0-x86_64-unknown-linux-musl.tar.gz; the pre-commit hook pins the same release.
+        # typos-v1.54.1-x86_64-unknown-linux-musl.tar.gz; the pre-commit hook pins the same release.
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/typos.tar.gz" \
-            https://github.com/crate-ci/typos/releases/download/v1.54.0/typos-v1.54.0-x86_64-unknown-linux-musl.tar.gz
-          echo "12111285386a5aac0785547f4472f20d82194b95fe0db5bdf525eae20bb9c52b  $RUNNER_TEMP/typos.tar.gz" \
+            https://github.com/crate-ci/typos/releases/download/v1.54.1/typos-v1.54.1-x86_64-unknown-linux-musl.tar.gz
+          echo "35f9abe76a0aa880fec9c7a26534382802481387c1e17635b0988eb76690d295  $RUNNER_TEMP/typos.tar.gz" \
             | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/typos.tar.gz" -C "$RUNNER_TEMP" ./typos
       - name: Check spelling
